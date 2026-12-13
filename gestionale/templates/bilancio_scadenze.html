@@ -24,8 +24,8 @@
   {% if n_ricorrenti %}
   <form class="riga" method="post" action="{{ url_for('bilancio_genera_prossimi') }}" style="margin-top:12px">
     <input type="hidden" name="torna" value="{{ torna }}">
-    <label>Spese fisse<select name="mesi"><option value="3">prossimi 3 mesi</option><option value="6">prossimi 6 mesi</option><option value="12" selected>prossimi 12 mesi</option><option value="24">prossimi 24 mesi</option></select></label>
-    <button class="secondario">Crea spese fisse future</button>
+    <label>Spese ricorrenti<select name="mesi"><option value="3">prossimi 3 mesi</option><option value="6">prossimi 6 mesi</option><option value="12" selected>prossimi 12 mesi</option><option value="24">prossimi 24 mesi</option></select></label>
+    <button class="secondario">Crea spese ricorrenti future</button>
     <span class="muto" style="padding-bottom:8px">Affitto, utenze, rate… vengono aggiunte come scadenze, senza doppioni.</span>
   </form>
   {% endif %}
@@ -38,7 +38,7 @@
     <h2 style="margin-top:18px;display:flex;justify-content:space-between" class="{{ 'neg' if g.titolo=='Scadute' }}">{{ g.titolo }}
       <span class="muto">{% if g.uscite %}da pagare <b class="neg">{{ g.uscite|euro }}</b>{% endif %}{% if g.entrate %} · da incassare <b class="pos">{{ g.entrate|euro }}</b>{% endif %}</span></h2>
     <table><tbody>
-    {% for r in g.righe %}<tr><td style="width:110px">{{ r.data|data }}</td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id %} <span class="etichetta">fissa</span>{% endif %}<div class="muto">{{ r.categoria }}</div></td>
+    {% for r in g.righe %}<tr><td style="width:110px">{{ r.data|data }}</td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id and not r.da_confermare %} <span class="etichetta">ricorrente</span>{% endif %} {% include "_conferma.html" %}<div class="muto">{{ r.categoria }}</div></td>
       <td>{{ r.controparte or '' }}</td><td>{{ r.commessa or '' }}</td>
       <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td>
       <td style="white-space:nowrap;width:190px">

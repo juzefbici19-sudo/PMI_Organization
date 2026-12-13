@@ -116,3 +116,36 @@ def test_pagina_scadenze(tmp_path):
     t = cl.get("/bilancio/scadenze?mesi=36").get_data(as_text=True)
     assert "Pagamento futuro" in t and "Maggio 2028" in t
     assert "2031" in cl.get("/bilancio").get_data(as_text=True)
+
+
+def test_utenze_variabili_stima_e_conferma(conn):
+    luce = cat(conn, "Energia elettrica")
+    assert conn.execute("SELECT gruppo FROM categorie_bilancio WHERE id=?", (luce,)).fetchone()[0] == "Utenze"
+    rid = b.aggiungi_ricorrente(conn, descrizione="Luce", categoria_id=luce, importo=300,
+                                dal="2026-01-01", giorno=20, variabile=True)
+    b.genera_ricorrenti(conn, 2026, 1)
+    gen = b.movimenti(conn, "2026-01-01", "2026-01-31")[0]
+    assert gen["importo"] == 300 and gen["da_confermare"] == 1
+    b.conferma_importo(conn, gen["id"], 360)
+    b.genera_ricorrenti(conn, 2026, 2)
+    feb = b.movimenti(conn, "2026-02-01", "2026-02-28")[0]
+    assert feb["importo"] == 360 and feb["da_confermare"] == 1     # stima = media bollette vere
+    affitto = b.aggiungi_ricorrente(conn, descrizione="Affitto", categoria_id=cat(conn, "Affitto"),
+                                    importo=800, dal="2026-01-01")
+    b.genera_ricorrenti(conn, 2026, 3)
+    marzo = {r["descrizione"]: r for r in b.movimenti(conn, "2026-03-01", "2026-03-31")}
+    assert marzo["Affitto"]["da_confermare"] == 0
+
+
+def test_migrazione_database_vecchio(tmp_path):
+    import sqlite3
+    p = tmp_path / "vecchio.db"
+    c = sqlite3.connect(p)
+    c.executescript("""CREATE TABLE voci_ricorrenti (id INTEGER PRIMARY KEY, descrizione TEXT NOT NULL,
+        categoria_id INTEGER NOT NULL, importo REAL NOT NULL, frequenza INTEGER NOT NULL DEFAULT 1,
+        giorno INTEGER NOT NULL DEFAULT 1, dal TEXT NOT NULL, al TEXT, controparte TEXT,
+        attiva INTEGER NOT NULL DEFAULT 1);""")
+    c.close()
+    c = connetti(p)
+    cols = {r[1] for r in c.execute("PRAGMA table_info(voci_ricorrenti)")}
+    assert "variabile" in cols

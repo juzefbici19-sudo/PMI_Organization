@@ -335,6 +335,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             gruppi=b.per_gruppo(tutte), andamento=b.andamento_annuale(c, anno),
             categorie=b.categorie(c), tipo=tipo or "", cat=cat or 0, da_pagare=da_pagare,
             scadute=scadute,
+            da_confermare=c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE da_confermare = 1 "
+                                    "AND data <= ?", (date.today().isoformat(),)).fetchone()[0],
             n_esempi=c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE descrizione LIKE ?",
                                (b.ESEMPIO + "%",)).fetchone()[0],
             n_ricorrenti=len([r for r in b.ricorrenti(c) if r["attiva"]]),
@@ -367,6 +369,15 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     @app.route("/bilancio/<int:mid>/pagato", methods=["POST"])
     def bilancio_pagato(mid):
         b.segna_pagato(db(), mid, request.form.get("valore") == "1")
+        return _torna()
+
+    @app.route("/bilancio/<int:mid>/conferma", methods=["POST"])
+    def bilancio_conferma(mid):
+        try:
+            b.conferma_importo(db(), mid, _float(request.form["importo"]))
+            flash("Importo della bolletta confermato.", "ok")
+        except Exception as e:
+            flash(f"Errore: {e}", "errore")
         return _torna()
 
     @app.route("/bilancio/<int:mid>/elimina", methods=["POST"])
@@ -446,17 +457,20 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                         c, descrizione=f["descrizione"].strip(), categoria_id=int(f["categoria_id"]),
                         importo=_float(f["importo"]), frequenza=int(f["frequenza"]),
                         giorno=int(f.get("giorno") or 1), dal=f["dal"], al=f.get("al") or None,
-                        controparte=f.get("controparte") or None)
-                    flash("Spesa fissa aggiunta. Usa 'Crea spese fisse' nel Bilancio per "
-                          "generarla nei mesi.", "ok")
+                        controparte=f.get("controparte") or None,
+                        variabile=f.get("variabile") == "1")
+                    flash("Spesa ricorrente aggiunta. Usa 'Crea spese fisse future' in Scadenze "
+                          "per metterla nei prossimi mesi.", "ok")
             except Exception as e:
                 flash(f"Errore: {e}", "errore")
             return redirect(url_for("bilancio_fisse"))
         voci = b.ricorrenti(c)
         mensile = sum(v["importo"] / v["frequenza"] * (1 if v["tipo"] == "uscita" else -1)
-                      for v in voci if v["attiva"])
+                      for v in voci if v["attiva"] and not v["variabile"])
+        mensile_var = sum(v["importo"] / v["frequenza"] for v in voci
+                          if v["attiva"] and v["variabile"] and v["tipo"] == "uscita")
         return render_template("bilancio_fisse.html", voci=voci, categorie=b.categorie(c),
-                               FREQUENZE=b.FREQUENZE, mensile=mensile)
+                               FREQUENZE=b.FREQUENZE, mensile=mensile, mensile_var=mensile_var)
 
     @app.route("/bilancio/categorie", methods=["GET", "POST"])
     def bilancio_categorie():

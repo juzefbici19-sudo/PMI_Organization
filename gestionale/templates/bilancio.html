@@ -20,6 +20,7 @@
     <span class="muto">Affitto capannone, luce, acqua, rata furgone, carburante, profili e lavori, da gennaio a oggi. Si tolgono con un clic.</span>
   {% endif %}
 </div>
+{% if da_confermare %}<div class="msg avviso">Hai {{ da_confermare }} bollette con importo stimato da confermare: scrivi l'importo vero accanto a "stima" e premi conferma.</div>{% endif %}
 {% if scadute[0] %}<div class="msg errore">Hai {{ scadute[0] }} uscite scadute non ancora pagate, per {{ scadute[1]|euro }}. <a href="{{ url_for('bilancio', mese=0, anno=anno, da_pagare=1, tipo='uscita') }}">Vedi</a></div>{% endif %}
 <div class="griglia">
   <div class="card kpi"><div class="val pos">{{ tot.entrate|euro }}</div><div class="lab">Entrate · {{ MESI[mese] if mese else 'anno ' ~ anno }}{% if tot.da_incassare %} · da incassare {{ tot.da_incassare|euro }}{% endif %}</div></div>
@@ -47,7 +48,7 @@
     <button class="secondario">Crea spese fisse di {{ MESI[mese] if mese else "tutto il " ~ anno }}</button>
     <span class="muto">Aggiunge affitto, utenze, rate… come "da pagare", senza doppioni.</span>
   </form>
-  {% else %}<p class="muto" style="margin-top:12px">Consiglio: inserisci affitto, utenze e rate in <a href="{{ url_for('bilancio_fisse') }}">Spese fisse</a>, così si creano da sole ogni mese.</p>{% endif %}
+  {% else %}<p class="muto" style="margin-top:12px">Consiglio: inserisci affitto, utenze e rate in <a href="{{ url_for('bilancio_fisse') }}">Spese ricorrenti</a>, così si creano da sole ogni mese.</p>{% endif %}
 </div>
 
 <div class="card">
@@ -88,7 +89,7 @@
   </form>
   <table style="margin-top:12px"><thead><tr><th>Data</th><th>Categoria</th><th>Descrizione</th><th>Fornitore / cliente</th><th>Commessa</th><th class="n">Importo</th><th>Stato</th><th></th></tr></thead><tbody>
   {% for r in righe %}<tr>
-    <td>{{ r.data|data }}</td><td>{{ r.categoria }}<div class="muto">{{ r.gruppo }}</div></td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id %} <span class="etichetta">fissa</span>{% endif %}</td>
+    <td>{{ r.data|data }}</td><td>{{ r.categoria }}<div class="muto">{{ r.gruppo }}</div></td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id and not r.da_confermare %} <span class="etichetta">ricorrente</span>{% endif %} {% include "_conferma.html" %}</td>
     <td>{{ r.controparte or '' }}</td><td>{{ r.commessa or '' }}</td>
     <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td>
     <td>{% if r.pagato %}<span class="etichetta" style="background:#e6f4ea;color:#1e7b45">{{ 'incassato' if r.tipo=='entrata' else 'pagato' }}</span>

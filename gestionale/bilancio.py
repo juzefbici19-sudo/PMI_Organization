@@ -13,10 +13,10 @@ CATEGORIE_PROPOSTE: list[tuple[str, str, str]] = [
     ("entrata", "Ricavi", "Crediti d'imposta / cessione bonus"),
     ("entrata", "Ricavi", "Altre entrate"),
     ("uscita", "Spese fisse sede", "Affitto"),
-    ("uscita", "Spese fisse sede", "Energia elettrica"),
-    ("uscita", "Spese fisse sede", "Acqua"),
-    ("uscita", "Spese fisse sede", "Gas / riscaldamento"),
-    ("uscita", "Spese fisse sede", "Telefono e internet"),
+    ("uscita", "Utenze", "Energia elettrica"),
+    ("uscita", "Utenze", "Acqua"),
+    ("uscita", "Utenze", "Gas / riscaldamento"),
+    ("uscita", "Utenze", "Telefono e internet"),
     ("uscita", "Spese fisse sede", "Rifiuti (TARI)"),
     ("uscita", "Veicoli", "Rata / leasing furgone"),
     ("uscita", "Veicoli", "Carburante"),
@@ -51,12 +51,25 @@ CATEGORIE_PROPOSTE: list[tuple[str, str, str]] = [
 FREQUENZE = {1: "Mensile", 2: "Bimestrale", 3: "Trimestrale", 6: "Semestrale", 12: "Annuale"}
 
 
+UTENZE = ("Energia elettrica", "Acqua", "Gas / riscaldamento", "Telefono e internet")
+
+
+def _aggiungi_colonna(conn, tabella: str, colonna: str, definizione: str) -> None:
+    if colonna not in {r[1] for r in conn.execute(f"PRAGMA table_info({tabella})")}:
+        conn.execute(f"ALTER TABLE {tabella} ADD COLUMN {colonna} {definizione}")
+
+
 def inizializza(conn: sqlite3.Connection) -> None:
-    """Inserisce le categorie proposte solo la prima volta (tabella vuota)."""
+    """Inserisce le categorie proposte la prima volta e aggiorna i database vecchi."""
+    _aggiungi_colonna(conn, "voci_ricorrenti", "variabile", "INTEGER NOT NULL DEFAULT 0")
+    _aggiungi_colonna(conn, "movimenti_bilancio", "da_confermare", "INTEGER NOT NULL DEFAULT 0")
     if conn.execute("SELECT COUNT(*) FROM categorie_bilancio").fetchone()[0] == 0:
         conn.executemany("INSERT INTO categorie_bilancio (tipo, gruppo, nome) VALUES (?,?,?)",
                          CATEGORIE_PROPOSTE)
-        conn.commit()
+    # utenze separate dalle spese fisse (solo dove il gruppo e' ancora quello proposto)
+    conn.execute(f"UPDATE categorie_bilancio SET gruppo = 'Utenze' WHERE gruppo = 'Spese fisse sede' "
+                 f"AND nome IN ({','.join('?' * len(UTENZE))})", UTENZE)
+    conn.commit()
 
 
 def categorie(conn, tipo: str | None = None, solo_attive: bool = True) -> list[sqlite3.Row]:
@@ -128,11 +141,12 @@ def elimina(conn, mid: int) -> None:
 
 def aggiungi_ricorrente(conn, *, descrizione: str, categoria_id: int, importo: float,
                         frequenza: int = 1, giorno: int = 1, dal: str, al: str | None = None,
-                        controparte: str | None = None) -> int:
+                        controparte: str | None = None, variabile: bool = False) -> int:
     rid = conn.execute(
         "INSERT INTO voci_ricorrenti (descrizione, categoria_id, importo, frequenza, giorno, dal, al, "
-        "controparte) VALUES (?,?,?,?,?,?,?,?)",
-        (descrizione, categoria_id, importo, frequenza, giorno, dal, al or None, controparte),
+        "controparte, variabile) VALUES (?,?,?,?,?,?,?,?,?)",
+        (descrizione, categoria_id, importo, frequenza, giorno, dal, al or None, controparte,
+         1 if variabile else 0),
     ).lastrowid
     conn.commit()
     return rid
@@ -147,6 +161,23 @@ def ricorrenti(conn) -> list[sqlite3.Row]:
 
 def imposta_ricorrente_attiva(conn, rid: int, attiva: bool) -> None:
     conn.execute("UPDATE voci_ricorrenti SET attiva = ? WHERE id = ?", (1 if attiva else 0, rid))
+    conn.commit()
+
+
+def stima_variabile(conn, v) -> float:
+    """Per le utenze: media delle ultime 3 bollette confermate, altrimenti l'importo indicato."""
+    ultimi = [r[0] for r in conn.execute(
+        "SELECT importo FROM movimenti_bilancio WHERE ricorrente_id = ? AND da_confermare = 0 "
+        "ORDER BY data DESC LIMIT 3", (v["id"],))]
+    return round(sum(ultimi) / len(ultimi), 2) if ultimi else v["importo"]
+
+
+def conferma_importo(conn, mid: int, importo: float) -> None:
+    """Bolletta arrivata: sostituisce la stima con l'importo vero."""
+    if importo < 0:
+        raise ValueError("L'importo deve essere positivo.")
+    conn.execute("UPDATE movimenti_bilancio SET importo = ?, da_confermare = 0 WHERE id = ?",
+                 (importo, mid))
     conn.commit()
 
 
@@ -170,11 +201,12 @@ def genera_ricorrenti(conn, anno: int, mese: int) -> int:
             continue
         cat = conn.execute("SELECT tipo FROM categorie_bilancio WHERE id = ?",
                            (v["categoria_id"],)).fetchone()
+        importo = stima_variabile(conn, v) if v["variabile"] else v["importo"]
         cur = conn.execute(
             "INSERT OR IGNORE INTO movimenti_bilancio (data, tipo, categoria_id, descrizione, importo, "
-            "controparte, ricorrente_id) VALUES (?,?,?,?,?,?,?)",
+            "controparte, ricorrente_id, da_confermare) VALUES (?,?,?,?,?,?,?,?)",
             (_scadenza(anno, mese, v["giorno"]), cat["tipo"], v["categoria_id"], v["descrizione"],
-             v["importo"], v["controparte"], v["id"]),
+             importo, v["controparte"], v["id"], 1 if v["variabile"] else 0),
         )
         n += cur.rowcount
     conn.commit()
@@ -270,15 +302,15 @@ def carica_esempi(conn, anno: int | None = None) -> int:
     rnd = random.Random(anno)
     fisse = [
         ("Affitto capannone", "Affitto", "Spese fisse sede", 900, 1, 5),
-        ("Bolletta luce", "Energia elettrica", "Spese fisse sede", 380, 2, 20),
-        ("Bolletta acqua", "Acqua", "Spese fisse sede", 90, 3, 25),
+        ("Bolletta luce", "Energia elettrica", "Utenze", 380, 2, 20),
+        ("Bolletta acqua", "Acqua", "Utenze", 90, 3, 25),
         ("Rata furgone", "Rata / leasing furgone", "Veicoli", 450, 1, 15),
     ]
     for descr, cat, gruppo, imp, freq, giorno in fisse:
         aggiungi_ricorrente(conn, descrizione=f"{ESEMPIO} {descr}",
                             categoria_id=_cat_id(conn, cat, "uscita", gruppo), importo=imp,
                             frequenza=freq, giorno=giorno, dal=f"{anno}-01-01",
-                            controparte="Fornitore di esempio")
+                            controparte="Fornitore di esempio", variabile=cat in UTENZE)
     carb = _cat_id(conn, "Carburante", "uscita", "Veicoli")
     prof = _cat_id(conn, "Profili", "uscita", "Materiali e produzione")
     lavori = _cat_id(conn, "Lavori e forniture (fatture emesse)", "entrata", "Ricavi")
@@ -294,7 +326,13 @@ def carica_esempi(conn, anno: int | None = None) -> int:
         registra(conn, data=f"{anno}-{m:02d}-27", categoria_id=lavori,
                  importo=rnd.randint(6, 14) * 1000, descrizione=f"{ESEMPIO} Fornitura e posa infissi",
                  controparte="Cliente di esempio", pagato=m < ultimo_mese, metodo="Bonifico")
-    # le spese fisse dei mesi passati risultano pagate, quelle del mese corrente da pagare
+    # bollette passate: importo "vero" un po' diverso dalla stima, gia' confermato e pagato
+    for r in conn.execute("SELECT id, importo FROM movimenti_bilancio WHERE descrizione LIKE ? "
+                          "AND da_confermare = 1 AND data < ?",
+                          (ESEMPIO + "%", f"{anno}-{ultimo_mese:02d}-01")).fetchall():
+        conn.execute("UPDATE movimenti_bilancio SET importo = ?, da_confermare = 0 WHERE id = ?",
+                     (round(r["importo"] * rnd.uniform(0.8, 1.25), 2), r["id"]))
+    # le spese dei mesi passati risultano pagate, quelle del mese corrente da pagare
     conn.execute(
         "UPDATE movimenti_bilancio SET pagato = 1, data_pagamento = data "
         "WHERE descrizione LIKE ? AND ricorrente_id IS NOT NULL AND data < ?",

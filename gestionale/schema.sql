@@ -131,7 +131,8 @@ CREATE TABLE IF NOT EXISTS voci_ricorrenti (
     dal           TEXT NOT NULL,                  -- primo mese (AAAA-MM-GG)
     al            TEXT,                           -- ultimo mese, vuoto = senza fine
     controparte   TEXT,
-    attiva        INTEGER NOT NULL DEFAULT 1
+    attiva        INTEGER NOT NULL DEFAULT 1,
+    variabile     INTEGER NOT NULL DEFAULT 0      -- 1 = utenza: importo stimato, da confermare
 );
 
 -- Ogni entrata o uscita. importo sempre positivo, il segno lo da' il tipo.
@@ -149,6 +150,7 @@ CREATE TABLE IF NOT EXISTS movimenti_bilancio (
     pagato        INTEGER NOT NULL DEFAULT 0,
     data_pagamento TEXT,
     ricorrente_id INTEGER REFERENCES voci_ricorrenti(id),
+    da_confermare INTEGER NOT NULL DEFAULT 0,     -- importo stimato in attesa della bolletta
     note          TEXT,
     inserito_il   TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (ricorrente_id, data)
