@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block titolo %}Magazzino{% endblock %}
+{% block corpo %}
+<h1>Magazzino</h1>
+<div class="card">
+  <h2>Registra un movimento</h2>
+  {% if not magazzini %}<p class="msg avviso">Prima crea almeno un magazzino qui sotto (es. SEDE).</p>{% endif %}
+  <form class="riga" method="post" action="{{ url_for('movimento') }}">
+    <label>Tipo<select name="tipo" id="tipo" onchange="document.getElementById('dest').style.display=this.value=='trasferimento'?'flex':'none'">
+      <option value="carico">Carico (entra)</option><option value="scarico">Scarico (esce)</option><option value="trasferimento">Trasferimento</option></select></label>
+    <label>Articolo<input name="codice" list="codici" required size="16"></label>
+    <datalist id="codici">{% for c in codici %}<option value="{{ c.codice }}">{{ c.descrizione }}</option>{% endfor %}</datalist>
+    <label>Quantità<input name="quantita" required size="7"></label>
+    <label>Magazzino<select name="magazzino">{% for m in magazzini %}<option>{{ m.codice }}</option>{% endfor %}</select></label>
+    <label id="dest" style="display:none">Verso<select name="a_magazzino">{% for m in magazzini %}<option>{{ m.codice }}</option>{% endfor %}</select></label>
+    <label>Data<input type="date" name="data" value="{{ oggi }}"></label>
+    <label>Commessa<input name="commessa" size="10"></label>
+    <label>Note<input name="note" size="14"></label>
+    <button>Registra</button>
+  </form>
+</div>
+<div class="card">
+  <form class="riga" method="get">
+    <label>Inventario alla data<input type="date" name="data" value="{{ data }}"></label>
+    <label>Magazzino<select name="magazzino"><option value="">Tutti</option>{% for m in magazzini %}<option {{ 'selected' if m.codice==mag }}>{{ m.codice }}</option>{% endfor %}</select></label>
+    <button>Mostra</button>
+    <a class="bottone secondario" href="{{ url_for('magazzino_excel', data=data, magazzino=mag) }}">Scarica Excel</a>
+  </form>
+  {% if senza_prezzo %}<p class="msg avviso">{{ senza_prezzo }} articoli in giacenza non hanno un prezzo valido a questa data.</p>{% endif %}
+  <table style="margin-top:12px"><thead><tr><th>Magazzino</th><th>Codice</th><th>Descrizione</th><th class="n">Giacenza</th><th>UM</th><th class="n">Prezzo</th><th class="n">Valore</th></tr></thead><tbody>
+  {% for r in righe %}<tr><td>{{ r.magazzino }}</td><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td class="n {{ 'neg' if r.giacenza<0 }}">{{ r.giacenza|num(3) }}</td><td>{{ r.um }}</td>
+    <td class="n">{% if r.prezzo is not none %}{{ r.prezzo|euro }}/{{ r.um_prezzo }}{% else %}–{% endif %}</td><td class="n">{{ r.valore|euro }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muto">Nessuna giacenza a questa data.</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="6">Totale</td><td class="n">{{ totale|euro }}</td></tr></tfoot></table>
+</div>
+<div class="card">
+  <h2>Magazzini</h2>
+  <p>{% for m in magazzini %}<span class="etichetta">{{ m.codice }}</span> {% else %}<span class="muto">Nessuno.</span>{% endfor %}</p>
+  <form class="riga" method="post" action="{{ url_for('magazzino_nuovo') }}">
+    <label>Codice<input name="codice" placeholder="es. SEDE, DEPOSITO, FURGONE" required></label>
+    <label>Nome<input name="nome" placeholder="es. Sede di Nereto"></label>
+    <button class="secondario">Aggiungi magazzino</button>
+  </form>
+</div>
+{% endblock %}

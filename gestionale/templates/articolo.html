@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block titolo %}{{ a.codice }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('articoli') }}">← Articoli</a></p>
+<h1>{{ a.codice }} <span class="muto">{{ a.descrizione }}</span></h1>
+<div class="griglia">
+  <div class="card kpi"><div class="val">{% if prezzo %}{{ prezzo.prezzo|euro }}<span class="muto">/{{ prezzo.um_prezzo }}</span>{% else %}–{% endif %}</div><div class="lab">Prezzo attuale{% if prezzo %} (dal {{ prezzo.valido_dal|data }}){% endif %}</div></div>
+  <div class="card kpi"><div class="val">{{ (giac|sum(attribute='q'))|num(3) }} <span class="muto">{{ a.um }}</span></div><div class="lab">Giacenza totale</div></div>
+  <div class="card"><div class="muto">Famiglia: <b>{{ a.famiglia }}</b><br>Sistema: {{ a.sistema or '–' }} {{ a.serie or '' }}<br>
+    {% if a.lunghezza_barra_m %}Barra: {{ a.lunghezza_barra_m|num }} m · {{ a.peso_kg_m|num(3) }} kg/m{% endif %}</div></div>
+</div>
+<div class="due">
+<div class="card">
+  <h2>Storico prezzi</h2>
+  <table><thead><tr><th>Valido dal</th><th class="n">Prezzo</th><th>UM</th><th>Fornitore</th><th>Origine</th></tr></thead><tbody>
+  {% for p in storico|reverse %}<tr><td>{{ p.valido_dal|data }}</td><td class="n">{{ p.prezzo|euro }}</td><td>{{ p.um_prezzo }}</td><td>{{ p.fornitore or '–' }}</td><td class="muto">{{ p.file_nome or 'a mano' }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muto">Nessun prezzo.</td></tr>{% endfor %}
+  </tbody></table>
+  <h2 style="margin-top:18px">Aggiungi prezzo</h2>
+  <form class="riga" method="post">
+    <label>Prezzo €<input name="prezzo" required size="8"></label>
+    <label>per<select name="um_prezzo">{% for u in UM %}<option {{ 'selected' if u==(a.um if a.um!='barre' else 'kg') }}>{{ u }}</option>{% endfor %}</select></label>
+    <label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}" required></label>
+    <label>Fornitore<input name="fornitore" size="14"></label>
+    <button>Salva</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Giacenza per magazzino</h2>
+  <table><tbody>{% for r in giac %}<tr><td>{{ r.magazzino }}</td><td class="n">{{ r.q|num(3) }} {{ a.um }}</td></tr>{% else %}<tr><td class="muto">Nessun movimento.</td></tr>{% endfor %}</tbody></table>
+  <h2 style="margin-top:18px">Ultimi movimenti</h2>
+  <table><thead><tr><th>Data</th><th>Tipo</th><th>Magazzino</th><th class="n">Quantità</th><th>Commessa</th></tr></thead><tbody>
+  {% for m in movimenti %}<tr><td>{{ m.data|data }}</td><td>{{ m.tipo }}</td><td>{{ m.magazzino }}</td><td class="n {{ 'neg' if m.quantita<0 }}">{{ m.quantita|num(3) }}</td><td>{{ m.commessa or '' }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+</div>
+{% endblock %}

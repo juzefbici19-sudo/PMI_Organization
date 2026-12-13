@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block titolo %}Riepilogo{% endblock %}
+{% block corpo %}
+<h1>Riepilogo</h1>
+<div class="griglia">
+  <div class="card kpi"><div class="val">{{ valore|euro }}</div><div class="lab">Valore magazzino oggi</div></div>
+  <div class="card kpi"><div class="val">{{ conteggi.articoli }}</div><div class="lab">Articoli</div></div>
+  <div class="card kpi"><div class="val">{{ conteggi.commesse }}</div><div class="lab">Commesse</div></div>
+  <div class="card kpi"><div class="val">{{ conteggi.senza_prezzo }}</div><div class="lab">Articoli senza prezzo</div></div>
+</div>
+<div class="card">
+  <h2>Ultimi caricamenti</h2>
+  {% if caricamenti %}
+  <table><thead><tr><th>Data documento</th><th>Tipo</th><th>File</th><th>Note</th><th>Caricato il</th></tr></thead><tbody>
+  {% for k in caricamenti %}<tr><td>{{ k.data_riferimento|data }}</td><td><span class="etichetta">{{ k.tipo }}</span></td><td>{{ k.file_nome or '–' }}</td><td>{{ k.note or '' }}</td><td class="muto">{{ k.caricato_il }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muto">Nessun caricamento. Inizia da <a href="{{ url_for('importa') }}">Importa file</a>.</p>{% endif %}
+</div>
+{% endblock %}

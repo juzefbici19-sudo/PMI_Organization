@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titolo %}Gestionale{% endblock %} · Gestionale</title>
+<style>
+  :root { --blu:#1f4e79; --blu2:#e8f0f8; --grigio:#f5f6f8; --bordo:#dde1e6; --testo:#1d2329; --verde:#1e7b45; --rosso:#b3261e; --giallo:#8a6100; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; color:var(--testo); background:var(--grigio); font-size:15px; }
+  header { background:var(--blu); color:#fff; display:flex; align-items:center; gap:28px; padding:0 24px; height:56px; }
+  header .logo { font-weight:600; font-size:17px; }
+  nav a { color:#cfe0f1; text-decoration:none; padding:18px 4px; margin-right:14px; display:inline-block; border-bottom:3px solid transparent; }
+  nav a:hover, nav a.attivo { color:#fff; border-bottom-color:#fff; }
+  main { max-width:1200px; margin:24px auto; padding:0 24px; }
+  h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:17px; margin:0 0 12px; }
+  .card { background:#fff; border:1px solid var(--bordo); border-radius:8px; padding:18px 20px; margin-bottom:18px; }
+  .griglia { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:18px; }
+  .kpi .val { font-size:26px; font-weight:600; color:var(--blu); } .kpi .lab { color:#5b6670; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-weight:600; color:#5b6670; border-bottom:2px solid var(--bordo); padding:8px 6px; white-space:nowrap; }
+  td { border-bottom:1px solid #eef0f2; padding:7px 6px; vertical-align:top; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr:hover td { background:#fafbfc; }
+  tfoot td { font-weight:600; border-top:2px solid var(--bordo); }
+  a { color:var(--blu); }
+  form.riga { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  label { display:flex; flex-direction:column; font-size:13px; color:#5b6670; gap:4px; }
+  input, select, textarea { font:inherit; padding:7px 9px; border:1px solid #c5ccd3; border-radius:6px; background:#fff; color:var(--testo); }
+  button, .bottone { font:inherit; background:var(--blu); color:#fff; border:0; border-radius:6px; padding:8px 16px; cursor:pointer; text-decoration:none; display:inline-block; }
+  button.secondario, .bottone.secondario { background:#fff; color:var(--blu); border:1px solid var(--blu); }
+  .msg { padding:10px 14px; border-radius:6px; margin-bottom:10px; }
+  .msg.ok { background:#e6f4ea; color:var(--verde); } .msg.errore { background:#fce8e6; color:var(--rosso); } .msg.avviso { background:#fff4d6; color:var(--giallo); }
+  .etichetta { display:inline-block; padding:2px 8px; border-radius:10px; background:var(--blu2); color:var(--blu); font-size:12px; }
+  .muto { color:#7a858f; font-size:13px; }
+  .due { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:900px){ .due{grid-template-columns:1fr;} }
+  .neg { color:var(--rosso); }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">Gestionale PMI</span>
+  <nav>
+    {% set p = request.endpoint or '' %}
+    <a href="{{ url_for('riepilogo') }}" class="{{ 'attivo' if p=='riepilogo' }}">Riepilogo</a>
+    <a href="{{ url_for('importa') }}" class="{{ 'attivo' if p=='importa' }}">Importa file</a>
+    <a href="{{ url_for('articoli') }}" class="{{ 'attivo' if p.startswith('articol') }}">Articoli e prezzi</a>
+    <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if p.startswith('magazzin') }}">Magazzino</a>
+    <a href="{{ url_for('commesse') }}" class="{{ 'attivo' if p.startswith('commess') }}">Commesse</a>
+  </nav>
+</header>
+<main>
+  {% for cat, m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}
+  {% block corpo %}{% endblock %}
+</main>
+</body>
+</html>

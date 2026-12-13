@@ -11,12 +11,15 @@ a qualsiasi data passata. Ogni file importato resta registrato in `caricamenti`.
 
 ## Avvio rapido su Windows (doppio clic)
 
-1. `1_INSTALLA.bat` (una volta sola; serve Python da python.org)
-2. Metti i PDF in `input\` e lancia `2_IMPORTA_DISTINTE.bat`
-3. `3_INVENTARIO_EXCEL.bat` per l'inventario a una data in `output\`
-4. `4_COSTO_COMMESSA_EXCEL.bat` per il costo materiali di una commessa
+1. Installa Python da python.org, spuntando "Add python.exe to PATH".
+2. `1_INSTALLA.bat` (una volta sola).
+3. `AVVIA_GESTIONALE.bat`: si apre il gestionale nel browser (http://127.0.0.1:5000).
+   Gira solo sul tuo PC; per chiuderlo chiudi la finestra nera.
 
-Un file gia' importato viene saltato, quindi si possono rilanciare.
+Pagine: Riepilogo, Importa file (distinte PDF e listini), Articoli e prezzi
+(con storico), Magazzino (movimenti, inventario a data, Excel), Commesse
+(costo materiali della distinta corrente, versioni, Excel).
+I file caricati vengono archiviati in `dati/archivio_file/`.
 
 ## Installazione (Windows o altro)
 

@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block titolo %}Commesse{% endblock %}
+{% block corpo %}
+<h1>Commesse</h1>
+<div class="card">
+  <table><thead><tr><th>Numero</th><th>Cliente</th><th class="n">Versioni distinta</th><th>Ultima distinta</th></tr></thead><tbody>
+  {% for c in righe %}<tr><td><a href="{{ url_for('commessa', cid=c.id) }}">{{ c.numero }}</a></td><td>{{ c.cliente or '–' }}</td><td class="n">{{ c.versioni }}</td><td>{{ c.ultima|data }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muto">Nessuna commessa. Importa una distinta da <a href="{{ url_for('importa') }}">Importa file</a>.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

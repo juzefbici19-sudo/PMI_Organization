@@ -1,0 +1,313 @@
+"""Interfaccia grafica del gestionale: si apre nel browser, gira solo sul PC.
+
+Avvio:  python -m gestionale.web     (oppure doppio clic su AVVIA_GESTIONALE.bat)
+"""
+from __future__ import annotations
+
+import io
+import threading
+import webbrowser
+from datetime import date, datetime
+from pathlib import Path
+
+from flask import (Flask, flash, g, redirect, render_template, request, send_file,
+                   url_for)
+
+from . import servizi as s
+from .db import DB_PREDEFINITO, connetti
+
+FAMIGLIE = ["profilo", "accessorio", "guarnizione", "riempimento", "altro"]
+UM = ["pz", "m", "m2", "kg", "barre"]
+
+
+def crea_app(percorso_db: str | Path | None = None) -> Flask:
+    app = Flask(__name__)
+    app.secret_key = "gestionale-locale"
+    app.config["DB"] = str(percorso_db or DB_PREDEFINITO)
+    archivio = Path(app.config["DB"]).parent / "archivio_file" if app.config["DB"] != ":memory:" \
+        else None
+    condivisa = {}
+
+    def db():
+        if "db" not in g:
+            if app.config["DB"] == ":memory:":     # per i test: una sola connessione
+                if "c" not in condivisa:
+                    condivisa["c"] = connetti(":memory:")
+                    condivisa["c"].execute("PRAGMA foreign_keys = ON")
+                g.db = condivisa["c"]
+            else:
+                g.db = connetti(app.config["DB"])
+        return g.db
+
+    @app.teardown_appcontext
+    def chiudi(_exc):
+        c = g.pop("db", None)
+        if c is not None and app.config["DB"] != ":memory:":
+            c.close()
+
+    @app.template_filter("num")
+    def f_num(v, dec=2):
+        if v is None:
+            return "–"
+        testo = f"{v:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        if dec and "," in testo:
+            testo = testo.rstrip("0").rstrip(",")
+        return testo
+
+    @app.template_filter("euro")
+    def f_euro(v):
+        if v is None:
+            return "–"
+        return "€ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    @app.template_filter("data")
+    def f_data(v):
+        if not v:
+            return ""
+        try:
+            return datetime.fromisoformat(str(v)[:10]).strftime("%d/%m/%Y")
+        except ValueError:
+            return v
+
+    @app.context_processor
+    def globali():
+        return {"oggi": date.today().isoformat(), "FAMIGLIE": FAMIGLIE, "UM": UM,
+                "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall()}
+
+    def salva_upload(f) -> Path:
+        nome = Path(f.filename or "file").name
+        if archivio is None:
+            import tempfile
+            dest = Path(tempfile.mkdtemp()) / nome
+        else:
+            cartella = archivio / datetime.now().strftime("%Y-%m-%d_%H%M%S")
+            cartella.mkdir(parents=True, exist_ok=True)
+            dest = cartella / nome
+        f.save(dest)
+        return dest
+
+    # ------------------------------------------------------------- riepilogo
+    @app.route("/")
+    def riepilogo():
+        c = db()
+        inv = s.inventario_valorizzato(c, date.today())
+        conteggi = {
+            "articoli": c.execute("SELECT COUNT(*) FROM articoli").fetchone()[0],
+            "commesse": c.execute("SELECT COUNT(*) FROM commesse").fetchone()[0],
+            "magazzini": c.execute("SELECT COUNT(*) FROM magazzini").fetchone()[0],
+            "senza_prezzo": c.execute(
+                "SELECT COUNT(*) FROM articoli a WHERE NOT EXISTS "
+                "(SELECT 1 FROM prezzi p WHERE p.articolo_id = a.id)").fetchone()[0],
+        }
+        caricamenti = c.execute("SELECT * FROM caricamenti ORDER BY id DESC LIMIT 10").fetchall()
+        return render_template("riepilogo.html", conteggi=conteggi, caricamenti=caricamenti,
+                               valore=sum(r["valore"] or 0 for r in inv))
+
+    # --------------------------------------------------------------- importa
+    @app.route("/importa", methods=["GET", "POST"])
+    def importa():
+        c = db()
+        if request.method == "POST":
+            tipo = request.form.get("tipo")
+            files = [f for f in request.files.getlist("file") if f and f.filename]
+            if not files:
+                flash("Scegli almeno un file.", "errore")
+                return redirect(url_for("importa"))
+            for f in files:
+                percorso = salva_upload(f)
+                try:
+                    if tipo == "distinta":
+                        did = s.importa_distinta(
+                            c, percorso, commessa=request.form.get("commessa") or None,
+                            scarica_da=request.form.get("scarica_da") or None)
+                        n = len(s.righe_distinta(c, did))
+                        flash(f"{f.filename}: distinta importata, {n} righe.", "ok")
+                    else:
+                        n = s.importa_listino(c, percorso, request.form["valido_dal"],
+                                              fornitore=request.form.get("fornitore") or None)
+                        flash(f"{f.filename}: {n} prezzi importati.", "ok")
+                except s.FileGiaImportato as e:
+                    flash(str(e), "avviso")
+                except Exception as e:  # mostra l'errore all'utente invece di bloccarsi
+                    c.rollback()
+                    flash(f"{f.filename}: errore: {e}", "errore")
+            return redirect(url_for("importa"))
+        return render_template("importa.html")
+
+    # -------------------------------------------------------------- articoli
+    @app.route("/articoli")
+    def articoli():
+        c = db()
+        q = request.args.get("q", "").strip()
+        fam = request.args.get("famiglia", "")
+        sql = ("SELECT a.*, (SELECT SUM(quantita) FROM movimenti m WHERE m.articolo_id = a.id) "
+               "AS giacenza FROM articoli a WHERE 1=1 ")
+        par: list = []
+        if q:
+            sql += "AND (a.codice LIKE ? OR a.descrizione LIKE ?) "
+            par += [f"%{q}%", f"%{q}%"]
+        if fam:
+            sql += "AND a.famiglia = ? "
+            par.append(fam)
+        righe = []
+        for a in c.execute(sql + "ORDER BY a.famiglia, a.codice", par).fetchall():
+            righe.append({"a": a, "prezzo": s.prezzo_valido(c, a["id"])})
+        return render_template("articoli.html", righe=righe, q=q, famiglia=fam)
+
+    @app.route("/articoli/nuovo", methods=["POST"])
+    def articolo_nuovo():
+        c = db()
+        f = request.form
+        try:
+            aid = s.assicura_articolo(c, f["codice"].strip(), um=f["um"], famiglia=f["famiglia"],
+                                      descrizione=f.get("descrizione", "").strip())
+            c.commit()
+            return redirect(url_for("articolo", aid=aid))
+        except Exception as e:
+            flash(f"Errore: {e}", "errore")
+            return redirect(url_for("articoli"))
+
+    @app.route("/articoli/<int:aid>", methods=["GET", "POST"])
+    def articolo(aid):
+        c = db()
+        a = c.execute("SELECT * FROM articoli WHERE id = ?", (aid,)).fetchone()
+        if a is None:
+            return redirect(url_for("articoli"))
+        if request.method == "POST":
+            f = request.form
+            try:
+                s.aggiungi_prezzo(c, a["codice"], float(f["prezzo"].replace(",", ".")),
+                                  f["um_prezzo"], f["valido_dal"],
+                                  fornitore=f.get("fornitore") or None,
+                                  finitura=f.get("finitura") or None)
+                c.commit()
+                flash("Prezzo aggiunto. Il prezzo precedente resta nello storico.", "ok")
+            except Exception as e:
+                flash(f"Errore: {e}", "errore")
+            return redirect(url_for("articolo", aid=aid))
+        storico = s.storico_prezzi(c, a["codice"])
+        giac = c.execute(
+            "SELECT m.codice AS magazzino, SUM(mv.quantita) AS q FROM movimenti mv "
+            "JOIN magazzini m ON m.id = mv.magazzino_id WHERE mv.articolo_id = ? "
+            "GROUP BY m.id ORDER BY m.codice", (aid,)).fetchall()
+        movimenti = c.execute(
+            "SELECT mv.*, m.codice AS magazzino, co.numero AS commessa FROM movimenti mv "
+            "JOIN magazzini m ON m.id = mv.magazzino_id LEFT JOIN commesse co ON co.id = mv.commessa_id "
+            "WHERE mv.articolo_id = ? ORDER BY mv.data DESC, mv.id DESC LIMIT 100", (aid,)).fetchall()
+        return render_template("articolo.html", a=a, storico=storico, giac=giac,
+                               movimenti=movimenti, prezzo=s.prezzo_valido(c, aid))
+
+    # ------------------------------------------------------------- magazzino
+    @app.route("/magazzino")
+    def magazzino():
+        c = db()
+        data = request.args.get("data") or date.today().isoformat()
+        mag = request.args.get("magazzino") or None
+        righe = s.inventario_valorizzato(c, data, mag)
+        codici = c.execute("SELECT codice, descrizione FROM articoli ORDER BY codice").fetchall()
+        return render_template("magazzino.html", righe=righe, data=data, mag=mag or "",
+                               totale=sum(r["valore"] or 0 for r in righe),
+                               senza_prezzo=sum(1 for r in righe if r["valore"] is None),
+                               codici=codici)
+
+    @app.route("/magazzino/movimento", methods=["POST"])
+    def movimento():
+        c = db()
+        f = request.form
+        try:
+            q = float(f["quantita"].replace(",", "."))
+            kw = {"data": f.get("data") or None, "commessa": f.get("commessa") or None,
+                  "note": f.get("note") or None}
+            tipo = f["tipo"]
+            if tipo == "trasferimento":
+                s.trasferisci(c, f["codice"], q, f["magazzino"], f["a_magazzino"], **kw)
+            elif tipo == "carico":
+                s.carico(c, f["codice"], q, f["magazzino"], **kw)
+            else:
+                s.scarico(c, f["codice"], q, f["magazzino"], **kw)
+            flash("Movimento registrato.", "ok")
+        except KeyError:
+            flash(f"Articolo non trovato: {f.get('codice')}. Crealo prima in Articoli.", "errore")
+        except Exception as e:
+            flash(f"Errore: {e}", "errore")
+        return redirect(url_for("magazzino"))
+
+    @app.route("/magazzino/nuovo", methods=["POST"])
+    def magazzino_nuovo():
+        c = db()
+        codice = request.form.get("codice", "").strip().upper()
+        if codice:
+            s.assicura_magazzino(c, codice, request.form.get("nome") or codice)
+            c.commit()
+            flash(f"Magazzino {codice} creato.", "ok")
+        return redirect(url_for("magazzino"))
+
+    @app.route("/magazzino/excel")
+    def magazzino_excel():
+        data = request.args.get("data") or date.today().isoformat()
+        righe = s.inventario_valorizzato(db(), data, request.args.get("magazzino") or None)
+        return _excel(righe, f"inventario_{data}.xlsx", "Inventario")
+
+    # -------------------------------------------------------------- commesse
+    @app.route("/commesse")
+    def commesse():
+        righe = db().execute(
+            "SELECT c.*, COUNT(d.id) AS versioni, MAX(d.data_documento) AS ultima "
+            "FROM commesse c LEFT JOIN distinte d ON d.commessa_id = c.id "
+            "GROUP BY c.id ORDER BY c.id DESC").fetchall()
+        return render_template("commesse.html", righe=righe)
+
+    @app.route("/commesse/<int:cid>", methods=["GET", "POST"])
+    def commessa(cid):
+        c = db()
+        co = c.execute("SELECT * FROM commesse WHERE id = ?", (cid,)).fetchone()
+        if co is None:
+            return redirect(url_for("commesse"))
+        if request.method == "POST":
+            c.execute("UPDATE commesse SET cliente = ?, note = ? WHERE id = ?",
+                      (request.form.get("cliente"), request.form.get("note"), cid))
+            c.commit()
+            flash("Commessa aggiornata.", "ok")
+            return redirect(url_for("commessa", cid=cid))
+        data = request.args.get("data") or date.today().isoformat()
+        versioni = c.execute(
+            "SELECT d.*, k.file_nome, k.caricato_il FROM distinte d "
+            "JOIN caricamenti k ON k.id = d.caricamento_id WHERE d.commessa_id = ? "
+            "ORDER BY d.data_documento DESC, d.id DESC", (cid,)).fetchall()
+        righe = s.distinta_valorizzata(c, co["numero"], data) if versioni else []
+        per_fam: dict[str, float] = {}
+        for r in righe:
+            per_fam[r["famiglia"]] = per_fam.get(r["famiglia"], 0) + (r["valore"] or 0)
+        return render_template("commessa.html", co=co, righe=righe, versioni=versioni,
+                               data=data, per_fam=per_fam,
+                               totale=sum(r["valore"] or 0 for r in righe),
+                               senza_prezzo=sum(1 for r in righe if r["valore"] is None))
+
+    @app.route("/commesse/<int:cid>/excel")
+    def commessa_excel(cid):
+        c = db()
+        co = c.execute("SELECT * FROM commesse WHERE id = ?", (cid,)).fetchone()
+        data = request.args.get("data") or date.today().isoformat()
+        righe = s.distinta_valorizzata(c, co["numero"], data)
+        return _excel(righe, f"costo_commessa_{co['numero'].replace('/', '-')}.xlsx",
+                      "Costo materiali")
+
+    def _excel(righe, nome, titolo):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp()) / nome
+        s.esporta_excel(righe, tmp, titolo)
+        return send_file(io.BytesIO(tmp.read_bytes()), as_attachment=True, download_name=nome)
+
+    return app
+
+
+def main():
+    app = crea_app()
+    url = "http://127.0.0.1:5000"
+    threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    print(f"Gestionale avviato: {url}\nPer chiudere, chiudi questa finestra.")
+    app.run(host="127.0.0.1", port=5000, debug=False)
+
+
+if __name__ == "__main__":
+    main()
