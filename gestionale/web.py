@@ -325,7 +325,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             "bilancio.html", anno=anno, mese=mese, MESI=MESI, righe=righe, tot=b.totali(tutte),
             gruppi=b.per_gruppo(tutte), andamento=b.andamento_annuale(c, anno),
             categorie=b.categorie(c), tipo=tipo or "", cat=cat or 0, da_pagare=da_pagare,
-            scadute=scadute, n_ricorrenti=len([r for r in b.ricorrenti(c) if r["attiva"]]),
+            scadute=scadute,
+            n_esempi=c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE descrizione LIKE ?",
+                               (b.ESEMPIO + "%",)).fetchone()[0],
+            n_ricorrenti=len([r for r in b.ricorrenti(c) if r["attiva"]]),
             commesse=c.execute("SELECT id, numero FROM commesse ORDER BY id DESC").fetchall())
 
     def _torna():
@@ -371,6 +374,18 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         flash(f"Spese fisse create: {n}." if n else "Le spese fisse di questo periodo ci sono gia'.",
               "ok")
         return _torna()
+
+    @app.route("/bilancio/esempi", methods=["POST"])
+    def bilancio_esempi():
+        c = db()
+        if request.form.get("azione") == "elimina":
+            n = b.elimina_esempi(c)
+            flash(f"Dati di esempio eliminati ({n} voci).", "ok")
+        else:
+            n = b.carica_esempi(c)
+            flash(f"Caricate {n} voci di esempio (descrizione che inizia con [ESEMPIO]). "
+                  "Si tolgono con il pulsante 'Elimina dati di esempio'.", "ok")
+        return redirect(url_for("bilancio", anno=date.today().year, mese=0))
 
     @app.route("/bilancio/excel")
     def bilancio_excel():

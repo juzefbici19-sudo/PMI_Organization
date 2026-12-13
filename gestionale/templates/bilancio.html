@@ -11,6 +11,15 @@
     <a class="bottone secondario" href="{{ url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
   </form>
 </div>
+<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+  {% if n_esempi %}
+    <span class="etichetta" style="background:#fff4d6;color:#8a6100">Ci sono {{ n_esempi }} voci di esempio</span>
+    <form method="post" action="{{ url_for('bilancio_esempi') }}" onsubmit="return confirm('Eliminare tutti i dati di esempio? I tuoi dati restano.')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina dati di esempio</button></form>
+  {% else %}
+    <form method="post" action="{{ url_for('bilancio_esempi') }}"><button class="secondario">Carica dati di esempio</button></form>
+    <span class="muto">Affitto capannone, luce, acqua, rata furgone, carburante, profili e lavori, da gennaio a oggi. Si tolgono con un clic.</span>
+  {% endif %}
+</div>
 {% if scadute[0] %}<div class="msg errore">Hai {{ scadute[0] }} uscite scadute non ancora pagate, per {{ scadute[1]|euro }}. <a href="{{ url_for('bilancio', mese=0, anno=anno, da_pagare=1, tipo='uscita') }}">Vedi</a></div>{% endif %}
 <div class="griglia">
   <div class="card kpi"><div class="val pos">{{ tot.entrate|euro }}</div><div class="lab">Entrate · {{ MESI[mese] if mese else 'anno ' ~ anno }}{% if tot.da_incassare %} · da incassare {{ tot.da_incassare|euro }}{% endif %}</div></div>

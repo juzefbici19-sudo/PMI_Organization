@@ -80,3 +80,16 @@ def test_pagine_bilancio(tmp_path):
                 "gruppo": "Materiali e produzione"}, follow_redirects=True)
     assert "Noleggio ponteggi" in r.get_data(as_text=True)
     assert cl.get("/bilancio/excel?anno=2026&mese=0").status_code == 200
+
+
+def test_esempi_si_caricano_e_si_tolgono_senza_toccare_i_dati_veri(conn):
+    vero = b.registra(conn, data="2026-05-01", categoria_id=cat(conn, "Affitto"), importo=1000)
+    n = b.carica_esempi(conn, 2025)
+    assert n > 50
+    assert b.carica_esempi(conn, 2025) == n          # ricaricare non duplica
+    descr = {r["descrizione"] for r in b.movimenti(conn, "2025-01-01", "2025-12-31")}
+    assert "[ESEMPIO] Affitto capannone" in descr and "[ESEMPIO] Bolletta acqua" in descr
+    assert b.elimina_esempi(conn) == n
+    rimasti = b.movimenti(conn, "2000-01-01", "2100-01-01")
+    assert [r["id"] for r in rimasti] == [vero]
+    assert b.ricorrenti(conn) == []

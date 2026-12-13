@@ -241,3 +241,67 @@ def righe_excel(righe) -> list[dict]:
              "commessa": r["commessa"], "importo": r["importo"] if r["tipo"] == "entrata" else -r["importo"],
              "pagato": "si" if r["pagato"] else "no", "data_pagamento": r["data_pagamento"]}
             for r in righe]
+
+
+# ------------------------------------------------------------ dati di esempio
+ESEMPIO = "[ESEMPIO]"
+
+
+def _cat_id(conn, nome: str, tipo: str, gruppo: str) -> int:
+    r = conn.execute("SELECT id FROM categorie_bilancio WHERE nome = ? AND tipo = ?",
+                     (nome, tipo)).fetchone()
+    return r["id"] if r else aggiungi_categoria(conn, nome, tipo, gruppo)
+
+
+def carica_esempi(conn, anno: int | None = None) -> int:
+    """Dati di prova riconoscibili (descrizione che inizia con [ESEMPIO]),
+    da gennaio al mese corrente. Si tolgono con elimina_esempi()."""
+    import random
+
+    oggi = date.today()
+    anno = anno or oggi.year
+    ultimo_mese = oggi.month if anno == oggi.year else 12
+    elimina_esempi(conn)
+    rnd = random.Random(anno)
+    fisse = [
+        ("Affitto capannone", "Affitto", "Spese fisse sede", 900, 1, 5),
+        ("Bolletta luce", "Energia elettrica", "Spese fisse sede", 380, 2, 20),
+        ("Bolletta acqua", "Acqua", "Spese fisse sede", 90, 3, 25),
+        ("Rata furgone", "Rata / leasing furgone", "Veicoli", 450, 1, 15),
+    ]
+    for descr, cat, gruppo, imp, freq, giorno in fisse:
+        aggiungi_ricorrente(conn, descrizione=f"{ESEMPIO} {descr}",
+                            categoria_id=_cat_id(conn, cat, "uscita", gruppo), importo=imp,
+                            frequenza=freq, giorno=giorno, dal=f"{anno}-01-01",
+                            controparte="Fornitore di esempio")
+    carb = _cat_id(conn, "Carburante", "uscita", "Veicoli")
+    prof = _cat_id(conn, "Profili", "uscita", "Materiali e produzione")
+    lavori = _cat_id(conn, "Lavori e forniture (fatture emesse)", "entrata", "Ricavi")
+    for m in range(1, ultimo_mese + 1):
+        genera_ricorrenti(conn, anno, m)
+        for g in (6, 18):
+            registra(conn, data=f"{anno}-{m:02d}-{g:02d}", categoria_id=carb,
+                     importo=rnd.randint(9, 16) * 10, descrizione=f"{ESEMPIO} Gasolio furgone",
+                     controparte="Distributore", pagato=True, metodo="Carta")
+        registra(conn, data=f"{anno}-{m:02d}-10", categoria_id=prof,
+                 importo=rnd.randint(15, 40) * 100, descrizione=f"{ESEMPIO} Acquisto profili",
+                 controparte="Fornitore profili", pagato=True, metodo="Bonifico")
+        registra(conn, data=f"{anno}-{m:02d}-27", categoria_id=lavori,
+                 importo=rnd.randint(6, 14) * 1000, descrizione=f"{ESEMPIO} Fornitura e posa infissi",
+                 controparte="Cliente di esempio", pagato=m < ultimo_mese, metodo="Bonifico")
+    # le spese fisse dei mesi passati risultano pagate, quelle del mese corrente da pagare
+    conn.execute(
+        "UPDATE movimenti_bilancio SET pagato = 1, data_pagamento = data "
+        "WHERE descrizione LIKE ? AND ricorrente_id IS NOT NULL AND data < ?",
+        (ESEMPIO + "%", f"{anno}-{ultimo_mese:02d}-01"))
+    conn.commit()
+    return conn.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE descrizione LIKE ?",
+                        (ESEMPIO + "%",)).fetchone()[0]
+
+
+def elimina_esempi(conn) -> int:
+    n = conn.execute("DELETE FROM movimenti_bilancio WHERE descrizione LIKE ?",
+                     (ESEMPIO + "%",)).rowcount
+    conn.execute("DELETE FROM voci_ricorrenti WHERE descrizione LIKE ?", (ESEMPIO + "%",))
+    conn.commit()
+    return n
