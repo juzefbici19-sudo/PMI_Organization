@@ -50,6 +50,7 @@
     {% set p = request.endpoint or '' %}
     <a href="{{ url_for('riepilogo') }}" class="{{ 'attivo' if p=='riepilogo' }}">Riepilogo</a>
     <a href="{{ url_for('bilancio') }}" class="{{ 'attivo' if p.startswith('bilancio') }}">Bilancio</a>
+    <a href="{{ url_for('dipendenti') }}" class="{{ 'attivo' if p.startswith('dipendent') or p=='busta' }}">Dipendenti</a>
     <a href="{{ url_for('importa') }}" class="{{ 'attivo' if p=='importa' }}">Importa file</a>
     <a href="{{ url_for('articoli') }}" class="{{ 'attivo' if p.startswith('articol') }}">Articoli e prezzi</a>
     <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if p.startswith('magazzin') }}">Magazzino</a>

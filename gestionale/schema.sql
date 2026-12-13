@@ -154,3 +154,52 @@ CREATE TABLE IF NOT EXISTS movimenti_bilancio (
     UNIQUE (ricorrente_id, data)
 );
 CREATE INDEX IF NOT EXISTS ix_bilancio_data ON movimenti_bilancio(data);
+
+-- ================================================================= DIPENDENTI
+CREATE TABLE IF NOT EXISTS dipendenti (
+    id               INTEGER PRIMARY KEY,
+    nome             TEXT NOT NULL,
+    mansione         TEXT,
+    tipo_contratto   TEXT,                 -- tempo indeterminato, determinato, apprendistato...
+    data_assunzione  TEXT,
+    data_cessazione  TEXT,
+    ore_settimanali  REAL NOT NULL DEFAULT 40,
+    lordo_mensile    REAL NOT NULL DEFAULT 0,
+    netto_mensile    REAL NOT NULL DEFAULT 0,   -- dalla busta paga
+    mensilita        INTEGER NOT NULL DEFAULT 13,
+    inps_dip_pct     REAL NOT NULL DEFAULT 9.19,
+    inps_ditta_pct   REAL NOT NULL DEFAULT 30.0,
+    inail_pct        REAL NOT NULL DEFAULT 4.0,
+    giorno_pagamento INTEGER NOT NULL DEFAULT 10,  -- giorno del mese successivo
+    attivo           INTEGER NOT NULL DEFAULT 1,
+    note             TEXT
+);
+
+-- Una busta paga per dipendente e mese, con i valori del cedolino.
+CREATE TABLE IF NOT EXISTS buste_paga (
+    id            INTEGER PRIMARY KEY,
+    dipendente_id INTEGER NOT NULL REFERENCES dipendenti(id),
+    anno          INTEGER NOT NULL,
+    mese          INTEGER NOT NULL,
+    lordo         REAL NOT NULL,
+    netto         REAL NOT NULL,
+    inps_dip      REAL NOT NULL,
+    inps_ditta    REAL NOT NULL,
+    irpef         REAL NOT NULL,            -- ritenute fiscali (lordo - INPS dip. - netto)
+    inail         REAL NOT NULL,
+    tfr           REAL NOT NULL,
+    ore_lavorate  REAL,
+    mov_netto_id  INTEGER,                  -- movimenti creati nel Bilancio
+    mov_inps_id   INTEGER,
+    mov_irpef_id  INTEGER,
+    UNIQUE (dipendente_id, anno, mese)
+);
+
+CREATE TABLE IF NOT EXISTS ore_commesse (
+    id            INTEGER PRIMARY KEY,
+    dipendente_id INTEGER NOT NULL REFERENCES dipendenti(id),
+    commessa_id   INTEGER NOT NULL REFERENCES commesse(id),
+    data          TEXT NOT NULL,
+    ore           REAL NOT NULL,
+    descrizione   TEXT
+);

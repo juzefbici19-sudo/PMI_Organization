@@ -17,7 +17,9 @@ a qualsiasi data passata. Ogni file importato resta registrato in `caricamenti`.
    Gira solo sul tuo PC; per chiuderlo chiudi la finestra nera.
 
 Pagine: Riepilogo, Bilancio (entrate e uscite, spese fisse ricorrenti,
-categorie modificabili, scadenze, export Excel), Importa file (distinte PDF e listini), Articoli e prezzi
+categorie modificabili, scadenze, export Excel), Dipendenti (buste paga
+mensili con netto e F24 creati nel Bilancio, TFR maturato, ore sulle commesse
+e costo della manodopera), Importa file (distinte PDF e listini), Articoli e prezzi
 (con storico), Magazzino (movimenti, inventario a data, Excel), Commesse
 (costo materiali della distinta corrente, versioni, Excel).
 I file caricati vengono archiviati in `dati/archivio_file/`.

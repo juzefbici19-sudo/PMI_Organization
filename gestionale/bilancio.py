@@ -261,7 +261,12 @@ def carica_esempi(conn, anno: int | None = None) -> int:
     oggi = date.today()
     anno = anno or oggi.year
     ultimo_mese = oggi.month if anno == oggi.year else 12
-    elimina_esempi(conn)
+    # toglie i vecchi esempi del bilancio, lasciando quelli legati alle buste paga
+    conn.execute("DELETE FROM movimenti_bilancio WHERE descrizione LIKE ? AND id NOT IN "
+                 "(SELECT mov_netto_id FROM buste_paga WHERE mov_netto_id IS NOT NULL UNION "
+                 "SELECT mov_inps_id FROM buste_paga WHERE mov_inps_id IS NOT NULL UNION "
+                 "SELECT mov_irpef_id FROM buste_paga WHERE mov_irpef_id IS NOT NULL)", (ESEMPIO + "%",))
+    conn.execute("DELETE FROM voci_ricorrenti WHERE descrizione LIKE ?", (ESEMPIO + "%",))
     rnd = random.Random(anno)
     fisse = [
         ("Affitto capannone", "Affitto", "Spese fisse sede", 900, 1, 5),
@@ -300,6 +305,9 @@ def carica_esempi(conn, anno: int | None = None) -> int:
 
 
 def elimina_esempi(conn) -> int:
+    from .dipendenti import elimina_esempi as elimina_esempi_dipendenti
+
+    elimina_esempi_dipendenti(conn)
     n = conn.execute("DELETE FROM movimenti_bilancio WHERE descrizione LIKE ?",
                      (ESEMPIO + "%",)).rowcount
     conn.execute("DELETE FROM voci_ricorrenti WHERE descrizione LIKE ?", (ESEMPIO + "%",))

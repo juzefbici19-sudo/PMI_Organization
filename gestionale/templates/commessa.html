@@ -18,6 +18,15 @@
     <td class="n">{% if r.prezzo is not none %}{{ r.prezzo|euro }}/{{ r.um_prezzo }}{% else %}<span class="muto">manca</span>{% endif %}</td><td class="n">{{ r.valore|euro }}</td></tr>{% endfor %}
   </tbody><tfoot><tr><td colspan="6">Totale</td><td class="n">{{ totale|euro }}</td></tr></tfoot></table>
 </div>
+<div class="card">
+  <h2>Manodopera</h2>
+  {% if manodopera %}
+  <table><thead><tr><th>Dipendente</th><th class="n">Ore</th><th class="n">Costo orario</th><th class="n">Costo</th></tr></thead><tbody>
+  {% for m in manodopera %}<tr><td>{{ m.nome }}</td><td class="n">{{ m.ore|num }}</td><td class="n">{{ m.costo_orario|euro }}</td><td class="n">{{ m.costo|euro }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="3">Totale manodopera</td><td class="n">{{ totale_manodopera|euro }}</td></tr>
+  <tr><td colspan="3">Materiali + manodopera</td><td class="n">{{ (totale + totale_manodopera)|euro }}</td></tr></tfoot></table>
+  {% else %}<p class="muto">Nessuna ora registrata. Le ore si inseriscono dalla scheda di ogni dipendente.</p>{% endif %}
+</div>
 <div class="due">
 <div class="card">
   <h2>Versioni della distinta</h2>
