@@ -437,10 +437,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
 def main():
     app = crea_app()
-    url = "http://127.0.0.1:5000"
+    url = "http://127.0.0.1:8765"
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     print(f"Gestionale avviato: {url}\nPer chiudere, chiudi questa finestra.")
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host="127.0.0.1", port=8765, debug=False)
 
 
 if __name__ == "__main__":
