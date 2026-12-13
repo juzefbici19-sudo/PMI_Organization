@@ -11,7 +11,7 @@
 <div class="card">
   <h2>Prezzi per fornitore</h2>
   <table><thead><tr><th>Fornitore</th><th class="n">Prezzo attuale</th><th>Dal</th><th></th></tr></thead><tbody>
-  {% for p in confronto %}<tr><td>{{ p.fornitore or 'senza fornitore' }}{% if loop.first and confronto|length > 1 %} <span class="etichetta" style="background:#e6f4ea;color:#1e7b45">più conveniente</span>{% endif %}</td>
+  {% for p in confronto %}<tr><td>{% if p.fornitore_id %}<a href="{{ url_for('fornitore', fid=p.fornitore_id) }}">{{ p.fornitore }}</a>{% else %}senza fornitore{% endif %}{% if loop.first and confronto|length > 1 %} <span class="etichetta" style="background:#e6f4ea;color:#1e7b45">più conveniente</span>{% endif %}</td>
     <td class="n">{{ p.prezzo|euro }}/{{ p.um_prezzo }}</td><td>{{ p.valido_dal|data }}</td>
     <td>{% if p.fornitore_id %}{% if p.fornitore_id == a.fornitore_id %}<span class="etichetta">preferito</span>{% else %}<form method="post" style="display:inline"><input type="hidden" name="azione" value="preferito"><input type="hidden" name="fornitore_id" value="{{ p.fornitore_id }}"><button class="link">usa come preferito</button></form>{% endif %}{% endif %}</td></tr>
   {% else %}<tr><td colspan="4" class="muto">Nessun prezzo.</td></tr>{% endfor %}

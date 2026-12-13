@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block titolo %}Fornitori{% endblock %}
+{% block corpo %}
+<div style="display:flex;align-items:center;justify-content:space-between"><h1>Fornitori</h1><a class="bottone" href="#nuovo">+ Nuovo fornitore</a></div>
+<div class="card">
+  <table><thead><tr><th>Fornitore</th><th>Referente</th><th>Telefono</th><th>Email</th><th class="n">Prodotti a listino</th><th class="n">Preferito per</th><th>Ultimo prezzo dal</th></tr></thead><tbody>
+  {% for r in righe %}<tr style="{{ 'opacity:.5' if not r.f.attivo }}"><td><a href="{{ url_for('fornitore', fid=r.f.id) }}"><b>{{ r.f.nome }}</b></a>{% if not r.f.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td><td>{{ r.f.referente or '' }}</td><td>{{ r.f.telefono or '' }}</td><td>{{ r.f.email or '' }}</td>
+    <td class="n">{{ r.prodotti }}</td><td class="n">{{ r.preferito }}</td><td>{{ r.ultimo|data }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muto">Nessun fornitore. Aggiungilo qui sotto, oppure si crea da solo quando importi un listino o inserisci un prezzo.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="card" id="nuovo">
+  <h2>Nuovo fornitore</h2>
+  <form class="riga" method="post">
+    <label>Nome<input name="nome" required size="22"></label>
+    <label>P. IVA<input name="piva" size="13"></label>
+    <label>Referente<input name="referente" size="16"></label>
+    <label>Telefono<input name="telefono" size="13"></label>
+    <label>Email<input name="email" size="20"></label>
+    <button>Aggiungi</button>
+  </form>
+</div>
+{% endblock %}

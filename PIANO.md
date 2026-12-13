@@ -6,6 +6,7 @@ Stato aggiornato al 13/12/2026.
 
 - **Inventario materiali**: import della Distinta PDF, articoli, magazzini, movimenti, inventario a data, export Excel.
 - **Materiali**: nuovo articolo dall'app, gruppi, prezzi per fornitore con fornitore preferito, filtri per fornitore/gruppo/famiglia, ricarico di vendita (%, €, prezzo finale netto o lordo) anche su più articoli, aumento di listino con storico, caricamento di un nuovo inventario da Excel con modello.
+- **Fornitori**: anagrafica, nuovo fornitore, disattivazione, prodotti e prezzi del fornitore, aumento del listino dal giorno X di € o % (tutti i prodotti o un gruppo) con anteprima.
 - **Commesse**: costo materiali della distinta corrente e costo della manodopera.
 - **Bilancio**: entrate e uscite, categorie modificabili, spese fisse e utenze variabili (stima da confermare), scadenze e pagamenti futuri, export Excel.
 - **Dipendenti**: buste paga collegate al Bilancio (netto e F24), TFR maturato, ore sulle commesse.

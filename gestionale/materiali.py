@@ -28,6 +28,9 @@ def migra(conn: sqlite3.Connection) -> None:
     _aggiungi_colonna(conn, "articoli", "ricarico_tipo", "TEXT")
     _aggiungi_colonna(conn, "articoli", "ricarico_valore", "REAL")
     _aggiungi_colonna(conn, "articoli", "iva_pct", "REAL NOT NULL DEFAULT 22")
+    for col in ("piva", "referente", "telefono", "email", "indirizzo", "note"):
+        _aggiungi_colonna(conn, "fornitori", col, "TEXT")
+    _aggiungi_colonna(conn, "fornitori", "attivo", "INTEGER NOT NULL DEFAULT 1")
     conn.commit()
 
 
@@ -74,14 +77,47 @@ def imposta_ricarico(conn, articolo_ids: list[int], tipo: str | None, valore: fl
     return len(articolo_ids)
 
 
+def _prezzo_fornitore(conn, aid: int, data: str, fornitore_id: int):
+    """Ultimo prezzo di quel fornitore (senza ripiegare su altri)."""
+    return conn.execute(
+        "SELECT p.*, f.nome AS fornitore FROM prezzi p LEFT JOIN fornitori f ON f.id = p.fornitore_id "
+        "WHERE p.articolo_id = ? AND p.fornitore_id = ? AND p.valido_dal <= ? "
+        "ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1", (aid, fornitore_id, data)).fetchone()
+
+
+def anteprima_aumento(conn, articolo_ids: list[int], *, pct: float | None = None,
+                      euro: float | None = None, valido_dal: str,
+                      fornitore_id: int | None = None) -> list[dict]:
+    """Cosa succederebbe con l'aumento: prezzo attuale e nuovo, senza salvare nulla."""
+    out = []
+    for aid in articolo_ids:
+        p = _prezzo_fornitore(conn, aid, valido_dal, fornitore_id) if fornitore_id \
+            else s.prezzo_valido(conn, aid, valido_dal)
+        if p is None:
+            continue
+        nuovo = p["prezzo"] * (1 + pct / 100) if pct else p["prezzo"] + (euro or 0)
+        a = conn.execute("SELECT codice, descrizione, gruppo FROM articoli WHERE id = ?", (aid,)).fetchone()
+        out.append({"articolo_id": aid, "codice": a["codice"], "descrizione": a["descrizione"],
+                    "gruppo": a["gruppo"], "prezzo": p["prezzo"], "nuovo": round(nuovo, 4),
+                    "um_prezzo": p["um_prezzo"], "dal_attuale": p["valido_dal"]})
+    return out
+
+
 def aumenta_listino(conn, articolo_ids: list[int], *, pct: float | None = None,
                     euro: float | None = None, valido_dal: str, fornitore_id: int | None = None) -> int:
-    """Nuovo prezzo d'acquisto (+% o +€) dal giorno indicato. Il vecchio resta nello storico."""
+    """Nuovo prezzo d'acquisto (+% o +€) dal giorno indicato. Il vecchio resta nello storico.
+    Con fornitore_id aumenta solo i prezzi di quel fornitore."""
+    nome = None
+    if fornitore_id:
+        r = conn.execute("SELECT nome FROM fornitori WHERE id = ?", (fornitore_id,)).fetchone()
+        nome = r["nome"] if r else None
     car = s.registra_caricamento(conn, "listino", valido_dal,
-                                 note=f"Aumento {'%s%%' % pct if pct else '%s €' % euro}")
+                                 note=f"Aumento {'%s%%' % pct if pct else '%s €' % euro}"
+                                      + (f" listino {nome}" if nome else ""))
     n = 0
     for aid in articolo_ids:
-        p = s.prezzo_valido(conn, aid, valido_dal, fornitore_id)
+        p = _prezzo_fornitore(conn, aid, valido_dal, fornitore_id) if fornitore_id \
+            else s.prezzo_valido(conn, aid, valido_dal)
         if p is None:
             continue
         nuovo = p["prezzo"] * (1 + pct / 100) if pct else p["prezzo"] + (euro or 0)
@@ -128,8 +164,60 @@ def gruppi(conn) -> list[str]:
         "SELECT DISTINCT gruppo FROM articoli WHERE gruppo IS NOT NULL AND gruppo != '' ORDER BY gruppo")]
 
 
-def fornitori(conn) -> list[sqlite3.Row]:
-    return conn.execute("SELECT * FROM fornitori ORDER BY nome").fetchall()
+def fornitori(conn, anche_disattivi: bool = False) -> list[sqlite3.Row]:
+    sql = "SELECT * FROM fornitori " + ("" if anche_disattivi else "WHERE attivo = 1 ")
+    return conn.execute(sql + "ORDER BY attivo DESC, nome").fetchall()
+
+
+def imposta_fornitore_attivo(conn, fid: int, attivo: bool) -> None:
+    """Un fornitore disattivato non compare piu' nelle scelte; prezzi e storico restano."""
+    conn.execute("UPDATE fornitori SET attivo = ? WHERE id = ?", (1 if attivo else 0, fid))
+    conn.commit()
+
+
+def articoli_fornitore(conn, fornitore_id: int, gruppo: str | None = None) -> list[dict]:
+    """Prodotti che hanno un prezzo di questo fornitore, con il suo prezzo attuale."""
+    sql = ("SELECT DISTINCT a.* FROM articoli a JOIN prezzi p ON p.articolo_id = a.id "
+           "WHERE p.fornitore_id = ? ")
+    par: list = [fornitore_id]
+    if gruppo:
+        sql += "AND a.gruppo = ? "
+        par.append(gruppo)
+    out = []
+    oggi = date.today().isoformat()
+    for a in conn.execute(sql + "ORDER BY a.gruppo, a.codice", par).fetchall():
+        p = _prezzo_fornitore(conn, a["id"], "9999-12-31", fornitore_id)
+        out.append({"a": a, "prezzo": p, "futuro": p is not None and p["valido_dal"] > oggi,
+                    "attuale": _prezzo_fornitore(conn, a["id"], oggi, fornitore_id),
+                    "preferito": a["fornitore_id"] == fornitore_id})
+    return out
+
+
+def salva_fornitore(conn, dati: dict, fid: int | None = None) -> int:
+    campi = ("nome", "piva", "referente", "telefono", "email", "indirizzo", "note")
+    valori = [(dati.get(c) or None) for c in campi]
+    if not valori[0]:
+        raise ValueError("Il nome del fornitore e' obbligatorio")
+    if fid is None:
+        fid = conn.execute(f"INSERT INTO fornitori ({', '.join(campi)}) VALUES ({', '.join('?' * len(campi))})",
+                           valori).lastrowid
+    else:
+        conn.execute(f"UPDATE fornitori SET {', '.join(c + ' = ?' for c in campi)} WHERE id = ?",
+                     [*valori, fid])
+    conn.commit()
+    return fid
+
+
+def riepilogo_fornitori(conn) -> list[dict]:
+    out = []
+    for f in fornitori(conn, anche_disattivi=True):
+        n = conn.execute("SELECT COUNT(DISTINCT articolo_id) FROM prezzi WHERE fornitore_id = ?",
+                         (f["id"],)).fetchone()[0]
+        ultimo = conn.execute("SELECT MAX(valido_dal) FROM prezzi WHERE fornitore_id = ?",
+                              (f["id"],)).fetchone()[0]
+        pref = conn.execute("SELECT COUNT(*) FROM articoli WHERE fornitore_id = ?", (f["id"],)).fetchone()[0]
+        out.append({"f": f, "prodotti": n, "ultimo": ultimo, "preferito": pref})
+    return out
 
 
 def salva_articolo(conn, aid: int, *, descrizione: str, famiglia: str, gruppo: str | None, um: str,
@@ -239,7 +327,8 @@ def carica_esempi(conn) -> int:
     ids = [r[0] for r in conn.execute("SELECT id FROM articoli WHERE codice LIKE 'ES-PR%'")]
     luglio = date(oggi.year, 7, 1).isoformat()
     if luglio <= oggi.isoformat():
-        aumenta_listino(conn, ids, pct=4, valido_dal=luglio)
+        fid = conn.execute("SELECT id FROM fornitori WHERE nome = ?", (fa,)).fetchone()[0]
+        aumenta_listino(conn, ids, pct=4, valido_dal=luglio, fornitore_id=fid)
     # giacenze iniziali
     s.assicura_magazzino(conn, "SEDE")
     for cod, q in [("ES-PR01", 24), ("ES-PR02", 18), ("ES-AC01", 120), ("ES-AC02", 40),

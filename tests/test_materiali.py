@@ -106,3 +106,52 @@ def test_pagine(tmp_path):
                 "file": (io.BytesIO(b"codice;quantita\nES-AC01;100\n"), "conta.csv")},
                 content_type="multipart/form-data", follow_redirects=True)
     assert "1 giacenze corrette" in r.get_data(as_text=True)
+
+
+def test_fornitori_aumento_con_anteprima_e_disattivazione(conn):
+    fid = m.salva_fornitore(conn, {"nome": "Alluminio Spa", "telefono": "0861 000"})
+    m.nuovo_articolo(conn, codice="P1", um="pz", gruppo="Profili", fornitore="Alluminio Spa", prezzo=10,
+                     valido_dal="2026-01-01")
+    m.nuovo_articolo(conn, codice="A1", um="pz", gruppo="Ferramenta", fornitore="Alluminio Spa", prezzo=4,
+                     valido_dal="2026-01-01")
+    m.nuovo_articolo(conn, codice="Z1", um="pz", fornitore="Altro", prezzo=100, valido_dal="2026-01-01")
+    s.aggiungi_prezzo(conn, "P1", 9, "pz", "2026-02-01", fornitore="Altro")
+    ids = [p["a"]["id"] for p in m.articoli_fornitore(conn, fid)]
+    assert len(ids) == 2
+    ant = m.anteprima_aumento(conn, ids, pct=10, valido_dal="2027-01-01", fornitore_id=fid)
+    assert {r["codice"]: r["nuovo"] for r in ant} == {"P1": 11.0, "A1": 4.4}
+    assert conn.execute("SELECT COUNT(*) FROM prezzi").fetchone()[0] == 4     # anteprima non salva
+    assert m.aumenta_listino(conn, ids, euro=1, valido_dal="2027-01-01", fornitore_id=fid) == 2
+    p1 = conn.execute("SELECT id FROM articoli WHERE codice='P1'").fetchone()[0]
+    assert m._prezzo_fornitore(conn, p1, "2027-01-01", fid)["prezzo"] == 11   # 10 + 1, non 9 (Altro)
+    assert m._prezzo_fornitore(conn, p1, "2026-12-31", fid)["prezzo"] == 10
+    m.imposta_fornitore_attivo(conn, fid, False)
+    assert "Alluminio Spa" not in [f["nome"] for f in m.fornitori(conn)]
+    assert len(m.riepilogo_fornitori(conn)) == 2
+
+
+def test_pagine_fornitori(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    cl.post("/articoli/esempi")
+    assert "Nuovo fornitore" in cl.get("/fornitori").get_data(as_text=True)
+    r = cl.post("/fornitori/1", data={"azione": "anteprima", "valore": "5", "tipo": "pct",
+                                      "valido_dal": "2027-01-01", "gruppo": ""})
+    t = r.get_data(as_text=True)
+    assert "Anteprima" in t and "Conferma l" in t
+    r = cl.post("/fornitori/1", data={"azione": "conferma", "valore": "5", "tipo": "pct",
+                                      "valido_dal": "2027-01-01", "gruppo": ""}, follow_redirects=True)
+    assert "Listino aggiornato" in r.get_data(as_text=True)
+    r = cl.post("/fornitori", data={"nome": "Vetreria Nuova"}, follow_redirects=True)
+    assert "Vetreria Nuova" in r.get_data(as_text=True)
+    r = cl.post("/fornitori/3", data={"azione": "disattiva"}, follow_redirects=True)
+    assert "disattivato" in r.get_data(as_text=True)
+
+
+def test_aumento_solo_su_un_gruppo(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    cl.post("/articoli/esempi")
+    t = cl.post("/fornitori/2", data={"azione": "anteprima", "valore": "1", "tipo": "euro",
+                                      "valido_dal": "2027-01-01", "gruppo": "Ferramenta"}).get_data(as_text=True)
+    assert "Anteprima: 2 prodotti" in t

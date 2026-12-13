@@ -53,6 +53,7 @@
     <a href="{{ url_for('dipendenti') }}" class="{{ 'attivo' if p.startswith('dipendent') or p=='busta' }}">Dipendenti</a>
     <a href="{{ url_for('importa') }}" class="{{ 'attivo' if p=='importa' }}">Importa file</a>
     <a href="{{ url_for('articoli') }}" class="{{ 'attivo' if p.startswith('articol') }}">Articoli e prezzi</a>
+    <a href="{{ url_for('fornitori') }}" class="{{ 'attivo' if p.startswith('fornitor') }}">Fornitori</a>
     <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if p.startswith('magazzin') }}">Magazzino</a>
     <a href="{{ url_for('commesse') }}" class="{{ 'attivo' if p.startswith('commess') }}">Commesse</a>
   </nav>

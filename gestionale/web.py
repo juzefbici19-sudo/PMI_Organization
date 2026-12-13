@@ -222,6 +222,66 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             flash(f"Caricati {n} articoli di esempio con 2 fornitori, ricarichi e giacenze in SEDE.", "ok")
         return redirect(url_for("articoli"))
 
+    # -------------------------------------------------------------- fornitori
+    def _form_fornitore(f):
+        return {k: f.get(k, "").strip() for k in
+                ("nome", "piva", "referente", "telefono", "email", "indirizzo", "note")}
+
+    @app.route("/fornitori", methods=["GET", "POST"])
+    def fornitori():
+        c = db()
+        if request.method == "POST":
+            try:
+                fid = m.salva_fornitore(c, _form_fornitore(request.form))
+                flash("Fornitore aggiunto.", "ok")
+                return redirect(url_for("fornitore", fid=fid))
+            except Exception as e:
+                flash(f"Errore: {e}", "errore")
+            return redirect(url_for("fornitori"))
+        return render_template("fornitori.html", righe=m.riepilogo_fornitori(c))
+
+    @app.route("/fornitori/<int:fid>", methods=["GET", "POST"])
+    def fornitore(fid):
+        c = db()
+        fo = c.execute("SELECT * FROM fornitori WHERE id = ?", (fid,)).fetchone()
+        if fo is None:
+            return redirect(url_for("fornitori"))
+        f = request.values
+        gruppo = f.get("gruppo") or ""
+        prodotti = m.articoli_fornitore(c, fid, gruppo or None)
+        anteprima = None
+        if request.method == "POST":
+            azione = f.get("azione")
+            try:
+                if azione in ("disattiva", "riattiva"):
+                    m.imposta_fornitore_attivo(c, fid, azione == "riattiva")
+                    flash("Fornitore riattivato." if azione == "riattiva" else
+                          "Fornitore disattivato: non compare piu' nelle scelte, prezzi e storico restano.",
+                          "ok")
+                    return redirect(url_for("fornitore", fid=fid))
+                if azione == "anagrafica":
+                    m.salva_fornitore(c, _form_fornitore(f), fid)
+                    flash("Dati del fornitore salvati.", "ok")
+                    return redirect(url_for("fornitore", fid=fid))
+                tipo, val, dal = f["tipo"], _float(f["valore"]), f["valido_dal"]
+                ids = [p["a"]["id"] for p in prodotti]
+                kw = {"pct": val if tipo == "pct" else None, "euro": val if tipo == "euro" else None,
+                      "valido_dal": dal, "fornitore_id": fid}
+                if azione == "conferma":
+                    n = m.aumenta_listino(c, ids, **kw)
+                    flash(f"Listino aggiornato: {n} prodotti con il nuovo prezzo dal {dal}. "
+                          "I prezzi precedenti restano nello storico.", "ok")
+                    return redirect(url_for("fornitore", fid=fid, gruppo=gruppo))
+                anteprima = {"righe": m.anteprima_aumento(c, ids, **kw), "tipo": tipo, "valore": val,
+                             "dal": dal}
+            except Exception as e:
+                flash(f"Errore: {e}", "errore")
+        aumenti = c.execute("SELECT * FROM caricamenti WHERE tipo = 'listino' AND note LIKE ? "
+                            "ORDER BY id DESC LIMIT 20", (f"%listino {fo['nome']}",)).fetchall()
+        gruppi_f = sorted({p["a"]["gruppo"] for p in m.articoli_fornitore(c, fid) if p["a"]["gruppo"]})
+        return render_template("fornitore.html", fo=fo, prodotti=prodotti, gruppo=gruppo, gruppi=gruppi_f,
+                               anteprima=anteprima, aumenti=aumenti)
+
     @app.route("/articoli/<int:aid>", methods=["GET", "POST"])
     def articolo(aid):
         c = db()

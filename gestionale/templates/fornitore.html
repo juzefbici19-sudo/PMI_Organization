@@ -1,0 +1,68 @@
+{% extends "base.html" %}{% block titolo %}{{ fo.nome }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('fornitori') }}">← Fornitori</a></p>
+<div style="display:flex;align-items:center;justify-content:space-between">
+  <h1>{{ fo.nome }}{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}</h1>
+  <form method="post">{% if fo.attivo %}<button name="azione" value="disattiva" class="secondario" onclick="return confirm('Disattivare il fornitore? Prezzi e storico restano.')">Disattiva fornitore</button>{% else %}<button name="azione" value="riattiva">Riattiva fornitore</button>{% endif %}</form>
+</div>
+<div class="card" style="border-color:#1f4e79">
+  <h2>Aumenta il listino</h2>
+  <form class="riga" method="post">
+    <label>Dal giorno<input type="date" name="valido_dal" value="{{ anteprima.dal if anteprima else oggi }}" required></label>
+    <label>Aumento<input name="valore" size="7" required value="{{ anteprima.valore|num if anteprima else '' }}" placeholder="es. 5"></label>
+    <label>In<select name="tipo"><option value="pct" {{ 'selected' if anteprima and anteprima.tipo=='pct' }}>% percentuale</option><option value="euro" {{ 'selected' if anteprima and anteprima.tipo=='euro' }}>€ euro</option></select></label>
+    <label>Su<select name="gruppo"><option value="">tutti i prodotti</option>{% for g in gruppi %}<option value="{{ g }}" {{ 'selected' if g==gruppo }}>solo gruppo {{ g }}</option>{% endfor %}</select></label>
+    <button name="azione" value="anteprima">Vedi anteprima</button>
+  </form>
+  <p class="muto">Per un aumento in € l'importo si aggiunge al prezzo di ogni prodotto, nella sua unità (€/pz, €/kg, €/m…). Prima vedi l'anteprima, poi confermi.</p>
+  {% if anteprima %}
+    <h2 style="margin-top:14px">Anteprima: {{ anteprima.righe|length }} prodotti dal {{ anteprima.dal|data }}</h2>
+    <table><thead><tr><th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Prezzo attuale</th><th class="n">Nuovo prezzo</th><th class="n">Differenza</th></tr></thead><tbody>
+    {% for r in anteprima.righe %}<tr><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td>{{ r.gruppo or '' }}</td><td class="n">{{ r.prezzo|euro }}/{{ r.um_prezzo }}</td><td class="n"><b>{{ r.nuovo|euro }}</b>/{{ r.um_prezzo }}</td><td class="n neg">+{{ (r.nuovo - r.prezzo)|euro }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muto">Nessun prodotto con un prezzo di questo fornitore a quella data.</td></tr>{% endfor %}
+    </tbody></table>
+    {% if anteprima.righe %}
+    <form method="post" style="margin-top:12px;display:flex;gap:10px">
+      <input type="hidden" name="gruppo" value="{{ gruppo }}"><input type="hidden" name="valido_dal" value="{{ anteprima.dal }}">
+      <input type="hidden" name="valore" value="{{ anteprima.valore }}"><input type="hidden" name="tipo" value="{{ anteprima.tipo }}">
+      <button name="azione" value="conferma">Conferma l'aumento</button>
+      <a class="bottone secondario" href="{{ url_for('fornitore', fid=fo.id, gruppo=gruppo) }}">Annulla</a>
+    </form>
+    {% endif %}
+  {% endif %}
+</div>
+<div class="card">
+  <form class="riga" method="get">
+    <h2 style="margin:0 12px 8px 0">Prodotti e prezzi</h2>
+    <label>Gruppo<select name="gruppo" onchange="this.form.submit()"><option value="">Tutti</option>{% for g in gruppi %}<option {{ 'selected' if g==gruppo }}>{{ g }}</option>{% endfor %}</select></label>
+  </form>
+  <table style="margin-top:10px"><thead><tr><th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Prezzo oggi</th><th>Dal</th><th class="n">Prezzo futuro</th><th></th></tr></thead><tbody>
+  {% for p in prodotti %}<tr><td><a href="{{ url_for('articolo', aid=p.a.id) }}">{{ p.a.codice }}</a></td><td>{{ p.a.descrizione }}</td><td>{% if p.a.gruppo %}<span class="etichetta">{{ p.a.gruppo }}</span>{% endif %}</td>
+    <td class="n">{{ p.attuale.prezzo|euro if p.attuale else '–' }}{% if p.attuale %}/{{ p.attuale.um_prezzo }}{% endif %}</td><td>{{ p.attuale.valido_dal|data if p.attuale }}</td>
+    <td class="n">{% if p.futuro %}{{ p.prezzo.prezzo|euro }}/{{ p.prezzo.um_prezzo }} <span class="muto">dal {{ p.prezzo.valido_dal|data }}</span>{% endif %}</td>
+    <td>{% if p.preferito %}<span class="etichetta">preferito</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muto">Nessun prodotto con prezzi di questo fornitore.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="due">
+<div class="card">
+  <h2>Dati del fornitore</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="anagrafica">
+    <label>Nome<input name="nome" value="{{ fo.nome }}" required size="22"></label>
+    <label>P. IVA<input name="piva" value="{{ fo.piva or '' }}" size="13"></label>
+    <label>Referente<input name="referente" value="{{ fo.referente or '' }}" size="16"></label>
+    <label>Telefono<input name="telefono" value="{{ fo.telefono or '' }}" size="13"></label>
+    <label>Email<input name="email" value="{{ fo.email or '' }}" size="20"></label>
+    <label>Indirizzo<input name="indirizzo" value="{{ fo.indirizzo or '' }}" size="28"></label>
+    <label style="flex-basis:100%">Note<input name="note" value="{{ fo.note or '' }}"></label>
+    <button>Salva</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Aumenti di listino registrati</h2>
+  <table><tbody>{% for k in aumenti %}<tr><td>dal {{ k.data_riferimento|data }}</td><td>{{ k.note }}</td><td class="muto">{{ k.caricato_il }}</td></tr>
+  {% else %}<tr><td class="muto">Nessun aumento registrato.</td></tr>{% endfor %}</tbody></table>
+</div>
+</div>
+{% endblock %}
