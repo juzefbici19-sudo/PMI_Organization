@@ -79,3 +79,13 @@ def test_import_listino_csv(conn, tmp_path):
     assert per["402.001.01"]["valore"] == pytest.approx(53.9)
     assert per["G117.2001"]["valore"] == pytest.approx(198.0)
     assert per["R72C758"]["valore"] is None   # senza prezzo
+
+
+def test_stesso_file_non_si_importa_due_volte(tmp_path, monkeypatch):
+    c = connetti(":memory:")
+    f = tmp_path / "d.pdf"
+    f.write_bytes(b"finto")
+    monkeypatch.setattr(s, "leggi_pdf", lambda _p: analizza_testo(TESTO))
+    s.importa_distinta(c, f)
+    with pytest.raises(s.FileGiaImportato):
+        s.importa_distinta(c, f)

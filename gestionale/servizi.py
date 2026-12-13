@@ -95,6 +95,16 @@ def registra_caricamento(conn, tipo: str, data_riferimento: Data, file: Path | N
 
 # ------------------------------------------------------------------- distinte
 
+class FileGiaImportato(Exception):
+    """Lo stesso file (stesso contenuto) e' gia' stato caricato."""
+
+
+def gia_importato(conn, file: Path, tipo: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM caricamenti WHERE tipo = ? AND file_sha256 = ?", (tipo, _sha256(file))
+    ).fetchone() is not None
+
+
 def importa_distinta(conn, sorgente: str | Path | Distinta, *, commessa: str | None = None,
                      scarica_da: str | None = None, data: Data | None = None) -> int:
     """Importa una distinta materiale. Ritorna l'id della distinta.
@@ -108,6 +118,8 @@ def importa_distinta(conn, sorgente: str | Path | Distinta, *, commessa: str | N
         dist = sorgente
     else:
         file = Path(sorgente)
+        if gia_importato(conn, file, "distinta"):
+            raise FileGiaImportato(f"{file.name} e' gia' stato importato.")
         dist = leggi_pdf(file)
     numero = commessa or dist.riferimento
     if not numero:

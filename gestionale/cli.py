@@ -48,8 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--db", help="percorso del database (predefinito dati/gestionale.db)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("importa-distinta", help="importa una Distinta materiale PDF")
-    p.add_argument("pdf")
+    p = sub.add_parser("importa-distinta", help="importa una o piu' Distinte materiale PDF")
+    p.add_argument("pdf", nargs="+")
     p.add_argument("--commessa", help="numero commessa, se diverso da 'Ns. rif.'")
     p.add_argument("--scarica-da", metavar="MAGAZZINO", help="scarica i materiali da questo magazzino")
 
@@ -100,11 +100,16 @@ def main(argv: list[str] | None = None) -> int:
     conn = connetti(a.db)
 
     if a.cmd == "importa-distinta":
-        did = s.importa_distinta(conn, a.pdf, commessa=a.commessa, scarica_da=a.scarica_da)
-        d = conn.execute("SELECT d.*, c.numero FROM distinte d JOIN commesse c ON c.id=d.commessa_id "
-                         "WHERE d.id=?", (did,)).fetchone()
-        n = len(s.righe_distinta(conn, did))
-        print(f"Distinta importata: commessa {d['numero']} del {d['data_documento']}, {n} righe.")
+        for pdf in a.pdf:
+            try:
+                did = s.importa_distinta(conn, pdf, commessa=a.commessa, scarica_da=a.scarica_da)
+            except s.FileGiaImportato as e:
+                print(f"Saltato: {e}")
+                continue
+            d = conn.execute("SELECT d.*, c.numero FROM distinte d JOIN commesse c "
+                             "ON c.id=d.commessa_id WHERE d.id=?", (did,)).fetchone()
+            n = len(s.righe_distinta(conn, did))
+            print(f"Importata {pdf}: commessa {d['numero']} del {d['data_documento']}, {n} righe.")
     elif a.cmd == "importa-listino":
         n = s.importa_listino(conn, a.file, a.valido_dal, fornitore=a.fornitore)
         print(f"Importati {n} prezzi validi dal {a.valido_dal}.")

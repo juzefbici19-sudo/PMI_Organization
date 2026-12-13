@@ -9,6 +9,15 @@ Nessun dato viene sovrascritto. Prezzi, distinte e movimenti di magazzino hanno
 sempre una data: il valore corrente è l'ultimo valido, e si può vedere com'era
 a qualsiasi data passata. Ogni file importato resta registrato in `caricamenti`.
 
+## Avvio rapido su Windows (doppio clic)
+
+1. `1_INSTALLA.bat` (una volta sola; serve Python da python.org)
+2. Metti i PDF in `input\` e lancia `2_IMPORTA_DISTINTE.bat`
+3. `3_INVENTARIO_EXCEL.bat` per l'inventario a una data in `output\`
+4. `4_COSTO_COMMESSA_EXCEL.bat` per il costo materiali di una commessa
+
+Un file gia' importato viene saltato, quindi si possono rilanciare.
+
 ## Installazione (Windows o altro)
 
 ```
