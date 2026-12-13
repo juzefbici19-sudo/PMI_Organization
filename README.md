@@ -3,6 +3,8 @@
 Gestionale per PMI (serramenti). Primo modulo: **inventario materiali**.
 Moduli previsti dopo: fatture, certificazioni, commesse/cantieri, preventivi.
 
+Il piano dei lavori (fatto e da fare) e' in [PIANO.md](PIANO.md).
+
 ## Principio
 
 Nessun dato viene sovrascritto. Prezzi, distinte e movimenti di magazzino hanno

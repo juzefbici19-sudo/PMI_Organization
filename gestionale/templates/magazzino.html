@@ -24,6 +24,8 @@
     <label>Magazzino<select name="magazzino"><option value="">Tutti</option>{% for m in magazzini %}<option {{ 'selected' if m.codice==mag }}>{{ m.codice }}</option>{% endfor %}</select></label>
     <button>Mostra</button>
     <a class="bottone secondario" href="{{ url_for('magazzino_excel', data=data, magazzino=mag) }}">Scarica Excel</a>
+    <a class="bottone secondario" href="{{ url_for('magazzino_modello', magazzino=mag) }}">Modello per conteggio</a>
+    <a href="{{ url_for('importa') }}">Carica un nuovo inventario →</a>
   </form>
   {% if senza_prezzo %}<p class="msg avviso">{{ senza_prezzo }} articoli in giacenza non hanno un prezzo valido a questa data.</p>{% endif %}
   <table style="margin-top:12px"><thead><tr><th>Magazzino</th><th>Codice</th><th>Descrizione</th><th class="n">Giacenza</th><th>UM</th><th class="n">Prezzo</th><th class="n">Valore</th></tr></thead><tbody>

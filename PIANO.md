@@ -1,0 +1,24 @@
+# Piano del gestionale
+
+Stato aggiornato al 13/12/2026.
+
+## Fatto
+
+- **Inventario materiali**: import della Distinta PDF, articoli, magazzini, movimenti, inventario a data, export Excel.
+- **Materiali**: nuovo articolo dall'app, gruppi, prezzi per fornitore con fornitore preferito, filtri per fornitore/gruppo/famiglia, ricarico di vendita (%, €, prezzo finale netto o lordo) anche su più articoli, aumento di listino con storico, caricamento di un nuovo inventario da Excel con modello.
+- **Commesse**: costo materiali della distinta corrente e costo della manodopera.
+- **Bilancio**: entrate e uscite, categorie modificabili, spese fisse e utenze variabili (stima da confermare), scadenze e pagamenti futuri, export Excel.
+- **Dipendenti**: buste paga collegate al Bilancio (netto e F24), TFR maturato, ore sulle commesse.
+- **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
+
+## Da fare
+
+1. **Costi attivi e passivi** (richiesto il 13/12/2026)
+   - Vista unica di ricavi (attivo) e costi (passivo), con crediti da incassare e debiti da pagare (fornitori, dipendenti, TFR, F24).
+   - Costi e ricavi per commessa: materiali, manodopera, spese imputate e fatturato, con il margine.
+2. **Filtri dal Riepilogo** (richiesto il 13/12/2026)
+   - Dal Riepilogo filtrare ogni costo o elemento (periodo, categoria, gruppo, fornitore, cliente, commessa, dipendente, magazzino) e aprire il dettaglio con un clic.
+3. **Fatture**: import delle fatture elettroniche XML (acquisti: carico di magazzino e prezzi; vendite: incassi e scadenze), collegate alle commesse.
+4. **Certificazioni**: archivio dei documenti consegnati al cliente per commessa (DoP, etichette CE, conformità energetica, asseverazioni, verbale di posa, manuale) e certificazioni aziendali con scadenza.
+5. **Preventivi**: dalla distinta e dai prezzi di vendita, più manodopera e posa, con confronto preventivo/consuntivo.
+6. **Clienti e fornitori**: anagrafiche complete.

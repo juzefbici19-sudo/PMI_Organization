@@ -3,10 +3,51 @@
 <p><a href="{{ url_for('articoli') }}">← Articoli</a></p>
 <h1>{{ a.codice }} <span class="muto">{{ a.descrizione }}</span></h1>
 <div class="griglia">
-  <div class="card kpi"><div class="val">{% if prezzo %}{{ prezzo.prezzo|euro }}<span class="muto">/{{ prezzo.um_prezzo }}</span>{% else %}–{% endif %}</div><div class="lab">Prezzo attuale{% if prezzo %} (dal {{ prezzo.valido_dal|data }}){% endif %}</div></div>
+  <div class="card kpi"><div class="val">{% if prezzo %}{{ prezzo.prezzo|euro }}<span class="muto">/{{ prezzo.um_prezzo }}</span>{% else %}–{% endif %}</div><div class="lab">Costo d'acquisto{% if prezzo %} · {{ prezzo.fornitore or 'senza fornitore' }} dal {{ prezzo.valido_dal|data }}{% endif %}</div></div>
+  <div class="card kpi"><div class="val">{{ vendita_netto|euro if vendita_netto is not none else '–' }}</div><div class="lab">Vendita netto · lordo {{ vendita_lordo|euro if vendita_lordo is not none else '–' }} (IVA {{ a.iva_pct|num }}%)</div></div>
   <div class="card kpi"><div class="val">{{ (giac|sum(attribute='q'))|num(3) }} <span class="muto">{{ a.um }}</span></div><div class="lab">Giacenza totale</div></div>
-  <div class="card"><div class="muto">Famiglia: <b>{{ a.famiglia }}</b><br>Sistema: {{ a.sistema or '–' }} {{ a.serie or '' }}<br>
-    {% if a.lunghezza_barra_m %}Barra: {{ a.lunghezza_barra_m|num }} m · {{ a.peso_kg_m|num(3) }} kg/m{% endif %}</div></div>
+</div>
+<div class="due">
+<div class="card">
+  <h2>Prezzi per fornitore</h2>
+  <table><thead><tr><th>Fornitore</th><th class="n">Prezzo attuale</th><th>Dal</th><th></th></tr></thead><tbody>
+  {% for p in confronto %}<tr><td>{{ p.fornitore or 'senza fornitore' }}{% if loop.first and confronto|length > 1 %} <span class="etichetta" style="background:#e6f4ea;color:#1e7b45">più conveniente</span>{% endif %}</td>
+    <td class="n">{{ p.prezzo|euro }}/{{ p.um_prezzo }}</td><td>{{ p.valido_dal|data }}</td>
+    <td>{% if p.fornitore_id %}{% if p.fornitore_id == a.fornitore_id %}<span class="etichetta">preferito</span>{% else %}<form method="post" style="display:inline"><input type="hidden" name="azione" value="preferito"><input type="hidden" name="fornitore_id" value="{{ p.fornitore_id }}"><button class="link">usa come preferito</button></form>{% endif %}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muto">Nessun prezzo.</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="muto">Il fornitore preferito è quello usato per valorizzare magazzino e commesse.</p>
+  <h2 style="margin-top:18px">Aggiungi prezzo</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="prezzo">
+    <label>Prezzo €<input name="prezzo" required size="8"></label>
+    <label>per<select name="um_prezzo">{% for u in UM %}<option {{ 'selected' if u==(a.um if a.um!='barre' else 'kg') }}>{{ u }}</option>{% endfor %}</select></label>
+    <label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}" required></label>
+    <label>Fornitore<input name="fornitore" list="lista_fornitori" size="14" value="{{ a.fornitore_pref or '' }}"></label>
+    <button>Salva</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Ricarico di vendita</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="ricarico">
+    <label>Tipo<select name="ricarico_tipo"><option value="">Nessuno</option>{% for k, v in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if k==a.ricarico_tipo }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Valore<input name="valore" size="8" value="{{ a.ricarico_valore if a.ricarico_valore is not none else '' }}"></label>
+    <label>IVA %<input name="iva_pct" size="4" value="{{ a.iva_pct|num }}"></label>
+    <button>Salva</button>
+  </form>
+  <h2 style="margin-top:18px">Dati articolo</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="anagrafica">
+    <label>Descrizione<input name="descrizione" value="{{ a.descrizione or '' }}" size="28"></label>
+    <label>Famiglia<select name="famiglia">{% for f in FAMIGLIE %}<option {{ 'selected' if f==a.famiglia }}>{{ f }}</option>{% endfor %}</select></label>
+    <label>Gruppo<input name="gruppo" list="lista_gruppi" value="{{ a.gruppo or '' }}" size="16"></label>
+    <label>Unità<select name="um">{% for u in UM %}<option {{ 'selected' if u==a.um }}>{{ u }}</option>{% endfor %}</select></label>
+    <label>Fornitore preferito<input name="fornitore" list="lista_fornitori" value="{{ a.fornitore_pref or '' }}" size="16"></label>
+    <button>Salva</button>
+  </form>
+  <p class="muto">Sistema: {{ a.sistema or '–' }} {{ a.serie or '' }}{% if a.lunghezza_barra_m %} · barra {{ a.lunghezza_barra_m|num }} m · {{ a.peso_kg_m|num(3) }} kg/m{% endif %}</p>
+</div>
 </div>
 <div class="due">
 <div class="card">
@@ -15,22 +56,16 @@
   {% for p in storico|reverse %}<tr><td>{{ p.valido_dal|data }}</td><td class="n">{{ p.prezzo|euro }}</td><td>{{ p.um_prezzo }}</td><td>{{ p.fornitore or '–' }}</td><td class="muto">{{ p.file_nome or 'a mano' }}</td></tr>
   {% else %}<tr><td colspan="5" class="muto">Nessun prezzo.</td></tr>{% endfor %}
   </tbody></table>
-  <h2 style="margin-top:18px">Aggiungi prezzo</h2>
-  <form class="riga" method="post">
-    <label>Prezzo €<input name="prezzo" required size="8"></label>
-    <label>per<select name="um_prezzo">{% for u in UM %}<option {{ 'selected' if u==(a.um if a.um!='barre' else 'kg') }}>{{ u }}</option>{% endfor %}</select></label>
-    <label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}" required></label>
-    <label>Fornitore<input name="fornitore" size="14"></label>
-    <button>Salva</button>
-  </form>
 </div>
 <div class="card">
   <h2>Giacenza per magazzino</h2>
   <table><tbody>{% for r in giac %}<tr><td>{{ r.magazzino }}</td><td class="n">{{ r.q|num(3) }} {{ a.um }}</td></tr>{% else %}<tr><td class="muto">Nessun movimento.</td></tr>{% endfor %}</tbody></table>
   <h2 style="margin-top:18px">Ultimi movimenti</h2>
   <table><thead><tr><th>Data</th><th>Tipo</th><th>Magazzino</th><th class="n">Quantità</th><th>Commessa</th></tr></thead><tbody>
-  {% for m in movimenti %}<tr><td>{{ m.data|data }}</td><td>{{ m.tipo }}</td><td>{{ m.magazzino }}</td><td class="n {{ 'neg' if m.quantita<0 }}">{{ m.quantita|num(3) }}</td><td>{{ m.commessa or '' }}</td></tr>{% endfor %}
+  {% for mv in movimenti %}<tr><td>{{ mv.data|data }}</td><td>{{ mv.tipo }}</td><td>{{ mv.magazzino }}</td><td class="n {{ 'neg' if mv.quantita<0 }}">{{ mv.quantita|num(3) }}</td><td>{{ mv.commessa or '' }}</td></tr>{% endfor %}
   </tbody></table>
 </div>
 </div>
+<datalist id="lista_gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
+<datalist id="lista_fornitori">{% for f in fornitori %}<option value="{{ f.nome }}">{% endfor %}</datalist>
 {% endblock %}

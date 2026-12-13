@@ -18,5 +18,7 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA.read_text(encoding="utf-8"))
     from .bilancio import inizializza
+    from .materiali import migra
     inizializza(conn)
+    migra(conn)
     return conn

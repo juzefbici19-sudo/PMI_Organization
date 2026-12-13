@@ -193,14 +193,23 @@ def aggiungi_prezzo(conn, codice: str, prezzo: float, um_prezzo: str, valido_dal
     ).lastrowid
 
 
-def prezzo_valido(conn, articolo_id: int, alla_data: Data | None = None) -> sqlite3.Row | None:
-    """Ultimo prezzo con 'valido_dal' non successivo alla data richiesta."""
-    return conn.execute(
-        "SELECT p.*, f.nome AS fornitore FROM prezzi p LEFT JOIN fornitori f ON f.id = p.fornitore_id "
-        "WHERE p.articolo_id = ? AND p.valido_dal <= ? "
-        "ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1",
-        (articolo_id, _d(alla_data)),
-    ).fetchone()
+def prezzo_valido(conn, articolo_id: int, alla_data: Data | None = None,
+                  fornitore_id: int | None = None) -> sqlite3.Row | None:
+    """Ultimo prezzo con 'valido_dal' non successivo alla data richiesta.
+    Usa il fornitore indicato o, se l'articolo ne ha uno preferito, quello;
+    se quel fornitore non ha prezzi, l'ultimo prezzo di qualsiasi fornitore."""
+    if fornitore_id is None:
+        r = conn.execute("SELECT fornitore_id FROM articoli WHERE id = ?", (articolo_id,)).fetchone()
+        fornitore_id = r["fornitore_id"] if r and "fornitore_id" in r.keys() else None
+    sql = ("SELECT p.*, f.nome AS fornitore FROM prezzi p LEFT JOIN fornitori f ON f.id = p.fornitore_id "
+           "WHERE p.articolo_id = ? AND p.valido_dal <= ? ")
+    if fornitore_id:
+        r = conn.execute(sql + "AND p.fornitore_id = ? ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1",
+                         (articolo_id, _d(alla_data), fornitore_id)).fetchone()
+        if r is not None:
+            return r
+    return conn.execute(sql + "ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1",
+                        (articolo_id, _d(alla_data))).fetchone()
 
 
 def storico_prezzi(conn, codice: str) -> list[sqlite3.Row]:

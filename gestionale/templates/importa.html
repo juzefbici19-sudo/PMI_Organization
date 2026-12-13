@@ -26,4 +26,17 @@
   </form>
 </div>
 </div>
+<div class="card">
+  <h2>Nuovo inventario (conteggio di magazzino)</h2>
+  <p class="muto">Excel o CSV con le colonne <b>codice</b> e <b>quantita</b> (facoltative: magazzino, descrizione, um, famiglia, gruppo). Le giacenze vengono portate ai valori contati alla data scelta, con le rettifiche registrate nello storico. Gli articoli non presenti nel file non cambiano; quelli nuovi vengono creati.
+  <a href="{{ url_for('magazzino_modello') }}">Scarica il modello da compilare</a> (contiene tutti gli articoli con la giacenza attuale).</p>
+  <form class="riga" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="tipo" value="inventario">
+    <label>File .xlsx o .csv<input type="file" name="file" accept=".xlsx,.xlsm,.csv" required></label>
+    <label>Data del conteggio<input type="date" name="data" value="{{ oggi }}" required></label>
+    <label>Magazzino (se manca nel file)<input name="magazzino" value="SEDE" list="lista_mag"></label>
+    <datalist id="lista_mag">{% for mg in magazzini %}<option value="{{ mg.codice }}">{% endfor %}</datalist>
+    <button>Carica inventario</button>
+  </form>
+</div>
 {% endblock %}
