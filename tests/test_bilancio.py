@@ -93,3 +93,26 @@ def test_esempi_si_caricano_e_si_tolgono_senza_toccare_i_dati_veri(conn):
     rimasti = b.movimenti(conn, "2000-01-01", "2100-01-01")
     assert [r["id"] for r in rimasti] == [vero]
     assert b.ricorrenti(conn) == []
+
+
+def test_scadenze_future(conn):
+    b.aggiungi_ricorrente(conn, descrizione="Affitto", categoria_id=cat(conn, "Affitto"),
+                          importo=800, dal="2026-01-01", giorno=5)
+    assert b.genera_prossimi_mesi(conn, 12, date(2026, 12, 13)) == 12
+    assert b.genera_prossimi_mesi(conn, 12, date(2026, 12, 13)) == 0
+    b.registra(conn, data="2028-03-01", categoria_id=cat(conn, "Profili"), importo=500)
+    sc = b.scadenze(conn, "2028-12-31")
+    assert sc[-1]["data"] == "2028-03-01" and len(sc) == 13
+    assert b.movimenti(conn, "2027-11-01", "2027-11-30")[0]["data"] == "2027-11-05"
+
+
+def test_pagina_scadenze(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    with app.app_context():
+        aid = cat(connetti(tmp_path / "t.db"), "Affitto")
+    cl.post("/bilancio/movimento", data={"data": "2028-05-10", "categoria_id": aid, "importo": "777",
+            "descrizione": "Pagamento futuro"})
+    t = cl.get("/bilancio/scadenze?mesi=36").get_data(as_text=True)
+    assert "Pagamento futuro" in t and "Maggio 2028" in t
+    assert "2031" in cl.get("/bilancio").get_data(as_text=True)

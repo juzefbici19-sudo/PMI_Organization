@@ -75,7 +75,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
     @app.context_processor
     def globali():
+        a = date.today().year
         return {"oggi": date.today().isoformat(), "FAMIGLIE": FAMIGLIE, "UM": UM,
+                "ANNI": list(range(a - 5, a + 6)),
                 "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall()}
 
     def salva_upload(f) -> Path:
@@ -325,8 +327,11 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         scadute = c.execute(
             "SELECT COUNT(*), COALESCE(SUM(importo),0) FROM movimenti_bilancio "
             "WHERE pagato = 0 AND tipo = 'uscita' AND data < ?", (date.today().isoformat(),)).fetchone()
+        from datetime import timedelta
+        prossime = b.scadenze(c, (date.today() + timedelta(days=30)).isoformat(),
+                              dal=date.today().isoformat())
         return render_template(
-            "bilancio.html", anno=anno, mese=mese, MESI=MESI, righe=righe, tot=b.totali(tutte),
+            "bilancio.html", prossime=prossime, anno=anno, mese=mese, MESI=MESI, righe=righe, tot=b.totali(tutte),
             gruppi=b.per_gruppo(tutte), andamento=b.andamento_annuale(c, anno),
             categorie=b.categorie(c), tipo=tipo or "", cat=cat or 0, da_pagare=da_pagare,
             scadute=scadute,
@@ -390,6 +395,36 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             flash(f"Caricate {n} voci di esempio (descrizione che inizia con [ESEMPIO]). "
                   "Si tolgono con il pulsante 'Elimina dati di esempio'.", "ok")
         return redirect(url_for("bilancio", anno=date.today().year, mese=0))
+
+    @app.route("/bilancio/scadenze")
+    def bilancio_scadenze():
+        c = db()
+        oggi = date.today()
+        mesi = int(request.args.get("mesi") or 12)
+        a, m = oggi.year + (oggi.month - 1 + mesi) // 12, (oggi.month - 1 + mesi) % 12 + 1
+        fino = date(a, m, 1).isoformat()
+        righe = b.scadenze(c, fino)
+        per_mese: dict[str, list] = {}
+        for r in righe:
+            chiave = "Scadute" if r["data"] < oggi.isoformat() else f"{MESI[int(r['data'][5:7])]} {r['data'][:4]}"
+            per_mese.setdefault(chiave, []).append(r)
+        gruppi = [{"titolo": k, "righe": v,
+                   "uscite": sum(x["importo"] for x in v if x["tipo"] == "uscita"),
+                   "entrate": sum(x["importo"] for x in v if x["tipo"] == "entrata")}
+                  for k, v in per_mese.items()]
+        return render_template("bilancio_scadenze.html", gruppi=gruppi, mesi=mesi,
+                               categorie=b.categorie(c), n_ricorrenti=len([r for r in b.ricorrenti(c) if r["attiva"]]),
+                               commesse=c.execute("SELECT id, numero FROM commesse ORDER BY id DESC").fetchall(),
+                               tot_uscite=sum(g["uscite"] for g in gruppi),
+                               tot_entrate=sum(g["entrate"] for g in gruppi))
+
+    @app.route("/bilancio/genera-prossimi", methods=["POST"])
+    def bilancio_genera_prossimi():
+        mesi = int(request.form.get("mesi") or 12)
+        n = b.genera_prossimi_mesi(db(), mesi)
+        flash(f"Create {n} spese fisse nei prossimi {mesi} mesi." if n else
+              "Le spese fisse dei prossimi mesi ci sono gia'.", "ok")
+        return _torna()
 
     @app.route("/bilancio/excel")
     def bilancio_excel():

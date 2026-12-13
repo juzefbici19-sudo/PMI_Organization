@@ -1,5 +1,6 @@
 <div class="sottonav">
   <a href="{{ url_for('bilancio') }}" class="{{ 'attivo' if request.endpoint=='bilancio' }}">Entrate e uscite</a>
+  <a href="{{ url_for('bilancio_scadenze') }}" class="{{ 'attivo' if request.endpoint=='bilancio_scadenze' }}">Scadenze e pagamenti futuri</a>
   <a href="{{ url_for('bilancio_fisse') }}" class="{{ 'attivo' if request.endpoint=='bilancio_fisse' }}">Spese fisse</a>
   <a href="{{ url_for('bilancio_categorie') }}" class="{{ 'attivo' if request.endpoint=='bilancio_categorie' }}">Categorie</a>
 </div>

@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block titolo %}Scadenze{% endblock %}
+{% block corpo %}
+<h1>Bilancio</h1>
+{% include "_bilancio_nav.html" %}
+{% set torna = request.full_path %}
+<div class="griglia">
+  <div class="card kpi"><div class="val neg">{{ tot_uscite|euro }}</div><div class="lab">Da pagare nei prossimi {{ mesi }} mesi (comprese le scadute)</div></div>
+  <div class="card kpi"><div class="val pos">{{ tot_entrate|euro }}</div><div class="lab">Da incassare</div></div>
+  <div class="card kpi"><div class="val {{ 'pos' if tot_entrate>=tot_uscite else 'neg' }}">{{ (tot_entrate - tot_uscite)|euro }}</div><div class="lab">Differenza</div></div>
+</div>
+<div class="card">
+  <h2>Registra un pagamento o un incasso futuro</h2>
+  <form class="riga" method="post" action="{{ url_for('bilancio_movimento') }}">
+    <input type="hidden" name="torna" value="{{ torna }}">
+    <label>Scadenza<input type="date" name="data" required></label>
+    <label>Categoria{% with sel=0 %}{% include "_select_categoria.html" %}{% endwith %}</label>
+    <label>Importo €<input name="importo" required size="9" placeholder="0,00"></label>
+    <label>Descrizione<input name="descrizione" size="22" placeholder="es. Saldo fornitura vetri"></label>
+    <label>Fornitore / cliente<input name="controparte" size="16"></label>
+    <label>Commessa<select name="commessa_id"><option value="">–</option>{% for co in commesse %}<option value="{{ co.id }}">{{ co.numero }}</option>{% endfor %}</select></label>
+    <button>Aggiungi scadenza</button>
+  </form>
+  <p class="muto">Resta "da pagare" finché non premi "segna pagato" nell'elenco.</p>
+  {% if n_ricorrenti %}
+  <form class="riga" method="post" action="{{ url_for('bilancio_genera_prossimi') }}" style="margin-top:12px">
+    <input type="hidden" name="torna" value="{{ torna }}">
+    <label>Spese fisse<select name="mesi"><option value="3">prossimi 3 mesi</option><option value="6">prossimi 6 mesi</option><option value="12" selected>prossimi 12 mesi</option><option value="24">prossimi 24 mesi</option></select></label>
+    <button class="secondario">Crea spese fisse future</button>
+    <span class="muto" style="padding-bottom:8px">Affitto, utenze, rate… vengono aggiunte come scadenze, senza doppioni.</span>
+  </form>
+  {% endif %}
+</div>
+<div class="card">
+  <form class="riga" method="get">
+    <label>Mostra<select name="mesi" onchange="this.form.submit()">{% for n in [1,3,6,12,24,36] %}<option value="{{ n }}" {{ 'selected' if n==mesi }}>prossimi {{ n }} mesi</option>{% endfor %}</select></label>
+  </form>
+  {% for g in gruppi %}
+    <h2 style="margin-top:18px;display:flex;justify-content:space-between" class="{{ 'neg' if g.titolo=='Scadute' }}">{{ g.titolo }}
+      <span class="muto">{% if g.uscite %}da pagare <b class="neg">{{ g.uscite|euro }}</b>{% endif %}{% if g.entrate %} · da incassare <b class="pos">{{ g.entrate|euro }}</b>{% endif %}</span></h2>
+    <table><tbody>
+    {% for r in g.righe %}<tr><td style="width:110px">{{ r.data|data }}</td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id %} <span class="etichetta">fissa</span>{% endif %}<div class="muto">{{ r.categoria }}</div></td>
+      <td>{{ r.controparte or '' }}</td><td>{{ r.commessa or '' }}</td>
+      <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td>
+      <td style="white-space:nowrap;width:190px">
+        <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="valore" value="1"><button class="link">{{ 'segna incassato' if r.tipo=='entrata' else 'segna pagato' }}</button></form>
+        · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" onsubmit="return confirm('Eliminare questa voce?')"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form></td></tr>{% endfor %}
+    </tbody></table>
+  {% else %}<p class="muto">Nessuna scadenza. Aggiungine una qui sopra o crea le spese fisse future.</p>{% endfor %}
+</div>
+{% endblock %}

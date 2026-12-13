@@ -313,3 +313,28 @@ def elimina_esempi(conn) -> int:
     conn.execute("DELETE FROM voci_ricorrenti WHERE descrizione LIKE ?", (ESEMPIO + "%",))
     conn.commit()
     return n
+
+
+# ------------------------------------------------------------------ scadenze
+
+def genera_prossimi_mesi(conn, mesi: int = 12, da: date | None = None) -> int:
+    """Crea le spese fisse dal mese corrente per i prossimi `mesi` mesi."""
+    da = da or date.today()
+    n = 0
+    a, m = da.year, da.month
+    for _ in range(mesi):
+        n += genera_ricorrenti(conn, a, m)
+        a, m = (a + 1, 1) if m == 12 else (a, m + 1)
+    return n
+
+
+def scadenze(conn, fino_al: str, dal: str | None = None) -> list[sqlite3.Row]:
+    """Voci non ancora pagate/incassate fino a una data (comprese quelle scadute)."""
+    sql = ("SELECT m.*, c.nome AS categoria, c.gruppo, co.numero AS commessa FROM movimenti_bilancio m "
+           "JOIN categorie_bilancio c ON c.id = m.categoria_id "
+           "LEFT JOIN commesse co ON co.id = m.commessa_id WHERE m.pagato = 0 AND m.data <= ? ")
+    par: list = [fino_al]
+    if dal:
+        sql += "AND m.data >= ? "
+        par.append(dal)
+    return conn.execute(sql + "ORDER BY m.data, m.id", par).fetchall()

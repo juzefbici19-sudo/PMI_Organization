@@ -6,7 +6,7 @@
 <div class="card">
   <form class="riga" method="get">
     <label>Mese<select name="mese"><option value="0" {{ 'selected' if mese==0 }}>Tutto l'anno</option>{% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==mese }}>{{ MESI[m] }}</option>{% endfor %}</select></label>
-    <label>Anno<input type="number" name="anno" value="{{ anno }}" style="width:90px"></label>
+    <label>Anno<select name="anno">{% for a in ANNI %}<option {{ 'selected' if a==anno }}>{{ a }}</option>{% endfor %}</select></label>
     <button>Mostra</button>
     <a class="bottone secondario" href="{{ url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
   </form>
@@ -31,7 +31,7 @@
   <h2>Nuova entrata o uscita</h2>
   <form class="riga" method="post" action="{{ url_for('bilancio_movimento') }}">
     <input type="hidden" name="torna" value="{{ torna }}">
-    <label>Data<input type="date" name="data" value="{{ oggi }}" required></label>
+    <label>Data (anche futura)<input type="date" name="data" value="{{ oggi }}" required></label>
     <label>Categoria{% with sel=0 %}{% include "_select_categoria.html" %}{% endwith %}</label>
     <label>Importo €<input name="importo" required size="9" placeholder="0,00"></label>
     <label>Descrizione<input name="descrizione" size="22"></label>
@@ -50,6 +50,14 @@
   {% else %}<p class="muto" style="margin-top:12px">Consiglio: inserisci affitto, utenze e rate in <a href="{{ url_for('bilancio_fisse') }}">Spese fisse</a>, così si creano da sole ogni mese.</p>{% endif %}
 </div>
 
+<div class="card">
+  <h2>Prossimi 30 giorni: da pagare e da incassare</h2>
+  {% if prossime %}
+  <table><tbody>{% for r in prossime %}<tr><td>{{ r.data|data }}</td><td>{{ r.descrizione or r.categoria }}</td><td class="muto">{{ r.controparte or '' }}</td>
+    <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muto">Niente in scadenza nei prossimi 30 giorni.</p>{% endif %}
+  <p style="margin-top:10px"><a href="{{ url_for('bilancio_scadenze') }}">Vedi tutte le scadenze future →</a></p>
+</div>
 <div class="due">
 <div class="card">
   <h2>Dove vanno i soldi</h2>
