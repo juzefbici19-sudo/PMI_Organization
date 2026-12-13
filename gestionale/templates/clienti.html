@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block titolo %}Clienti{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('fatture') }}">← Fatture</a></p>
+<h1>Clienti</h1>
+<div class="card">
+  <p class="muto">I clienti si creano dalle fatture di vendita, dopo la tua conferma.</p>
+  <table><thead><tr><th>Cliente</th><th>P.IVA</th><th>C.F.</th><th>Indirizzo</th><th class="n">Fatture</th><th class="n">Fatturato</th><th>Ultima</th></tr></thead><tbody>
+  {% for r in righe %}<tr><td><a href="{{ url_for('fatture', q=r.nome) }}"><b>{{ r.nome }}</b></a></td><td>{{ r.piva or '' }}</td><td>{{ r.cf or '' }}</td><td>{{ r.indirizzo or '' }}</td><td class="n">{{ r.n }}</td><td class="n">{{ r.totale|euro if r.totale else '' }}</td><td>{{ r.ultima|data }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muto">Nessun cliente ancora.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

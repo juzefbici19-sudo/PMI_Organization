@@ -10,6 +10,7 @@ Stato aggiornato al 13/12/2026.
 - **Commesse**: costo materiali della distinta corrente e costo della manodopera.
 - **Bilancio**: entrate e uscite, categorie modificabili, spese fisse e utenze variabili (stima da confermare), scadenze e pagamenti futuri, export Excel.
 - **Dipendenti**: buste paga collegate al Bilancio (netto e F24), TFR maturato, ore sulle commesse.
+- **Fatture**: import di XML FatturaPA, XML firmati .p7m, PDF (copia della fattura elettronica) e ZIP; anteprima modificabile, fornitore o cliente consigliato o scelto a mano, popup con le differenze (anagrafica e prezzi) e scelta per riga: aggiorna, non aggiornare o prezzo a mano; scadenze nel Bilancio, carico in magazzino, commessa; inserimento a mano; Annulla in ogni passo.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
 
 ## Da fare
@@ -19,7 +20,7 @@ Stato aggiornato al 13/12/2026.
    - Costi e ricavi per commessa: materiali, manodopera, spese imputate e fatturato, con il margine.
 2. **Filtri dal Riepilogo** (richiesto il 13/12/2026)
    - Dal Riepilogo filtrare ogni costo o elemento (periodo, categoria, gruppo, fornitore, cliente, commessa, dipendente, magazzino) e aprire il dettaglio con un clic.
-3. **Fatture**: import delle fatture elettroniche XML (acquisti: carico di magazzino e prezzi; vendite: incassi e scadenze), collegate alle commesse.
+3. **Fatture, prossimi passi**: invio delle fatture di vendita allo SdI (oggi si importano quelle già emesse), lettura di PDF con layout diversi.
 4. **Certificazioni**: archivio dei documenti consegnati al cliente per commessa (DoP, etichette CE, conformità energetica, asseverazioni, verbale di posa, manuale) e certificazioni aziendali con scadenza.
 5. **Preventivi**: dalla distinta e dai prezzi di vendita, più manodopera e posa, con confronto preventivo/consuntivo.
-6. **Clienti e fornitori**: anagrafiche complete.
+6. **Clienti e fornitori**: anagrafiche complete (oggi si creano dalle fatture).

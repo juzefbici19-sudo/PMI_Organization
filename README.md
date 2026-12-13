@@ -1,7 +1,7 @@
 # PMI_Organization
 
 Gestionale per PMI (serramenti). Primo modulo: **inventario materiali**.
-Moduli previsti dopo: fatture, certificazioni, commesse/cantieri, preventivi.
+Moduli previsti dopo: certificazioni, commesse/cantieri, preventivi.
 
 Il piano dei lavori (fatto e da fare) e' in [PIANO.md](PIANO.md).
 

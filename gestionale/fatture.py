@@ -1,0 +1,981 @@
+"""Fatture di acquisto e di vendita.
+
+Formati letti:
+- XML FatturaPA (.xml), il formato ufficiale dello SdI;
+- XML firmato (.xml.p7m), anche in base64;
+- PDF "copia analogica" della fattura elettronica (layout dell'Agenzia delle Entrate
+  e dei programmi che lo imitano). Da un PDF diverso si leggono i dati che si trovano,
+  il resto si completa nell'anteprima;
+- ZIP con piu' fatture dentro.
+
+Una fattura importata:
+- va nell'archivio fatture con righe, IVA e scadenze;
+- crea nel Bilancio un'uscita da pagare (acquisto) o un'entrata da incassare (vendita)
+  per ogni scadenza;
+- per gli acquisti aggiorna il prezzo del fornitore degli articoli (prezzo netto di sconto,
+  valido dalla data della fattura) e, se richiesto, carica il magazzino;
+- si puo' collegare a una commessa.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import re
+import sqlite3
+import zipfile
+from datetime import date, datetime
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from . import bilancio as b
+from . import servizi as s
+
+TIPI_DOCUMENTO = {
+    "TD01": "Fattura", "TD02": "Acconto su fattura", "TD03": "Acconto su parcella",
+    "TD04": "Nota di credito", "TD05": "Nota di debito", "TD06": "Parcella",
+    "TD16": "Integrazione reverse charge", "TD17": "Autofattura servizi esteri",
+    "TD18": "Integrazione beni UE", "TD19": "Integrazione beni art.17", "TD20": "Autofattura",
+    "TD24": "Fattura differita", "TD25": "Fattura differita (art.21 c.4 b)",
+    "TD26": "Cessione beni ammortizzabili", "TD27": "Autoconsumo",
+}
+MODALITA = {
+    "MP01": "Contanti", "MP02": "Assegno", "MP03": "Assegno circolare", "MP05": "Bonifico",
+    "MP06": "Vaglia cambiario", "MP07": "Bollettino bancario", "MP08": "Carta di pagamento",
+    "MP09": "RID", "MP10": "RID utenze", "MP11": "RID veloce", "MP12": "RIBA",
+    "MP13": "MAV", "MP15": "Giroconto", "MP16": "Domiciliazione bancaria",
+    "MP17": "Domiciliazione postale", "MP19": "SEPA Direct Debit", "MP21": "SEPA Direct Debit B2B",
+    "MP23": "PagoPA",
+}
+# Unita' di misura delle fatture -> unita' del gestionale
+UNITA = {
+    "pz": "pz", "pezzi": "pz", "pezzo": "pz", "nr": "pz", "n": "pz", "n.": "pz", "numero": "pz",
+    "cad": "pz", "cadauno": "pz", "pc": "pz", "pcs": "pz", "coppie": "pz", "coppia": "pz",
+    "cp": "pz", "conf": "pz", "confezioni": "pz", "kg": "kg", "kilogrammi": "kg",
+    "chilogrammi": "kg", "kilogrammo": "kg", "chilogrammo": "kg", "m": "m", "mt": "m",
+    "ml": "m", "metri": "m", "metro": "m", "metri lineari": "m", "mq": "m2", "m2": "m2",
+    "metri quadri": "m2", "metri quadrati": "m2", "barre": "barre", "barra": "barre",
+}
+
+
+class FatturaDuplicata(Exception):
+    """La fattura e' gia' in archivio."""
+
+
+# ===================================================================== utilita'
+
+def _num(testo) -> float | None:
+    """Numero in formato italiano ('1.438,59') o XML ('1438.59')."""
+    if testo is None:
+        return None
+    t = str(testo).strip().replace("€", "").replace(" ", "")
+    if not t or t == "-":
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def _data_it(testo: str) -> str | None:
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", testo or "")
+    if not m:
+        return None
+    g, me, a = (int(x) for x in m.groups())
+    if a < 100:
+        a += 2000
+    try:
+        return date(a, me, g).isoformat()
+    except ValueError:
+        return None
+
+
+def piva_pulita(piva: str | None) -> str:
+    """'IT 02149720670' -> '02149720670' (per confrontare partite IVA)."""
+    t = re.sub(r"[^A-Za-z0-9]", "", piva or "").upper()
+    return t[2:] if len(t) > 11 and t[:2].isalpha() else t
+
+
+def unita(um: str | None) -> str | None:
+    if not um:
+        return None
+    return UNITA.get(um.strip().lower().rstrip("."), um.strip().lower())
+
+
+def _vuota() -> dict:
+    parte = {"nome": "", "piva": "", "cf": "", "indirizzo": ""}
+    return {"tipo_documento": "TD01", "numero": "", "data": "", "cedente": dict(parte),
+            "cessionario": dict(parte), "righe": [], "riepilogo_iva": [], "imponibile": None,
+            "imposta": None, "totale": None, "scadenze": [], "ddt": [], "formato": "",
+            "avvisi": []}
+
+
+def _unisci_sconti(righe: list[dict]) -> list[dict]:
+    """Le righe di sconto (importo negativo senza quantita') vengono sommate alla riga
+    a cui si riferiscono: il prezzo dell'articolo diventa quello netto pagato davvero."""
+    out: list[dict] = []
+    for r in righe:
+        imp = r.get("importo") or 0
+        sconto = (imp < 0 and not r.get("quantita")) or r.get("_sconto")
+        if sconto and out:
+            padre = next((p for p in reversed(out) if p.get("nr") == r.get("nr") and p.get("quantita")),
+                         None)
+            if padre is None and out[-1].get("quantita"):
+                padre = out[-1]
+            if padre is not None:
+                padre["sconto"] = round((padre.get("sconto") or 0) - imp, 2)
+                padre["importo"] = round((padre.get("importo") or 0) + imp, 2)
+                continue
+        r.pop("_sconto", None)
+        out.append(r)
+    for r in out:
+        r.pop("_sconto", None)
+        q, imp = r.get("quantita"), r.get("importo")
+        r["prezzo_listino"] = r.get("prezzo")
+        pu = r.get("prezzo")
+        if q and imp is not None and (pu is None or abs(q * pu - imp) > 0.02):
+            r["prezzo"] = round(imp / q, 5)     # prezzo netto di sconto
+    return out
+
+
+def _completa(f: dict) -> dict:
+    f["righe"] = _unisci_sconti(f["righe"])
+    if f["imponibile"] is None and f["riepilogo_iva"]:
+        f["imponibile"] = round(sum(x["imponibile"] or 0 for x in f["riepilogo_iva"]), 2)
+    if f["imposta"] is None and f["riepilogo_iva"]:
+        f["imposta"] = round(sum(x["imposta"] or 0 for x in f["riepilogo_iva"]), 2)
+    if f["imponibile"] is None and f["righe"]:
+        f["imponibile"] = round(sum(r.get("importo") or 0 for r in f["righe"]), 2)
+    if f["totale"] is None and f["imponibile"] is not None:
+        f["totale"] = round(f["imponibile"] + (f["imposta"] or 0), 2)
+    if not f["scadenze"] and f["totale"] is not None:
+        f["scadenze"] = [{"data": f["data"], "importo": f["totale"], "modalita": "", "iban": ""}]
+    if f["righe"] and f["imponibile"] is not None:
+        somma = round(sum(r.get("importo") or 0 for r in f["righe"]), 2)
+        if abs(somma - f["imponibile"]) > 0.05:
+            f["avvisi"].append(f"La somma delle righe ({somma:.2f}) non coincide con l'imponibile "
+                               f"({f['imponibile']:.2f}): controlla le righe.")
+    if not f["numero"] or not f["data"]:
+        f["avvisi"].append("Numero o data della fattura non trovati: completali a mano.")
+    if not f["righe"]:
+        f["avvisi"].append("Righe non trovate nel file: puoi aggiungerle a mano.")
+    return f
+
+
+# ===================================================================== XML
+
+def _senza_ns(radice: ET.Element) -> ET.Element:
+    for el in radice.iter():
+        if isinstance(el.tag, str) and "}" in el.tag:
+            el.tag = el.tag.split("}", 1)[1]
+    return radice
+
+
+def _t(el, percorso: str) -> str:
+    if el is None:
+        return ""
+    x = el.find(percorso)
+    return (x.text or "").strip() if x is not None and x.text else ""
+
+
+def _soggetto(el) -> dict:
+    da = el.find("DatiAnagrafici") if el is not None else None
+    nome = _t(da, "Anagrafica/Denominazione") or \
+        " ".join(x for x in (_t(da, "Anagrafica/Nome"), _t(da, "Anagrafica/Cognome")) if x)
+    paese, codice = _t(da, "IdFiscaleIVA/IdPaese"), _t(da, "IdFiscaleIVA/IdCodice")
+    sede = el.find("Sede") if el is not None else None
+    indirizzo = " ".join(x for x in (
+        _t(sede, "Indirizzo"), _t(sede, "NumeroCivico"), "-", _t(sede, "CAP"), _t(sede, "Comune"),
+        f"({_t(sede, 'Provincia')})" if _t(sede, "Provincia") else "") if x).strip(" -")
+    return {"nome": nome, "piva": f"{paese}{codice}" if codice else "",
+            "cf": _t(da, "CodiceFiscale"), "indirizzo": indirizzo}
+
+
+def leggi_xml(dati: bytes) -> list[dict]:
+    """Una FatturaPA puo' contenere piu' fatture (lotto): una voce per ognuna."""
+    radice = _senza_ns(ET.fromstring(dati))
+    if radice.tag != "FatturaElettronica":
+        trovata = radice.find(".//FatturaElettronica")
+        if trovata is None:
+            raise ValueError("Il file XML non e' una fattura elettronica (FatturaPA).")
+        radice = trovata
+    testa = radice.find("FatturaElettronicaHeader")
+    cedente = _soggetto(testa.find("CedentePrestatore"))
+    cessionario = _soggetto(testa.find("CessionarioCommittente"))
+    risultati = []
+    for corpo in radice.findall("FatturaElettronicaBody"):
+        f = _vuota()
+        f.update(formato="XML", cedente=dict(cedente), cessionario=dict(cessionario))
+        dg = corpo.find("DatiGenerali/DatiGeneraliDocumento")
+        f["tipo_documento"] = _t(dg, "TipoDocumento") or "TD01"
+        f["numero"], f["data"] = _t(dg, "Numero"), _t(dg, "Data")[:10]
+        f["totale"] = _num(_t(dg, "ImportoTotaleDocumento"))
+        for d in corpo.findall("DatiGenerali/DatiDDT"):
+            voce = f"{_t(d, 'NumeroDDT')} del {_t(d, 'DataDDT')}"
+            if voce not in f["ddt"]:
+                f["ddt"].append(voce)
+        for ln in corpo.findall("DatiBeniServizi/DettaglioLinee"):
+            q = _num(_t(ln, "Quantita"))
+            sconto_riga = _t(ln, "TipoCessionePrestazione") in ("SC", "AB", "PR")
+            f["righe"].append({
+                "nr": _t(ln, "NumeroLinea"), "codice": _t(ln, "CodiceArticolo/CodiceValore"),
+                "descrizione": _t(ln, "Descrizione"), "quantita": q,
+                "um": _t(ln, "UnitaMisura"), "prezzo": _num(_t(ln, "PrezzoUnitario")),
+                "importo": _num(_t(ln, "PrezzoTotale")), "iva_pct": _num(_t(ln, "AliquotaIVA")),
+                "sconto": None, "_sconto": sconto_riga and not q,
+            })
+        for r in corpo.findall("DatiBeniServizi/DatiRiepilogo"):
+            f["riepilogo_iva"].append({"aliquota": _num(_t(r, "AliquotaIVA")),
+                                       "natura": _t(r, "Natura"),
+                                       "imponibile": _num(_t(r, "ImponibileImporto")),
+                                       "imposta": _num(_t(r, "Imposta"))})
+        for p in corpo.findall("DatiPagamento/DettaglioPagamento"):
+            f["scadenze"].append({
+                "data": (_t(p, "DataScadenzaPagamento") or f["data"])[:10],
+                "importo": _num(_t(p, "ImportoPagamento")),
+                "modalita": MODALITA.get(_t(p, "ModalitaPagamento"), _t(p, "ModalitaPagamento")),
+                "iban": _t(p, "IBAN")})
+        risultati.append(_completa(f))
+    if not risultati:
+        raise ValueError("Nessuna fattura trovata nel file XML.")
+    return risultati
+
+
+# ===================================================================== P7M
+
+def _ottetti(dati: bytes, pos: int = 0, fine: int | None = None, profondita: int = 0):
+    """Scorre una struttura DER/BER e restituisce il contenuto delle OCTET STRING."""
+    fine = len(dati) if fine is None else fine
+    while pos < fine and profondita < 40:
+        tag = dati[pos]
+        pos += 1
+        if tag == 0 and pos < fine and dati[pos] == 0:   # fine contenuto indefinito
+            return
+        if tag & 0x1F == 0x1F:                            # tag lungo
+            while pos < fine and dati[pos] & 0x80:
+                pos += 1
+            pos += 1
+        if pos >= fine:
+            return
+        lun = dati[pos]
+        pos += 1
+        indefinita = False
+        if lun == 0x80:
+            indefinita, lun = True, None
+        elif lun & 0x80:
+            n = lun & 0x7F
+            lun = int.from_bytes(dati[pos:pos + n], "big")
+            pos += n
+        costruito = bool(tag & 0x20)
+        if costruito:
+            sotto_fine = fine if indefinita else pos + lun
+            yield from _ottetti(dati, pos, sotto_fine, profondita + 1)
+            if indefinita:
+                return
+            pos = sotto_fine
+        else:
+            if tag == 0x04:
+                yield dati[pos:pos + lun]
+            pos += lun or 0
+
+
+def estrai_da_p7m(dati: bytes) -> bytes:
+    """Toglie la busta della firma digitale e restituisce l'XML della fattura."""
+    if not dati.lstrip().startswith(b"0") and not dati[:1] == b"\x30":
+        try:   # p7m in base64 (anche con intestazioni PEM)
+            testo = re.sub(rb"-----[^-]+-----", b"", dati)
+            dati = base64.b64decode(b"".join(testo.split()), validate=False)
+        except Exception:
+            pass
+    pezzi = list(_ottetti(dati))
+    unito = b"".join(pezzi)
+    for candidato in [unito, *pezzi]:
+        i = candidato.find(b"<")
+        if i >= 0 and b"FatturaElettronica" in candidato:
+            j = candidato.rfind(b">")
+            return candidato[i:j + 1]
+    i, j = dati.find(b"<?xml"), dati.rfind(b"FatturaElettronica>")
+    if i >= 0 and j > i:
+        return dati[i:j + len(b"FatturaElettronica>")]
+    raise ValueError("Non trovo la fattura XML dentro il file firmato .p7m.")
+
+
+# ===================================================================== PDF
+
+_RIGA = re.compile(
+    r"^(?P<nr>\d+)\s+(?P<descr>.+?)\s+"
+    r"(?:(?P<qta>-?[\d.]+,\d+)\s+(?P<um>[A-Za-zÀ-ú.]+)\s+|-\s+)?"
+    r"(?P<prezzo>-?[\d.]+,\d+)\s*€\s+(?P<importo>-?[\d.]+,\d+)\s*€\s+"
+    r"(?P<iva>\d+(?:,\d+)?)\s*%(?P<resto>.*)$")
+_COD = re.compile(r"Cod\.?\s*valore:\s*(\S+)", re.I)
+_RATA = re.compile(r"^(?P<nr>\d+)\s+(?P<mod>\S+)\s+(?P<testo>.*?)(?P<data>\d{2}/\d{2}/\d{4})\s+"
+                   r"(?P<importo>[\d.]+,\d+)\s*€")
+_IBAN = re.compile(r"\b([A-Z]{2}\d{2}[A-Z0-9]{11,30})\b")
+_SALTA = ("Copia analogica", "Fattura Nr.", "PRODOTTI E SERVIZI", "NR DESCRIZIONE",
+          "Tipo cess. prestazione")
+
+
+def _colonne_intestazione(pagina) -> tuple[list[str], list[str]] | None:
+    """Righe di testo delle colonne FORNITORE e CLIENTE (prima pagina)."""
+    parole = pagina.extract_words(keep_blank_chars=False)
+    forn = next((w for w in parole if w["text"].upper() in ("FORNITORE", "CEDENTE")), None)
+    cli = next((w for w in parole if w["text"].upper() in ("CLIENTE", "COMMITTENTE",
+                                                          "CESSIONARIO")), None)
+    fine = next((w["top"] for w in parole if w["text"].upper() == "PRODOTTI"), None)
+    if not forn or not cli or fine is None:
+        return None
+    sx, dx = {}, {}
+    for w in parole:
+        if forn["top"] + 4 < w["top"] < fine - 2:
+            riga = round(w["top"])
+            (sx if w["x0"] < cli["x0"] - 4 else dx).setdefault(riga, []).append(w)
+
+    def testo(colonna):
+        return [" ".join(x["text"] for x in sorted(ws, key=lambda w: w["x0"]))
+                for _, ws in sorted(colonna.items())]
+    return testo(sx), testo(dx)
+
+
+def _soggetto_da_righe(righe: list[str]) -> dict:
+    sog = {"nome": "", "piva": "", "cf": "", "indirizzo": ""}
+    indirizzo = []
+    for i, r in enumerate(righe):
+        if m := re.match(r"P\.?\s*IVA:?\s*(\S+)", r, re.I):
+            sog["piva"] = m.group(1)
+        elif m := re.match(r"C\.?\s*F\.?:?\s*(\S+)", r, re.I):
+            sog["cf"] = m.group(1)
+        elif i == 0:
+            sog["nome"] = r
+        elif not re.match(r"(Codice destinatario|PEC|Tel|Email)", r, re.I):
+            indirizzo.append(r)
+    sog["indirizzo"] = " ".join(indirizzo)
+    return sog
+
+
+def leggi_testo_pdf(pagine: list[str], colonne: tuple[list[str], list[str]] | None = None) -> dict:
+    """Interpreta il testo di una copia analogica di fattura elettronica."""
+    f = _vuota()
+    f["formato"] = "PDF"
+    tutto = "\n".join(pagine)
+    righe_testo = [r.strip() for r in tutto.splitlines() if r.strip()]
+    if re.search(r"NOTA\s+DI\s+CREDITO", tutto[:400], re.I):
+        f["tipo_documento"] = "TD04"
+    if m := re.search(r"(?:nr\.?|n\.|numero)\s*([A-Za-z0-9/\-_.]+)\s+del\s+(\d{1,2}/\d{1,2}/\d{2,4})",
+                      tutto, re.I):
+        f["numero"], f["data"] = m.group(1), _data_it(m.group(2))
+    if colonne:
+        f["cedente"], f["cessionario"] = _soggetto_da_righe(colonne[0]), _soggetto_da_righe(colonne[1])
+    else:
+        pive = re.findall(r"P\.?\s*IVA:?\s*([A-Z]{0,2}\d{11})", tutto, re.I)
+        if pive:
+            f["cedente"]["piva"] = pive[0]
+        if len(pive) > 1:
+            f["cessionario"]["piva"] = pive[1]
+
+    # ---- righe
+    in_righe, sezione_finita = False, False
+    for r in righe_testo:
+        if r.startswith("NR DESCRIZIONE") or r.startswith("PRODOTTI E SERVIZI"):
+            in_righe = not sezione_finita
+            continue
+        if re.match(r"(METODO DI PAGAMENTO|RIEPILOGO IVA|DATI AGGIUNTIVI|REGIME FISCALE)", r):
+            in_righe, sezione_finita = False, True
+            continue
+        if not in_righe or r.startswith(_SALTA[:2]):
+            if r.startswith("Tipo cess") and f["righe"]:
+                f["righe"][-1]["_sconto"] = "sconto" in r.lower() or "abbuono" in r.lower()
+            continue
+        if r.startswith("Tipo cess"):
+            if f["righe"] and re.search(r"sconto|abbuono", r, re.I):
+                f["righe"][-1]["_sconto"] = True
+            continue
+        if m := _COD.search(r):
+            dest = next((x for x in reversed(f["righe"]) if not x["codice"] and x.get("quantita")),
+                        None)
+            if dest is not None:
+                dest["codice"] = m.group(1)
+            continue
+        if m := _RIGA.match(r):
+            f["righe"].append({
+                "nr": m["nr"], "codice": "", "descrizione": m["descr"].strip(),
+                "quantita": _num(m["qta"]), "um": m["um"] or "", "prezzo": _num(m["prezzo"]),
+                "importo": _num(m["importo"]), "iva_pct": _num(m["iva"]), "sconto": None})
+            continue
+        if f["righe"]:   # continuazione su una nuova riga (descrizione o unita' di misura)
+            ultima = f["righe"][-1]
+            um = ultima["um"]
+            if um and um.lower() not in UNITA and " " not in r and len(r) <= 12:
+                ultima["um"] = um + r
+            else:
+                ultima["descrizione"] = f"{ultima['descrizione']} {r}".strip()
+
+    # ---- pagamenti
+    in_pag = False
+    for r in righe_testo:
+        if r.startswith("METODO DI PAGAMENTO"):
+            in_pag = True
+            continue
+        if in_pag and re.match(r"(REGIME FISCALE|DATI AGGIUNTIVI|RIEPILOGO IVA)", r):
+            in_pag = False
+        if in_pag and (m := _RATA.match(r)):
+            iban = _IBAN.search(m["testo"])
+            f["scadenze"].append({"data": _data_it(m["data"]), "importo": _num(m["importo"]),
+                                  "modalita": m["mod"], "iban": iban.group(1) if iban else ""})
+
+    # ---- totali e IVA
+    for r in righe_testo:
+        if m := re.search(r"Totale imponibile\s+(-?[\d.]+,\d+)", r, re.I):
+            f["imponibile"] = _num(m.group(1))
+        if m := re.search(r"Totale IVA\s+(-?[\d.]+,\d+)", r, re.I):
+            f["imposta"] = _num(m.group(1))
+        if m := re.search(r"Totale documento\s+(-?[\d.]+,\d+)", r, re.I):
+            f["totale"] = _num(m.group(1))
+        if m := re.match(r"(\d+(?:,\d+)?)%\s.*?(-?[\d.]+,\d+)\s*€\s+(-?[\d.]+,\d+)\s*€", r):
+            f["riepilogo_iva"].append({"aliquota": _num(m.group(1)), "natura": "",
+                                       "imponibile": _num(m.group(2)), "imposta": _num(m.group(3))})
+        if m := re.match(r"Dati DDT\s+(\S+)\s+(\d{2}/\d{2}/\d{4})", r):
+            voce = f"{m.group(1)} del {m.group(2)}"
+            if voce not in f["ddt"]:
+                f["ddt"].append(voce)
+    if f["totale"] is None:
+        if m := re.search(r"(?:Netto a pagare|Totale(?: fattura)?)\s*:?\s*€?\s*([\d.]+,\d{2})", tutto, re.I):
+            f["totale"] = _num(m.group(1))
+    return _completa(f)
+
+
+def leggi_pdf(dati: bytes) -> dict:
+    import pdfplumber
+    with pdfplumber.open(io.BytesIO(dati)) as pdf:
+        pagine = [p.extract_text() or "" for p in pdf.pages]
+        colonne = _colonne_intestazione(pdf.pages[0]) if pdf.pages else None
+    if not "".join(pagine).strip():
+        raise ValueError("Il PDF non contiene testo (forse e' una scansione): inserisci la fattura a mano.")
+    return leggi_testo_pdf(pagine, colonne)
+
+
+# ===================================================================== ingresso
+
+def leggi_file(nome: str, dati: bytes) -> list[dict]:
+    """Riconosce il formato e restituisce le fatture contenute nel file."""
+    basso = nome.lower()
+    if basso.endswith(".zip"):
+        out = []
+        with zipfile.ZipFile(io.BytesIO(dati)) as z:
+            for info in z.infolist():
+                if info.is_dir() or not re.search(r"\.(xml|p7m|pdf)$", info.filename, re.I):
+                    continue
+                for f in leggi_file(info.filename, z.read(info)):
+                    out.append(f)
+        return out
+    if dati[:5] == b"%PDF-":
+        fatture = [leggi_pdf(dati)]
+    elif basso.endswith(".p7m") or (dati[:1] == b"\x30" and b"<" in dati[:4096] is False):
+        fatture = leggi_xml(estrai_da_p7m(dati))
+        for f in fatture:
+            f["formato"] = "XML firmato (p7m)"
+    elif b"<" in dati[:200]:
+        fatture = leggi_xml(dati)
+    else:
+        fatture = leggi_xml(estrai_da_p7m(dati))
+        for f in fatture:
+            f["formato"] = "XML firmato (p7m)"
+    sha = hashlib.sha256(dati).hexdigest()
+    for f in fatture:
+        f["file_nome"], f["file_sha256"] = Path(nome).name, sha
+    return fatture
+
+
+# ===================================================================== database
+
+def migra(conn: sqlite3.Connection) -> None:
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS impostazioni (chiave TEXT PRIMARY KEY, valore TEXT);
+    CREATE TABLE IF NOT EXISTS clienti (
+        id        INTEGER PRIMARY KEY,
+        nome      TEXT NOT NULL,
+        piva      TEXT,
+        cf        TEXT,
+        indirizzo TEXT,
+        telefono  TEXT,
+        email     TEXT,
+        note      TEXT
+    );
+    CREATE TABLE IF NOT EXISTS fatture (
+        id              INTEGER PRIMARY KEY,
+        tipo            TEXT NOT NULL CHECK (tipo IN ('acquisto','vendita')),
+        tipo_documento  TEXT NOT NULL DEFAULT 'TD01',
+        numero          TEXT NOT NULL,
+        data            TEXT NOT NULL,
+        controparte     TEXT,
+        controparte_piva TEXT,
+        controparte_cf  TEXT,
+        controparte_indirizzo TEXT,
+        fornitore_id    INTEGER REFERENCES fornitori(id),
+        cliente_id      INTEGER REFERENCES clienti(id),
+        commessa_id     INTEGER REFERENCES commesse(id),
+        categoria_id    INTEGER REFERENCES categorie_bilancio(id),
+        imponibile      REAL,
+        imposta         REAL,
+        totale          REAL,
+        ddt             TEXT,
+        formato         TEXT,
+        file_nome       TEXT,
+        file_sha256     TEXT,
+        file_percorso   TEXT,
+        caricamento_id  INTEGER REFERENCES caricamenti(id),
+        note            TEXT,
+        inserito_il     TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS ix_fatture_data ON fatture(data);
+    CREATE TABLE IF NOT EXISTS righe_fattura (
+        id          INTEGER PRIMARY KEY,
+        fattura_id  INTEGER NOT NULL REFERENCES fatture(id) ON DELETE CASCADE,
+        nr          TEXT,
+        codice      TEXT,
+        descrizione TEXT,
+        quantita    REAL,
+        um          TEXT,
+        prezzo_listino REAL,
+        sconto      REAL,
+        prezzo      REAL,            -- prezzo unitario netto di sconto
+        importo     REAL,
+        iva_pct     REAL,
+        articolo_id INTEGER REFERENCES articoli(id)
+    );
+    CREATE TABLE IF NOT EXISTS scadenze_fattura (
+        id           INTEGER PRIMARY KEY,
+        fattura_id   INTEGER NOT NULL REFERENCES fatture(id) ON DELETE CASCADE,
+        data         TEXT NOT NULL,
+        importo      REAL NOT NULL,
+        modalita     TEXT,
+        iban         TEXT,
+        movimento_id INTEGER     -- uscita/entrata nel Bilancio
+    );
+    """)
+    if "cf" not in {r[1] for r in conn.execute("PRAGMA table_info(fornitori)")}:
+        conn.execute("ALTER TABLE fornitori ADD COLUMN cf TEXT")
+    conn.commit()
+
+
+def impostazione(conn, chiave: str, predefinito: str = "") -> str:
+    r = conn.execute("SELECT valore FROM impostazioni WHERE chiave = ?", (chiave,)).fetchone()
+    return r["valore"] if r and r["valore"] is not None else predefinito
+
+
+def imposta(conn, chiave: str, valore: str) -> None:
+    conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) "
+                 "ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", (chiave, valore))
+    conn.commit()
+
+
+def tipo_probabile(conn, f: dict) -> str:
+    """Acquisto se la ditta e' il cliente, vendita se e' il fornitore."""
+    mia = piva_pulita(impostazione(conn, "ditta_piva"))
+    if mia:
+        if piva_pulita(f["cedente"]["piva"]) == mia:
+            return "vendita"
+        if piva_pulita(f["cessionario"]["piva"]) == mia:
+            return "acquisto"
+    return "acquisto"
+
+
+def duplicata(conn, f: dict, tipo: str) -> sqlite3.Row | None:
+    contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
+    if f.get("file_sha256"):
+        r = conn.execute("SELECT * FROM fatture WHERE file_sha256 = ? AND numero = ?",
+                         (f["file_sha256"], f["numero"])).fetchone()
+        if r:
+            return r
+    for r in conn.execute("SELECT * FROM fatture WHERE tipo = ? AND numero = ? AND data = ?",
+                          (tipo, f["numero"], f["data"])):
+        if piva_pulita(r["controparte_piva"]) == piva_pulita(contro["piva"]) or \
+                (r["controparte"] or "").lower() == (contro["nome"] or "").lower():
+            return r
+    return None
+
+
+ANAGRAFICA = {"acquisto": "fornitori", "vendita": "clienti"}
+CAMPI_ANAGRAFICA = (("nome", "Nome"), ("piva", "Partita IVA"), ("cf", "Codice fiscale"),
+                    ("indirizzo", "Indirizzo"))
+
+
+def trova_soggetto(conn, tabella: str, sog: dict) -> sqlite3.Row | None:
+    """Cerca per partita IVA, poi per codice fiscale, poi per nome."""
+    p = piva_pulita(sog.get("piva"))
+    if p:
+        for r in conn.execute(f"SELECT * FROM {tabella} WHERE piva IS NOT NULL AND piva <> ''"):
+            if piva_pulita(r["piva"]) == p:
+                return r
+    cf = (sog.get("cf") or "").strip().upper()
+    if cf:
+        r = conn.execute(f"SELECT * FROM {tabella} WHERE upper(cf) = ?", (cf,)).fetchone()
+        if r:
+            return r
+    if sog.get("nome"):
+        return conn.execute(f"SELECT * FROM {tabella} WHERE lower(nome) = lower(?)",
+                            (sog["nome"].strip(),)).fetchone()
+    return None
+
+
+def trova_fornitore(conn, sog: dict) -> sqlite3.Row | None:
+    return trova_soggetto(conn, "fornitori", sog)
+
+
+def soggetto_scelto(conn, tipo: str, sog: dict, soggetto_id: int | None = None):
+    tabella = ANAGRAFICA[tipo]
+    if soggetto_id:
+        return conn.execute(f"SELECT * FROM {tabella} WHERE id = ?", (soggetto_id,)).fetchone()
+    return trova_soggetto(conn, tabella, sog)
+
+
+def differenze_anagrafica(conn, tipo: str, sog: dict, soggetto_id: int | None = None) -> dict:
+    """Confronto tra i dati in fattura e l'anagrafica salvata, per il popup di conferma."""
+    r = soggetto_scelto(conn, tipo, sog, soggetto_id)
+    if r is None:
+        return {"nuovo": True, "id": None, "nome": sog.get("nome") or "", "campi": [
+            {"campo": k, "etichetta": e, "attuale": "", "fattura": sog.get(k) or ""}
+            for k, e in CAMPI_ANAGRAFICA if sog.get(k)]}
+    campi = []
+    for k, e in CAMPI_ANAGRAFICA:
+        att, nuovo = (r[k] or "").strip(), (sog.get(k) or "").strip()
+        uguale = piva_pulita(att) == piva_pulita(nuovo) if k == "piva" else \
+            " ".join(att.lower().split()) == " ".join(nuovo.lower().split())
+        if nuovo and not uguale:
+            campi.append({"campo": k, "etichetta": e, "attuale": att, "fattura": nuovo})
+    return {"nuovo": False, "id": r["id"], "nome": r["nome"], "campi": campi,
+            "scelto": bool(soggetto_id)}
+
+
+def _assicura_soggetto(conn, tipo: str, sog: dict, aggiorna: bool,
+                       soggetto_id: int | None = None) -> int | None:
+    """Crea il fornitore/cliente se manca. Se esiste (o l'utente ne ha scelto uno):
+    con aggiorna=True prende i dati della fattura, altrimenti completa solo i campi vuoti."""
+    tabella = ANAGRAFICA[tipo]
+    r = soggetto_scelto(conn, tipo, sog, soggetto_id)
+    if r is not None and soggetto_id and not aggiorna:
+        return r["id"]       # scelto a mano: i dati della fattura vengono ignorati
+    if r is None:
+        if not sog.get("nome"):
+            return None
+        return conn.execute(f"INSERT INTO {tabella} (nome, piva, cf, indirizzo) VALUES (?,?,?,?)",
+                            (sog["nome"].strip(), sog.get("piva") or None, sog.get("cf") or None,
+                             sog.get("indirizzo") or None)).lastrowid
+    for k, _ in CAMPI_ANAGRAFICA:
+        v = (sog.get(k) or "").strip()
+        if not v or (k == "nome" and not aggiorna):
+            continue
+        if aggiorna:
+            conn.execute(f"UPDATE {tabella} SET {k} = ? WHERE id = ?", (v, r["id"]))
+        else:
+            conn.execute(f"UPDATE {tabella} SET {k} = COALESCE(NULLIF({k},''), ?) WHERE id = ?",
+                         (v, r["id"]))
+    return r["id"]
+
+
+def differenze_prezzi(righe: list[dict]) -> list[dict]:
+    """Righe il cui prezzo in fattura e' diverso dall'ultimo prezzo di quel fornitore."""
+    out = []
+    for i, r in enumerate(righe):
+        if not r.get("aggiorna"):
+            continue
+        att = r.get("prezzo_attuale")
+        um = unita(r.get("um"))
+        if att is None:
+            out.append({"idx": i, "codice": r["codice"], "descrizione": r.get("descrizione"), "um": um,
+                        "attuale": None, "nuovo": r["prezzo"], "diff_pct": None,
+                        "articolo_nuovo": not r.get("articolo_id")})
+        elif att["um_prezzo"] != um or abs((att["prezzo"] or 0) - r["prezzo"]) > 0.00001:
+            pct = ((r["prezzo"] / att["prezzo"] - 1) * 100) if att["prezzo"] and att["um_prezzo"] == um \
+                else None
+            out.append({"idx": i, "codice": r["codice"], "descrizione": r.get("descrizione"), "um": um,
+                        "attuale": att["prezzo"], "um_attuale": att["um_prezzo"], "nuovo": r["prezzo"],
+                        "diff_pct": pct, "articolo_nuovo": False})
+    return out
+
+
+def categoria_proposta(conn, f: dict, tipo: str) -> int | None:
+    """Ultima categoria usata per la stessa controparte, altrimenti una ragionevole."""
+    nota_credito = f.get("tipo_documento") == "TD04"
+    contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
+    r = conn.execute("SELECT categoria_id FROM fatture WHERE tipo = ? AND tipo_documento "
+                     + ("= 'TD04'" if nota_credito else "<> 'TD04'") +
+                     " AND (controparte_piva = ? OR controparte = ?) AND categoria_id IS NOT NULL "
+                     "ORDER BY id DESC LIMIT 1",
+                     (tipo, contro.get("piva") or "-", contro.get("nome") or "-")).fetchone()
+    if r:
+        return r["categoria_id"]
+    if (tipo == "acquisto") != nota_credito:      # uscita
+        if tipo == "acquisto":
+            kg = sum(x.get("importo") or 0 for x in f["righe"] if unita(x.get("um")) == "kg")
+            tot = sum(x.get("importo") or 0 for x in f["righe"]) or 1
+            nome = "Profili" if kg / tot > 0.5 else "Accessori e ferramenta"
+        else:
+            nome = "Altre uscite"
+        return b._cat_id(conn, nome, "uscita", "Materiali e produzione" if tipo == "acquisto" else "Altro")
+    nome = "Lavori e forniture (fatture emesse)" if tipo == "vendita" else "Altre entrate"
+    return b._cat_id(conn, nome, "entrata", "Ricavi")
+
+
+def analizza(conn, f: dict, tipo: str | None = None, soggetto_id: int | None = None) -> dict:
+    """Prepara l'anteprima: tipo, categoria, fornitore/cliente consigliato,
+    articoli riconosciuti, prezzi attuali e differenze."""
+    tipo = tipo or tipo_probabile(conn, f)
+    contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
+    consigliato = trova_soggetto(conn, ANAGRAFICA[tipo], contro)
+    scelto = soggetto_scelto(conn, tipo, contro, soggetto_id)
+    forn = scelto if tipo == "acquisto" else None
+    for r in f["righe"]:
+        art = conn.execute("SELECT * FROM articoli WHERE codice = ?", (r.get("codice") or "",)).fetchone() \
+            if r.get("codice") else None
+        r["articolo_id"] = art["id"] if art else None
+        r["articolo_um"] = art["um"] if art else None
+        r["prezzo_attuale"] = None
+        if art and forn:
+            p = conn.execute("SELECT prezzo, um_prezzo, valido_dal FROM prezzi WHERE articolo_id = ? "
+                             "AND fornitore_id = ? ORDER BY valido_dal DESC, id DESC LIMIT 1",
+                             (art["id"], forn["id"])).fetchone()
+            r["prezzo_attuale"] = dict(p) if p else None
+        r["aggiorna"] = bool(tipo == "acquisto" and r.get("codice") and r.get("quantita")
+                                 and r.get("prezzo") is not None)
+    return {"tipo": tipo, "controparte": contro, "fornitore": forn,
+            "categoria_id": categoria_proposta(conn, f, tipo),
+            "duplicata": duplicata(conn, f, tipo),
+            "anagrafica": differenze_anagrafica(conn, tipo, contro, soggetto_id),
+            "consigliato": consigliato, "soggetto_id": soggetto_id,
+            "elenco_soggetti": conn.execute(f"SELECT id, nome, piva FROM {ANAGRAFICA[tipo]} "
+                                            "ORDER BY nome").fetchall(),
+            "prezzi": differenze_prezzi(f["righe"])}
+
+
+def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str | None = None,
+          registra_bilancio: bool = True, aggiorna_prezzi: bool = True,
+          crea_articoli: bool = True, carico_magazzino: str | None = None,
+          aggiorna_anagrafica: bool = False, soggetto_id: int | None = None,
+          file_percorso: str | None = None, note: str | None = None) -> dict:
+    """Salva la fattura e la collega a Bilancio, prezzi fornitore, magazzino e commessa.
+    Ogni riga con 'aggiorna' = True aggiorna il prezzo (e crea l'articolo se manca)."""
+    if tipo not in ("acquisto", "vendita"):
+        raise ValueError("Tipo fattura non valido")
+    if not f.get("numero") or not f.get("data"):
+        raise ValueError("Numero e data della fattura sono obbligatori.")
+    if (dup := duplicata(conn, f, tipo)) is not None:
+        raise FatturaDuplicata(f"La fattura {dup['numero']} del {dup['data']} di {dup['controparte']} "
+                               "e' gia' in archivio.")
+    contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
+    esito = {"prezzi": 0, "articoli_creati": 0, "carichi": 0, "scadenze": 0, "avvisi": []}
+    try:
+        sid = _assicura_soggetto(conn, tipo, contro, aggiorna_anagrafica, soggetto_id)
+        if soggetto_id:   # fornitore/cliente scelto a mano: la fattura resta intestata a lui
+            scelto = conn.execute(f"SELECT * FROM {ANAGRAFICA[tipo]} WHERE id = ?", (sid,)).fetchone()
+            contro = {"nome": scelto["nome"], "piva": scelto["piva"] or contro.get("piva"),
+                      "cf": scelto["cf"] or contro.get("cf"), "indirizzo": scelto["indirizzo"] or contro.get("indirizzo")}
+        fid_forn = sid if tipo == "acquisto" else None
+        cliente_id = sid if tipo == "vendita" else None
+        commessa_id = s.assicura_commessa(conn, commessa.strip(),
+                                          contro.get("nome") if tipo == "vendita" else None) \
+            if commessa and commessa.strip() else None
+        car = conn.execute(
+            "INSERT INTO caricamenti (tipo, file_nome, file_sha256, data_riferimento, note) "
+            "VALUES ('fattura',?,?,?,?)",
+            (f.get("file_nome"), f.get("file_sha256"), f["data"],
+             f"Fattura {f['numero']} {contro.get('nome') or ''}".strip())).lastrowid
+        fid = conn.execute(
+            "INSERT INTO fatture (tipo, tipo_documento, numero, data, controparte, controparte_piva, "
+            "controparte_cf, controparte_indirizzo, fornitore_id, cliente_id, commessa_id, categoria_id, "
+            "imponibile, imposta, totale, ddt, formato, file_nome, file_sha256, file_percorso, "
+            "caricamento_id, note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (tipo, f.get("tipo_documento") or "TD01", f["numero"].strip(), f["data"],
+             contro.get("nome"), contro.get("piva"), contro.get("cf"), contro.get("indirizzo"),
+             fid_forn, cliente_id, commessa_id, categoria_id, f.get("imponibile"), f.get("imposta"),
+             f.get("totale"), ", ".join(f.get("ddt") or []) or None, f.get("formato") or "Manuale",
+             f.get("file_nome"), f.get("file_sha256"), file_percorso, car, note)).lastrowid
+        nome_forn = conn.execute("SELECT nome FROM fornitori WHERE id = ?",
+                                 (fid_forn,)).fetchone()["nome"] if fid_forn else None
+        for r in f["righe"]:
+            if not (r.get("descrizione") or r.get("codice") or r.get("importo")):
+                continue
+            um = unita(r.get("um"))
+            art_id = None
+            if r.get("codice"):
+                art = conn.execute("SELECT * FROM articoli WHERE codice = ?", (r["codice"],)).fetchone()
+                vuole = r.get("aggiorna") and tipo == "acquisto"
+                if art is None and vuole and crea_articoli and um:
+                    famiglia = "profilo" if um == "kg" else "accessorio" if um == "pz" else "altro"
+                    art_id = conn.execute(
+                        "INSERT INTO articoli (codice, descrizione, famiglia, um, fornitore_id) "
+                        "VALUES (?,?,?,?,?)",
+                        (r["codice"], r.get("descrizione") or "", famiglia, um, fid_forn)).lastrowid
+                    esito["articoli_creati"] += 1
+                    art = conn.execute("SELECT * FROM articoli WHERE id = ?", (art_id,)).fetchone()
+                art_id = art["id"] if art else None
+                # prezzo_db: scelta fatta nel popup (None = non aggiornare, valore = a mano)
+                prezzo_db = r["prezzo_db"] if "prezzo_db" in r else r.get("prezzo")
+                if art and vuole and aggiorna_prezzi and prezzo_db is not None and um:
+                    gia = conn.execute(
+                        "SELECT 1 FROM prezzi WHERE articolo_id = ? AND COALESCE(fornitore_id,0) = ? "
+                        "AND valido_dal = ? AND abs(prezzo - ?) < 0.00001 AND um_prezzo = ?",
+                        (art["id"], fid_forn or 0, f["data"], prezzo_db, um)).fetchone()
+                    if not gia:
+                        conn.execute(
+                            "INSERT INTO prezzi (articolo_id, fornitore_id, prezzo, um_prezzo, "
+                            "valido_dal, caricamento_id) VALUES (?,?,?,?,?,?)",
+                            (art["id"], fid_forn, prezzo_db, um, f["data"], car))
+                        esito["prezzi"] += 1
+                if art and carico_magazzino and tipo == "acquisto" and r.get("quantita") and um:
+                    try:
+                        q = s.converti(r["quantita"], um, art["um"], art)
+                        conn.execute(
+                            "INSERT INTO movimenti (data, tipo, articolo_id, magazzino_id, quantita, "
+                            "commessa_id, caricamento_id, note) VALUES (?,?,?,?,?,?,?,?)",
+                            (f["data"], "carico", art["id"], s.assicura_magazzino(conn, carico_magazzino),
+                             abs(q), commessa_id, car, f"Fattura {f['numero']} {nome_forn or ''}".strip()))
+                        esito["carichi"] += 1
+                    except ValueError:
+                        esito["avvisi"].append(
+                            f"{art['codice']}: non caricato in magazzino ({r.get('um')} -> {art['um']}: "
+                            "manca peso o lunghezza barra).")
+            conn.execute(
+                "INSERT INTO righe_fattura (fattura_id, nr, codice, descrizione, quantita, um, "
+                "prezzo_listino, sconto, prezzo, importo, iva_pct, articolo_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (fid, r.get("nr"), r.get("codice") or None, r.get("descrizione"), r.get("quantita"),
+                 r.get("um"), r.get("prezzo_listino"), r.get("sconto"), r.get("prezzo"),
+                 r.get("importo"), r.get("iva_pct"), art_id))
+        etichetta = TIPI_DOCUMENTO.get(f.get("tipo_documento"), "Fattura")
+        for sc in f.get("scadenze") or []:
+            if sc.get("importo") is None or not sc.get("data"):
+                continue
+            mid = None
+            if registra_bilancio and categoria_id:
+                cat = conn.execute("SELECT tipo FROM categorie_bilancio WHERE id = ?",
+                                   (categoria_id,)).fetchone()
+                mid = conn.execute(
+                    "INSERT INTO movimenti_bilancio (data, tipo, categoria_id, descrizione, importo, "
+                    "controparte, commessa_id, metodo, pagato, note) VALUES (?,?,?,?,?,?,?,?,0,?)",
+                    (sc["data"], cat["tipo"], categoria_id, f"{etichetta} {f['numero']} del "
+                     f"{datetime.fromisoformat(f['data']).strftime('%d/%m/%Y')}", abs(sc["importo"]),
+                     contro.get("nome"), commessa_id, sc.get("modalita") or None,
+                     f"fattura:{fid}")).lastrowid
+            conn.execute("INSERT INTO scadenze_fattura (fattura_id, data, importo, modalita, iban, "
+                         "movimento_id) VALUES (?,?,?,?,?,?)",
+                         (fid, sc["data"], sc["importo"], sc.get("modalita"), sc.get("iban"), mid))
+            esito["scadenze"] += 1
+        # la prima fattura d'acquisto insegna la partita IVA della ditta
+        if not impostazione(conn, "ditta_piva"):
+            mia = f["cessionario"] if tipo == "acquisto" else f["cedente"]
+            if mia.get("piva"):
+                conn.execute("INSERT OR REPLACE INTO impostazioni VALUES ('ditta_piva', ?)", (mia["piva"],))
+                conn.execute("INSERT OR REPLACE INTO impostazioni VALUES ('ditta_nome', ?)",
+                             (mia.get("nome") or "",))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    esito["id"] = fid
+    return esito
+
+
+def elimina(conn, fid: int) -> None:
+    """Toglie la fattura con i suoi prezzi, carichi di magazzino e movimenti di Bilancio
+    ancora da pagare (quelli gia' pagati restano nel Bilancio)."""
+    fa = conn.execute("SELECT * FROM fatture WHERE id = ?", (fid,)).fetchone()
+    if fa is None:
+        return
+    for sc in conn.execute("SELECT movimento_id FROM scadenze_fattura WHERE fattura_id = ?", (fid,)):
+        if sc["movimento_id"]:
+            conn.execute("DELETE FROM movimenti_bilancio WHERE id = ? AND pagato = 0", (sc["movimento_id"],))
+    if fa["caricamento_id"]:
+        conn.execute("DELETE FROM prezzi WHERE caricamento_id = ?", (fa["caricamento_id"],))
+        conn.execute("DELETE FROM movimenti WHERE caricamento_id = ?", (fa["caricamento_id"],))
+    conn.execute("DELETE FROM righe_fattura WHERE fattura_id = ?", (fid,))
+    conn.execute("DELETE FROM scadenze_fattura WHERE fattura_id = ?", (fid,))
+    conn.execute("DELETE FROM fatture WHERE id = ?", (fid,))
+    if fa["caricamento_id"]:
+        conn.execute("DELETE FROM caricamenti WHERE id = ?", (fa["caricamento_id"],))
+    conn.commit()
+
+
+# ===================================================================== consultazione
+
+_STATO = ("(SELECT CASE WHEN COUNT(*) = 0 THEN NULL WHEN SUM(COALESCE(m.pagato,0)) = COUNT(*) "
+          "THEN 'pagata' WHEN SUM(COALESCE(m.pagato,0)) > 0 THEN 'parziale' ELSE 'da pagare' END "
+          "FROM scadenze_fattura sf LEFT JOIN movimenti_bilancio m ON m.id = sf.movimento_id "
+          "WHERE sf.fattura_id = f.id)")
+
+
+def elenco(conn, *, tipo: str = "", anno: int | None = None, q: str = "", stato: str = "",
+           commessa_id: int | None = None) -> list[sqlite3.Row]:
+    sql = (f"SELECT f.*, {_STATO} AS stato, c.numero AS commessa, cb.nome AS categoria, "
+           "(SELECT MIN(data) FROM scadenze_fattura WHERE fattura_id = f.id) AS scadenza "
+           "FROM fatture f LEFT JOIN commesse c ON c.id = f.commessa_id "
+           "LEFT JOIN categorie_bilancio cb ON cb.id = f.categoria_id WHERE 1=1")
+    par: list = []
+    if tipo:
+        sql += " AND f.tipo = ?"
+        par.append(tipo)
+    if anno:
+        sql += " AND substr(f.data,1,4) = ?"
+        par.append(str(anno))
+    if q:
+        sql += (" AND (f.numero LIKE ? OR f.controparte LIKE ? OR f.controparte_piva LIKE ? "
+                "OR EXISTS (SELECT 1 FROM righe_fattura r WHERE r.fattura_id = f.id "
+                "AND (r.codice LIKE ? OR r.descrizione LIKE ?)))")
+        par += [f"%{q}%"] * 5
+    if commessa_id:
+        sql += " AND f.commessa_id = ?"
+        par.append(commessa_id)
+    righe = conn.execute(sql + " ORDER BY f.data DESC, f.id DESC", par).fetchall()
+    if stato:
+        righe = [r for r in righe if (r["stato"] or "") == stato or
+                 (stato == "aperta" and r["stato"] in ("da pagare", "parziale"))]
+    return righe
+
+
+def segno(f) -> int:
+    return -1 if f["tipo_documento"] == "TD04" else 1
+
+
+def totali(righe) -> dict:
+    t = {"acquisto": 0.0, "vendita": 0.0, "n": len(righe)}
+    for r in righe:
+        t[r["tipo"]] += segno(r) * (r["totale"] or 0)
+    return t
+
+
+def dettaglio(conn, fid: int):
+    fa = conn.execute("SELECT f.*, c.numero AS commessa, cb.nome AS categoria FROM fatture f "
+                      "LEFT JOIN commesse c ON c.id = f.commessa_id "
+                      "LEFT JOIN categorie_bilancio cb ON cb.id = f.categoria_id WHERE f.id = ?",
+                      (fid,)).fetchone()
+    if fa is None:
+        return None, [], []
+    righe = conn.execute("SELECT r.*, a.um AS articolo_um FROM righe_fattura r "
+                         "LEFT JOIN articoli a ON a.id = r.articolo_id WHERE fattura_id = ? ORDER BY r.id",
+                         (fid,)).fetchall()
+    scad = conn.execute("SELECT sf.*, m.pagato, m.data_pagamento FROM scadenze_fattura sf "
+                        "LEFT JOIN movimenti_bilancio m ON m.id = sf.movimento_id "
+                        "WHERE fattura_id = ? ORDER BY sf.data", (fid,)).fetchall()
+    return fa, righe, scad
+
+
+def fatture_articolo(conn, articolo_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT r.*, f.numero, f.data, f.controparte, f.id AS fattura_id "
+                        "FROM righe_fattura r JOIN fatture f ON f.id = r.fattura_id "
+                        "WHERE r.articolo_id = ? ORDER BY f.data DESC", (articolo_id,)).fetchall()
+
+
+def righe_excel(righe) -> list[dict]:
+    return [{"tipo": r["tipo"], "documento": TIPI_DOCUMENTO.get(r["tipo_documento"], r["tipo_documento"]),
+             "numero": r["numero"], "data": r["data"], "controparte": r["controparte"],
+             "partita_iva": r["controparte_piva"], "imponibile": segno(r) * (r["imponibile"] or 0),
+             "iva": segno(r) * (r["imposta"] or 0), "importo": segno(r) * (r["totale"] or 0),
+             "scadenza": r["scadenza"], "stato": r["stato"], "commessa": r["commessa"],
+             "categoria": r["categoria"]} for r in righe]
+
+
+def fattura_vuota() -> dict:
+    f = _vuota()
+    f["formato"] = "Manuale"
+    f["data"] = date.today().isoformat()
+    return f

@@ -19,6 +19,8 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     conn.executescript(SCHEMA.read_text(encoding="utf-8"))
     from .bilancio import inizializza
     from .materiali import migra
+    from .fatture import migra as migra_fatture
     inizializza(conn)
     migra(conn)
+    migra_fatture(conn)
     return conn

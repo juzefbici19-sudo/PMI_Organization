@@ -1,0 +1,182 @@
+import io
+import re
+
+import pytest
+
+from gestionale import fatture as fa
+from gestionale.db import connetti
+from gestionale.web import crea_app
+
+XML = """<?xml version="1.0" encoding="UTF-8"?>
+<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+<FatturaElettronicaHeader>
+ <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA>
+  <Anagrafica><Denominazione>Alluminio Test Srl</Denominazione></Anagrafica></DatiAnagrafici>
+  <Sede><Indirizzo>Via Roma</Indirizzo><NumeroCivico>1</NumeroCivico><CAP>00100</CAP><Comune>Roma</Comune><Provincia>RM</Provincia></Sede></CedentePrestatore>
+ <CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA>
+  <Anagrafica><Denominazione>Ditta Prova</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
+</FatturaElettronicaHeader>
+<FatturaElettronicaBody>
+ <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-11-30</Data><Numero>A/15</Numero>
+  <ImportoTotaleDocumento>134.20</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>
+ <DatiBeniServizi>
+  <DettaglioLinee><NumeroLinea>1</NumeroLinea><CodiceArticolo><CodiceTipo>Art</CodiceTipo><CodiceValore>PRF-1</CodiceValore></CodiceArticolo>
+   <Descrizione>Profilo telaio</Descrizione><Quantita>10.00</Quantita><UnitaMisura>Kilogrammi</UnitaMisura>
+   <PrezzoUnitario>10.00</PrezzoUnitario><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+  <DettaglioLinee><NumeroLinea>1</NumeroLinea><TipoCessionePrestazione>SC</TipoCessionePrestazione><Descrizione>Profilo telaio - sconto</Descrizione>
+   <PrezzoUnitario>-10.00</PrezzoUnitario><PrezzoTotale>-10.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+  <DettaglioLinee><NumeroLinea>2</NumeroLinea><CodiceArticolo><CodiceTipo>Art</CodiceTipo><CodiceValore>ACC-9</CodiceValore></CodiceArticolo>
+   <Descrizione>Maniglia</Descrizione><Quantita>4.00</Quantita><UnitaMisura>Pezzi</UnitaMisura>
+   <PrezzoUnitario>5.00</PrezzoUnitario><PrezzoTotale>20.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>110.00</ImponibileImporto><Imposta>24.20</Imposta></DatiRiepilogo>
+ </DatiBeniServizi>
+ <DatiPagamento><CondizioniPagamento>TP01</CondizioniPagamento>
+  <DettaglioPagamento><ModalitaPagamento>MP05</ModalitaPagamento><DataScadenzaPagamento>2026-12-31</DataScadenzaPagamento><ImportoPagamento>67.10</ImportoPagamento></DettaglioPagamento>
+  <DettaglioPagamento><ModalitaPagamento>MP05</ModalitaPagamento><DataScadenzaPagamento>2027-01-31</DataScadenzaPagamento><ImportoPagamento>67.10</ImportoPagamento></DettaglioPagamento>
+ </DatiPagamento>
+</FatturaElettronicaBody>
+</p:FatturaElettronica>""".encode()
+
+
+def _der(tag, contenuto):
+    n = len(contenuto)
+    lun = bytes([n]) if n < 128 else bytes([0x80 | ((n.bit_length() + 7) // 8)]) + n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([tag]) + lun + contenuto
+
+
+def p7m(xml):
+    oid_data = bytes.fromhex("06092a864886f70d010701")
+    oid_signed = bytes.fromhex("06092a864886f70d010702")
+    encap = _der(0x30, oid_data + _der(0xA0, _der(0x04, xml)))
+    signed = _der(0x30, _der(0x02, b"\x01") + _der(0x31, b"") + encap + _der(0x31, b""))
+    return _der(0x30, oid_signed + _der(0xA0, signed))
+
+
+def test_xml_righe_sconti_scadenze():
+    f = fa.leggi_file("fattura.xml", XML)[0]
+    assert (f["numero"], f["data"], f["totale"]) == ("A/15", "2026-11-30", 134.2)
+    assert f["cedente"]["nome"] == "Alluminio Test Srl" and f["cedente"]["piva"] == "IT01234567890"
+    assert len(f["righe"]) == 2
+    prf = f["righe"][0]
+    assert prf["codice"] == "PRF-1" and prf["importo"] == 90 and prf["prezzo"] == 9 and prf["sconto"] == 10
+    assert [s["data"] for s in f["scadenze"]] == ["2026-12-31", "2027-01-31"]
+    assert f["scadenze"][0]["modalita"] == "Bonifico" and not f["avvisi"]
+
+
+def test_p7m_e_base64_e_zip():
+    import base64, zipfile
+    assert fa.leggi_file("f.xml.p7m", p7m(XML))[0]["numero"] == "A/15"
+    assert fa.leggi_file("f.xml.p7m", base64.b64encode(p7m(XML)))[0]["formato"] == "XML firmato (p7m)"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("a.xml", XML)
+        z.writestr("b.xml.p7m", p7m(XML.replace(b"A/15", b"A/16")))
+    assert sorted(f["numero"] for f in fa.leggi_file("x.zip", buf.getvalue())) == ["A/15", "A/16"]
+
+
+PDF_TESTO = ["""FATTURA
+nr. 26-V2/00001 del 11/12/2026
+PRODOTTI E SERVIZI
+NR DESCRIZIONE QUANTITA' PREZZO IMPORTO IVA NATURA IVA
+1 Nr. spedizione DDT1: del 02/12/26 0,00 € 0,00 € 22 % -
+2 CERNIERA R40 12,00000000 Coppi 2,86 € 34,32 € 22 % -
+e
+Cod.tipo: Articolo, Cod.valore: LA9616E
+2 CERNIERA R40 - sconto -17,16 € -17,16 € 22 % -
+Tipo cess. prestazione: sconto
+3 R40 ASTINE 2,00000000 Kilogr 19,80 € 39,60 € 22 % -
+ammi
+Fattura Nr. 26-V2/00001 del 11/12/2026 Pag.1/2""", """PRODOTTI E SERVIZI
+NR DESCRIZIONE QUANTITA' PREZZO IMPORTO IVA NATURA IVA
+Cod.tipo: Articolo, Cod.valore: 900221
+METODO DI PAGAMENTO
+1 Bonifico Pagamento in IT84X0538739800000042974497 31/12/2026 69,32 €
+unica soluzione
+RIEPILOGO IVA CALCOLO FATTURA
+Totale imponibile 56,76 €
+22% Iva 22% Immediata 56,76 € 12,49 € Totale IVA 12,49 €
+Totale documento 69,25 €"""]
+
+
+def test_pdf_copia_analogica():
+    f = fa.leggi_testo_pdf(PDF_TESTO, (["Forn Srl", "P.IVA: IT01234567890", "Via A 1"],
+                                       ["Ditta Prova", "P.IVA: IT09876543210"]))
+    assert f["numero"] == "26-V2/00001" and f["data"] == "2026-12-11"
+    assert f["cedente"]["nome"] == "Forn Srl" and f["cessionario"]["piva"] == "IT09876543210"
+    cern, ast = f["righe"][1], f["righe"][2]
+    assert cern["codice"] == "LA9616E" and cern["um"] == "Coppie" and cern["prezzo"] == 1.43
+    assert ast["codice"] == "900221" and ast["um"] == "Kilogrammi" and ast["prezzo"] == 19.8
+    assert f["scadenze"][0]["data"] == "2026-12-31" and f["scadenze"][0]["iban"].startswith("IT84")
+    assert f["totale"] == 69.25
+
+
+def test_salva_collega_tutto():
+    c = connetti(":memory:")
+    c.execute("INSERT INTO articoli (codice, descrizione, famiglia, um, lunghezza_barra_m, peso_kg_m) "
+              "VALUES ('PRF-1', 'Profilo', 'profilo', 'barre', 6, 1.0)")
+    f = fa.leggi_file("f.xml", XML)[0]
+    an = fa.analizza(c, f)
+    assert an["tipo"] == "acquisto" and an["anagrafica"]["nuovo"]
+    assert {p["codice"] for p in an["prezzi"]} == {"PRF-1", "ACC-9"}
+    f["righe"][1]["prezzo_db"] = 4.5           # a mano
+    esito = fa.salva(c, f, tipo="acquisto", categoria_id=an["categoria_id"], commessa="C-1",
+                     carico_magazzino="SEDE")
+    assert esito["prezzi"] == 2 and esito["articoli_creati"] == 1 and esito["carichi"] == 2
+    assert c.execute("SELECT prezzo FROM prezzi p JOIN articoli a ON a.id = p.articolo_id "
+                     "WHERE codice = 'ACC-9'").fetchone()[0] == 4.5
+    q = c.execute("SELECT quantita FROM movimenti m JOIN articoli a ON a.id = m.articolo_id "
+                  "WHERE codice = 'PRF-1'").fetchone()[0]
+    assert round(q, 4) == round(10 / 6, 4)        # 10 kg -> barre
+    mov = c.execute("SELECT data, tipo, importo, pagato FROM movimenti_bilancio ORDER BY data").fetchall()
+    assert [tuple(m) for m in mov] == [("2026-12-31", "uscita", 67.1, 0), ("2027-01-31", "uscita", 67.1, 0)]
+    assert fa.impostazione(c, "ditta_piva") == "IT09876543210"
+    with pytest.raises(fa.FatturaDuplicata):
+        fa.salva(c, fa.leggi_file("f.xml", XML)[0], tipo="acquisto", categoria_id=an["categoria_id"])
+    # stesso fornitore, dati cambiati -> differenze nel popup
+    f2 = fa.leggi_file("f.xml", XML.replace(b"Via Roma", b"Via Milano").replace(b"A/15", b"A/17"))[0]
+    an2 = fa.analizza(c, f2)
+    assert not an2["anagrafica"]["nuovo"] and [x["campo"] for x in an2["anagrafica"]["campi"]] == ["indirizzo"]
+    assert an2["prezzi"] and all(p["attuale"] is not None for p in an2["prezzi"])
+    fa.elimina(c, esito["id"])
+    assert c.execute("SELECT COUNT(*) FROM movimenti_bilancio").fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM prezzi").fetchone()[0] == 0
+
+
+def _campi(html):
+    d = {}
+    for m in re.finditer(r'<input([^>]*)>', html):
+        a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+        if "name" in a and (a.get("type") != "checkbox" or "checked" in m.group(1)):
+            d[a["name"]] = a.get("value", "")
+    for m in re.finditer(r'<select name="(\w+)"[^>]*>(.*?)</select>', html, re.S):
+        opts = re.findall(r'<option([^>]*)>', m.group(2))
+        sel = next((o for o in opts if "selected" in o), opts[0] if opts else "")
+        v = re.search(r'value="([^"]*)"', sel)
+        d[m.group(1)] = v.group(1) if v else ""
+    return d
+
+
+def test_web_flusso_con_popup_e_annulla(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    r = cl.post("/fatture/importa", data={"file": (io.BytesIO(XML), "f.xml")}, content_type="multipart/form-data")
+    url = r.location
+    h = cl.get(url).get_data(as_text=True)
+    assert "Passo 1" in h and "ancora</b> in anagrafica" in h
+    d = _campi(h)
+    d["azione"] = "verifica"
+    h2 = cl.post(url, data=d).get_data(as_text=True)
+    assert "Passo 2" in h2 and "nuovo fornitore" in h2 and "pz0_scelta" in h2
+    d = _campi(h2)
+    d.update(azione="salva", pz0_scelta="no", pz1_scelta="mano", pz1_valore="4,75")
+    h3 = cl.post(url, data=d, follow_redirects=True).get_data(as_text=True)
+    assert "salvata" in h3 and "1 prezzi fornitore aggiornati" in h3
+    assert "A/15" in cl.get("/fatture").get_data(as_text=True)
+    # Annulla: nulla viene salvato
+    r = cl.post("/fatture/importa", data={"file": (io.BytesIO(XML.replace(b"A/15", b"A/99")), "g.xml")},
+                content_type="multipart/form-data")
+    token = r.location.split("/")[-2]
+    cl.post(f"/fatture/anteprima/{token}/annulla")
+    assert "A/99" not in cl.get("/fatture").get_data(as_text=True)
+    for u in ("/fatture/1", "/clienti", "/fatture/excel", "/fatture/nuova?tipo=vendita"):
+        assert cl.get(u).status_code in (200, 302), u

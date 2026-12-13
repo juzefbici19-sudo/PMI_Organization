@@ -15,6 +15,7 @@ from flask import (Flask, flash, g, redirect, render_template, request, send_fil
 
 from . import bilancio as b
 from . import dipendenti as dp
+from . import fatture as fa
 from . import materiali as m
 from . import servizi as s
 from .db import DB_PREDEFINITO, connetti
@@ -748,6 +749,274 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         valori = dict(bp) if bp else dp.proposta_busta(c, did, anno, mese)
         return render_template("busta.html", d=d, anno=anno, mese=mese, MESI=MESI, v=valori,
                                esiste=bp is not None)
+
+    # --------------------------------------------------------------- fatture
+    in_attesa_dir = (archivio / "fatture_in_attesa") if archivio else None
+
+    def _attesa_dir() -> Path:
+        nonlocal in_attesa_dir
+        if in_attesa_dir is None:
+            import tempfile
+            in_attesa_dir = Path(tempfile.mkdtemp())
+        in_attesa_dir.mkdir(parents=True, exist_ok=True)
+        return in_attesa_dir
+
+    def _attesa_leggi(token: str) -> dict | None:
+        import json
+        import re as _re
+        if not _re.fullmatch(r"[0-9a-f]{16}", token or ""):
+            return None
+        p = _attesa_dir() / f"{token}.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    def _attesa_scrivi(token: str, dati: dict) -> None:
+        import json
+        (_attesa_dir() / f"{token}.json").write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
+
+    def _nuovo_token() -> str:
+        import secrets
+        return secrets.token_hex(8)
+
+    @app.template_filter("campo")
+    def f_campo(v):
+        """Numero per un campo da modificare: 1234,5 (senza separatore delle migliaia)."""
+        from jinja2 import Undefined
+        if v is None or v == "" or isinstance(v, Undefined):
+            return ""
+        testo = f"{float(v):.8f}".rstrip("0").rstrip(".")
+        return testo.replace(".", ",")
+
+    def _num_form(v):
+        v = (v or "").strip()
+        return _float(v) if v else None
+
+    def _fattura_da_form(f, originale: dict) -> dict:
+        dati = fa._vuota()
+        dati.update({k: originale.get(k) for k in ("formato", "file_nome", "file_sha256", "ddt")
+                     if originale.get(k) is not None})
+        dati["tipo_documento"] = f.get("tipo_documento") or "TD01"
+        dati["numero"] = f.get("numero", "").strip()
+        dati["data"] = f.get("data", "").strip()
+        for parte in ("cedente", "cessionario"):
+            dati[parte] = {k: f.get(f"{parte}_{k}", "").strip() for k in ("nome", "piva", "cf", "indirizzo")}
+        for k in ("imponibile", "imposta", "totale"):
+            dati[k] = _num_form(f.get(k))
+        righe = []
+        for i in range(int(f.get("n_righe") or 0)):
+            g = lambda k: f.get(f"r{i}_{k}", "")
+            r = {"nr": g("nr"), "codice": g("codice").strip(), "descrizione": g("descrizione").strip(),
+                 "quantita": _num_form(g("quantita")), "um": g("um").strip(), "prezzo": _num_form(g("prezzo")),
+                 "importo": _num_form(g("importo")), "iva_pct": _num_form(g("iva_pct")),
+                 "prezzo_listino": _num_form(g("prezzo_listino")), "sconto": _num_form(g("sconto")),
+                 "aggiorna": None}
+            r["aggiorna"] = bool(r["codice"] and r["quantita"] and r["prezzo"] is not None)
+            if r["importo"] is None and r["quantita"] is not None and r["prezzo"] is not None:
+                r["importo"] = round(r["quantita"] * r["prezzo"], 2)
+            if r["descrizione"] or r["codice"] or r["importo"]:
+                righe.append(r)
+        dati["righe"] = righe
+        scad = []
+        for i in range(int(f.get("n_scadenze") or 0)):
+            d, imp = f.get(f"s{i}_data", "").strip(), _num_form(f.get(f"s{i}_importo"))
+            if d and imp is not None:
+                scad.append({"data": d, "importo": imp, "modalita": f.get(f"s{i}_modalita", "").strip(),
+                             "iban": f.get(f"s{i}_iban", "").strip()})
+        dati["scadenze"] = scad
+        if dati["imponibile"] is None and righe:
+            dati["imponibile"] = round(sum(r["importo"] or 0 for r in righe), 2)
+        if dati["totale"] is None and dati["imponibile"] is not None:
+            dati["totale"] = round(dati["imponibile"] + (dati["imposta"] or 0), 2)
+        if not scad and dati["totale"] is not None and dati["data"]:
+            dati["scadenze"] = [{"data": dati["data"], "importo": dati["totale"], "modalita": "", "iban": ""}]
+        return dati
+
+    @app.route("/fatture")
+    def fatture():
+        c = db()
+        a = request.args
+        anno = int(a["anno"]) if a.get("anno") else None
+        righe = fa.elenco(c, tipo=a.get("tipo", ""), anno=anno, q=a.get("q", "").strip(),
+                          stato=a.get("stato", ""))
+        anni = [int(r[0]) for r in c.execute("SELECT DISTINCT substr(data,1,4) FROM fatture ORDER BY 1 DESC")]
+        return render_template("fatture.html", righe=righe, tot=fa.totali(righe), a=a, anni=anni,
+                               TIPI_DOC=fa.TIPI_DOCUMENTO, ditta_piva=fa.impostazione(c, "ditta_piva"),
+                               ditta_nome=fa.impostazione(c, "ditta_nome"), segno=fa.segno)
+
+    @app.route("/fatture/ditta", methods=["POST"])
+    def fatture_ditta():
+        c = db()
+        fa.imposta(c, "ditta_piva", request.form.get("piva", "").strip())
+        fa.imposta(c, "ditta_nome", request.form.get("nome", "").strip())
+        flash("Dati della ditta salvati: servono a capire se una fattura è d'acquisto o di vendita.", "ok")
+        return redirect(url_for("fatture"))
+
+    @app.route("/fatture/importa", methods=["POST"])
+    def fatture_importa():
+        files = [f for f in request.files.getlist("file") if f and f.filename]
+        if not files:
+            flash("Scegli almeno un file.", "errore")
+            return redirect(url_for("fatture"))
+        coda = []
+        for f in files:
+            percorso = salva_upload(f)
+            try:
+                for dati in fa.leggi_file(f.filename, percorso.read_bytes()):
+                    dati["file_percorso"] = str(percorso)
+                    coda.append({"fattura": dati, "stato": "da confermare"})
+            except Exception as e:
+                flash(f"{f.filename}: non riesco a leggerlo ({e}).", "errore")
+        if not coda:
+            return redirect(url_for("fatture"))
+        token = _nuovo_token()
+        _attesa_scrivi(token, {"coda": coda})
+        if len(coda) > 1:
+            flash(f"Trovate {len(coda)} fatture: controllale e confermale una alla volta.", "ok")
+        return redirect(url_for("fattura_anteprima", token=token, i=0))
+
+    @app.route("/fatture/nuova")
+    def fattura_nuova():
+        dati = fa.fattura_vuota()
+        dati["righe"] = [{"nr": str(i + 1), "codice": "", "descrizione": "", "quantita": None, "um": "",
+                          "prezzo": None, "importo": None, "iva_pct": 22, "sconto": None} for i in range(6)]
+        tipo = request.args.get("tipo", "acquisto")
+        mia = {"nome": fa.impostazione(db(), "ditta_nome"), "piva": fa.impostazione(db(), "ditta_piva"),
+               "cf": "", "indirizzo": ""}
+        dati["cessionario" if tipo == "acquisto" else "cedente"] = mia
+        token = _nuovo_token()
+        _attesa_scrivi(token, {"coda": [{"fattura": dati, "stato": "da confermare", "tipo": tipo}]})
+        return redirect(url_for("fattura_anteprima", token=token, i=0))
+
+    @app.route("/fatture/anteprima/<token>/<int:i>", methods=["GET", "POST"])
+    def fattura_anteprima(token, i):
+        c = db()
+        attesa = _attesa_leggi(token)
+        if attesa is None or i >= len(attesa["coda"]):
+            flash("Anteprima scaduta: ricarica il file.", "avviso")
+            return redirect(url_for("fatture"))
+        voce = attesa["coda"][i]
+        originale = voce["fattura"]
+        verifica = None
+        if request.method == "POST":
+            f = request.form
+            dati = _fattura_da_form(f, originale)
+            tipo = f.get("tipo") or "acquisto"
+            opzioni = dict(tipo=tipo, categoria_id=int(f["categoria_id"]) if f.get("categoria_id") else None,
+                           commessa=f.get("commessa") or None, registra_bilancio=bool(f.get("registra_bilancio")),
+                           aggiorna_prezzi=bool(f.get("aggiorna_prezzi")), crea_articoli=bool(f.get("crea_articoli")),
+                           carico_magazzino=f.get("carico_magazzino") or None,
+                           soggetto_id=int(f["soggetto_id"]) if f.get("soggetto_id") else None)
+            if f.get("azione") == "salva":
+                # scelte del popup sui prezzi: aggiorna / non aggiornare / valore a mano
+                for idx, r in enumerate(dati["righe"]):
+                    scelta = f.get(f"pz{idx}_scelta")
+                    if scelta == "no":
+                        r["prezzo_db"] = None
+                    elif scelta == "mano":
+                        r["prezzo_db"] = _num_form(f.get(f"pz{idx}_valore"))
+                        if r["prezzo_db"] is None:
+                            flash(f"Riga {r.get('codice')}: scrivi il prezzo a mano o scegli un'altra opzione.",
+                                  "errore")
+                            return redirect(url_for("fattura_anteprima", token=token, i=i))
+                try:
+                    esito = fa.salva(c, dati, aggiorna_anagrafica=bool(f.get("aggiorna_anagrafica")),
+                                     file_percorso=originale.get("file_percorso"), **opzioni)
+                except fa.FatturaDuplicata as e:
+                    flash(str(e), "avviso")
+                    return redirect(url_for("fattura_anteprima", token=token, i=i))
+                except Exception as e:
+                    flash(f"Errore: {e}", "errore")
+                    voce["fattura"] = dati | {"file_percorso": originale.get("file_percorso")}
+                    _attesa_scrivi(token, attesa)
+                    return redirect(url_for("fattura_anteprima", token=token, i=i))
+                voce["stato"], voce["id"] = "salvata", esito["id"]
+                _attesa_scrivi(token, attesa)
+                parti = [f"Fattura {dati['numero']} salvata"]
+                if esito["scadenze"] and opzioni["registra_bilancio"]:
+                    parti.append(f"{esito['scadenze']} scadenze nel Bilancio")
+                if esito["prezzi"]:
+                    parti.append(f"{esito['prezzi']} prezzi fornitore aggiornati")
+                if esito["articoli_creati"]:
+                    parti.append(f"{esito['articoli_creati']} articoli nuovi")
+                if esito["carichi"]:
+                    parti.append(f"{esito['carichi']} carichi in magazzino")
+                flash(", ".join(parti) + ".", "ok")
+                for avv in esito["avvisi"]:
+                    flash(avv, "avviso")
+                prossima = next((j for j, v in enumerate(attesa["coda"]) if v["stato"] == "da confermare"), None)
+                if prossima is not None:
+                    return redirect(url_for("fattura_anteprima", token=token, i=prossima))
+                return redirect(url_for("fattura", fid=esito["id"]))
+            if f.get("azione") == "salta":
+                voce["stato"] = "saltata"
+                _attesa_scrivi(token, attesa)
+                prossima = next((j for j, v in enumerate(attesa["coda"]) if v["stato"] == "da confermare"), None)
+                return redirect(url_for("fattura_anteprima", token=token, i=prossima) if prossima is not None
+                                else url_for("fatture"))
+            # azione "verifica": ricalcola e mostra il popup con le differenze
+            voce["fattura"] = dati | {"file_percorso": originale.get("file_percorso")}
+            voce["tipo"] = tipo
+            if voce.get("tipo") and voce["tipo"] != tipo:
+                opzioni["soggetto_id"] = None      # cambiato il tipo: fornitore e cliente si scambiano
+            voce["opzioni"] = {k: v for k, v in opzioni.items() if k != "tipo"}
+            _attesa_scrivi(token, attesa)
+            originale = voce["fattura"]
+            verifica = f.get("azione") == "verifica"
+        an = fa.analizza(c, originale, voce.get("tipo"), (voce.get("opzioni") or {}).get("soggetto_id"))
+        if voce.get("opzioni") and voce["opzioni"].get("categoria_id"):
+            an["categoria_id"] = voce["opzioni"]["categoria_id"]
+        if verifica:
+            if not voce["opzioni"]["aggiorna_prezzi"]:
+                an["prezzi"] = []
+            if not voce["opzioni"]["crea_articoli"]:
+                an["prezzi"] = [p for p in an["prezzi"] if not p["articolo_nuovo"]]
+        commesse_elenco = c.execute("SELECT numero FROM commesse ORDER BY id DESC").fetchall()
+        return render_template("fattura_anteprima.html", f=originale, an=an, token=token, i=i,
+                               coda=attesa["coda"], verifica=verifica, op=voce.get("opzioni") or {},
+                               categorie=b.categorie(c), commesse=commesse_elenco,
+                               TIPI_DOC=fa.TIPI_DOCUMENTO, unita=fa.unita)
+
+    @app.route("/fatture/anteprima/<token>/annulla", methods=["POST"])
+    def fattura_annulla(token):
+        if _attesa_leggi(token) is not None:
+            (_attesa_dir() / f"{token}.json").unlink(missing_ok=True)
+        flash("Importazione annullata: non è stato salvato nulla.", "ok")
+        return redirect(url_for("fatture"))
+
+    @app.route("/fatture/<int:fid>", methods=["GET", "POST"])
+    def fattura(fid):
+        c = db()
+        if request.method == "POST" and request.form.get("azione") == "elimina":
+            fa.elimina(c, fid)
+            flash("Fattura eliminata, con i suoi prezzi, carichi e scadenze non ancora pagate.", "ok")
+            return redirect(url_for("fatture"))
+        testa, righe, scad = fa.dettaglio(c, fid)
+        if testa is None:
+            return redirect(url_for("fatture"))
+        return render_template("fattura.html", fa=testa, righe=righe, scad=scad, TIPI_DOC=fa.TIPI_DOCUMENTO,
+                               file_ok=bool(testa["file_percorso"] and Path(testa["file_percorso"]).exists()))
+
+    @app.route("/fatture/<int:fid>/file")
+    def fattura_file(fid):
+        r = db().execute("SELECT file_percorso, file_nome FROM fatture WHERE id = ?", (fid,)).fetchone()
+        if not r or not r["file_percorso"] or not Path(r["file_percorso"]).exists():
+            flash("File originale non disponibile.", "avviso")
+            return redirect(url_for("fattura", fid=fid))
+        return send_file(r["file_percorso"], as_attachment=False, download_name=r["file_nome"])
+
+    @app.route("/fatture/excel")
+    def fatture_excel():
+        a = request.args
+        righe = fa.elenco(db(), tipo=a.get("tipo", ""), anno=int(a["anno"]) if a.get("anno") else None,
+                          q=a.get("q", "").strip(), stato=a.get("stato", ""))
+        return _excel(fa.righe_excel(righe), "fatture.xlsx", "Fatture")
+
+    @app.route("/clienti")
+    def clienti():
+        righe = db().execute(
+            "SELECT cl.*, COUNT(f.id) AS n, SUM(CASE WHEN f.tipo_documento='TD04' THEN -f.totale ELSE f.totale END) "
+            "AS totale, MAX(f.data) AS ultima FROM clienti cl LEFT JOIN fatture f ON f.cliente_id = cl.id "
+            "GROUP BY cl.id ORDER BY cl.nome").fetchall()
+        return render_template("clienti.html", righe=righe)
 
     def _excel(righe, nome, titolo):
         import tempfile
