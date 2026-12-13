@@ -1,0 +1,82 @@
+from datetime import date
+
+import pytest
+
+from gestionale import bilancio as b
+from gestionale.db import connetti
+from gestionale.web import crea_app
+
+
+@pytest.fixture
+def conn():
+    return connetti(":memory:")
+
+
+def cat(conn, nome):
+    return conn.execute("SELECT id FROM categorie_bilancio WHERE nome = ?", (nome,)).fetchone()["id"]
+
+
+def test_categorie_proposte_e_nuove(conn):
+    assert len(b.categorie(conn)) == len(b.CATEGORIE_PROPOSTE)
+    cid = b.aggiungi_categoria(conn, "Noleggio ponteggi", "uscita", "Materiali e produzione")
+    b.modifica_categoria(conn, cid, "Noleggio ponteggi e piattaforme", "Materiali e produzione", False)
+    assert all(c["id"] != cid for c in b.categorie(conn))          # disattivata: non si propone
+    assert any(c["id"] == cid for c in b.categorie(conn, solo_attive=False))
+    # riavviare il db non ricrea le proposte cancellate/modificate
+    b.inizializza(conn)
+    assert len(b.categorie(conn, solo_attive=False)) == len(b.CATEGORIE_PROPOSTE) + 1
+
+
+def test_totali_e_gruppi(conn):
+    b.registra(conn, data="2026-03-10", categoria_id=cat(conn, "Lavori e forniture (fatture emesse)"),
+               importo=5000, pagato=True)
+    b.registra(conn, data="2026-03-05", categoria_id=cat(conn, "Affitto"), importo=800, pagato=True)
+    b.registra(conn, data="2026-03-20", categoria_id=cat(conn, "Profili"), importo=1200)
+    t = b.totali(b.movimenti(conn, "2026-03-01", "2026-03-31"))
+    assert t == {"entrate": 5000, "uscite": 2000, "saldo": 3000, "da_incassare": 0, "da_pagare": 1200}
+    gruppi = b.per_gruppo(b.movimenti(conn, "2026-03-01", "2026-03-31"))
+    assert gruppi[0]["tipo"] == "entrata"
+    assert [g["gruppo"] for g in gruppi[1:]] == ["Materiali e produzione", "Spese fisse sede"]
+    mar = b.andamento_annuale(conn, 2026)[2]
+    assert mar["saldo"] == 3000
+
+
+def test_importo_negativo_rifiutato(conn):
+    with pytest.raises(ValueError):
+        b.registra(conn, data="2026-01-01", categoria_id=cat(conn, "Affitto"), importo=-5)
+
+
+def test_spese_fisse_ricorrenti(conn):
+    b.aggiungi_ricorrente(conn, descrizione="Affitto", categoria_id=cat(conn, "Affitto"),
+                          importo=800, frequenza=1, giorno=31, dal="2026-01-01")
+    b.aggiungi_ricorrente(conn, descrizione="Luce", categoria_id=cat(conn, "Energia elettrica"),
+                          importo=300, frequenza=2, giorno=15, dal="2026-01-01", al="2026-06-30")
+    assert b.genera_ricorrenti(conn, 2026, 2) == 1          # solo affitto (luce bimestrale)
+    assert b.genera_ricorrenti(conn, 2026, 2) == 0          # niente doppioni
+    feb = b.movimenti(conn, "2026-02-01", "2026-02-28")
+    assert feb[0]["data"] == "2026-02-28" and feb[0]["pagato"] == 0
+    assert b.genera_ricorrenti(conn, 2026, 3) == 2
+    assert b.genera_ricorrenti(conn, 2026, 7) == 1          # luce finita a giugno
+    assert b.genera_ricorrenti(conn, 2025, 12) == 0         # prima dell'inizio
+
+
+def test_pagine_bilancio(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    for url in ("/bilancio", "/bilancio?mese=0&anno=2026", "/bilancio/fisse", "/bilancio/categorie"):
+        assert cl.get(url).status_code == 200, url
+    with app.app_context():
+        c = connetti(tmp_path / "t.db")
+        aid = cat(c, "Affitto")
+    r = cl.post("/bilancio/movimento", data={"data": "2026-12-01", "categoria_id": aid,
+                "importo": "1.250,50", "pagato": "1", "torna": "/bilancio?mese=12&anno=2026"},
+                follow_redirects=True)
+    assert "1.250,50" in r.get_data(as_text=True)
+    cl.post("/bilancio/fisse", data={"descrizione": "Rata furgone", "categoria_id": aid, "importo": "450",
+            "frequenza": "1", "giorno": "10", "dal": "2026-01-01"})
+    r = cl.post("/bilancio/genera", data={"anno": "2026", "mese": "12"}, follow_redirects=True)
+    assert "Spese fisse create: 1" in r.get_data(as_text=True)
+    r = cl.post("/bilancio/categorie", data={"nome": "Noleggio ponteggi", "tipo": "uscita",
+                "gruppo": "Materiali e produzione"}, follow_redirects=True)
+    assert "Noleggio ponteggi" in r.get_data(as_text=True)
+    assert cl.get("/bilancio/excel?anno=2026&mese=0").status_code == 200

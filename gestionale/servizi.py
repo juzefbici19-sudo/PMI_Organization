@@ -397,10 +397,11 @@ def esporta_excel(righe: list[dict], percorso: str | Path, titolo: str = "Invent
         for r in righe:
             ws.append([r[k] for k in colonne])
         n = len(righe) + 1
-        if "valore" in colonne:
-            col = chr(ord("A") + colonne.index("valore"))
+        campo = "valore" if "valore" in colonne else ("importo" if "importo" in colonne else None)
+        if campo:
+            col = chr(ord("A") + colonne.index(campo))
             ws.append([])
-            ws.append(["Totale"] + [None] * (colonne.index("valore") - 1) + [f"=SUM({col}2:{col}{n})"])
+            ws.append(["Totale"] + [None] * (colonne.index(campo) - 1) + [f"=SUM({col}2:{col}{n})"])
     percorso = Path(percorso)
     percorso.parent.mkdir(parents=True, exist_ok=True)
     wb.save(percorso)

@@ -108,3 +108,49 @@ CREATE TABLE IF NOT EXISTS movimenti (
     inserito_il    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS ix_movimenti_articolo ON movimenti(articolo_id, magazzino_id, data);
+
+-- =================================================================== BILANCIO
+-- Categorie modificabili dall'app; "gruppo" raggruppa le voci nel riepilogo.
+CREATE TABLE IF NOT EXISTS categorie_bilancio (
+    id      INTEGER PRIMARY KEY,
+    nome    TEXT NOT NULL,
+    tipo    TEXT NOT NULL CHECK (tipo IN ('entrata','uscita')),
+    gruppo  TEXT NOT NULL DEFAULT 'Altro',
+    attiva  INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (nome, tipo)
+);
+
+-- Spese (o entrate) fisse che si ripetono: affitto, luce, rata furgone...
+CREATE TABLE IF NOT EXISTS voci_ricorrenti (
+    id            INTEGER PRIMARY KEY,
+    descrizione   TEXT NOT NULL,
+    categoria_id  INTEGER NOT NULL REFERENCES categorie_bilancio(id),
+    importo       REAL NOT NULL,
+    frequenza     INTEGER NOT NULL DEFAULT 1,     -- ogni quanti mesi: 1, 2, 3, 6, 12
+    giorno        INTEGER NOT NULL DEFAULT 1,     -- giorno del mese di scadenza
+    dal           TEXT NOT NULL,                  -- primo mese (AAAA-MM-GG)
+    al            TEXT,                           -- ultimo mese, vuoto = senza fine
+    controparte   TEXT,
+    attiva        INTEGER NOT NULL DEFAULT 1
+);
+
+-- Ogni entrata o uscita. importo sempre positivo, il segno lo da' il tipo.
+CREATE TABLE IF NOT EXISTS movimenti_bilancio (
+    id            INTEGER PRIMARY KEY,
+    data          TEXT NOT NULL,                  -- data di competenza / scadenza
+    tipo          TEXT NOT NULL CHECK (tipo IN ('entrata','uscita')),
+    categoria_id  INTEGER NOT NULL REFERENCES categorie_bilancio(id),
+    descrizione   TEXT,
+    importo       REAL NOT NULL CHECK (importo >= 0),
+    iva_pct       REAL,                           -- facoltativa, se l'importo e' IVA inclusa
+    controparte   TEXT,                           -- fornitore o cliente
+    commessa_id   INTEGER REFERENCES commesse(id),
+    metodo        TEXT,                           -- bonifico, contanti, carta, RID...
+    pagato        INTEGER NOT NULL DEFAULT 0,
+    data_pagamento TEXT,
+    ricorrente_id INTEGER REFERENCES voci_ricorrenti(id),
+    note          TEXT,
+    inserito_il   TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (ricorrente_id, data)
+);
+CREATE INDEX IF NOT EXISTS ix_bilancio_data ON movimenti_bilancio(data);

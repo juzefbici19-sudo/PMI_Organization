@@ -1,0 +1,243 @@
+"""Modulo bilancio: entrate, uscite, spese fisse ricorrenti, categorie modificabili."""
+from __future__ import annotations
+
+import calendar
+import sqlite3
+from datetime import date
+
+# Categorie proposte all'avvio. Si possono rinominare, disattivare o aggiungere dall'app.
+CATEGORIE_PROPOSTE: list[tuple[str, str, str]] = [
+    # (tipo, gruppo, nome)
+    ("entrata", "Ricavi", "Lavori e forniture (fatture emesse)"),
+    ("entrata", "Ricavi", "Acconti da clienti"),
+    ("entrata", "Ricavi", "Crediti d'imposta / cessione bonus"),
+    ("entrata", "Ricavi", "Altre entrate"),
+    ("uscita", "Spese fisse sede", "Affitto"),
+    ("uscita", "Spese fisse sede", "Energia elettrica"),
+    ("uscita", "Spese fisse sede", "Acqua"),
+    ("uscita", "Spese fisse sede", "Gas / riscaldamento"),
+    ("uscita", "Spese fisse sede", "Telefono e internet"),
+    ("uscita", "Spese fisse sede", "Rifiuti (TARI)"),
+    ("uscita", "Veicoli", "Rata / leasing furgone"),
+    ("uscita", "Veicoli", "Carburante"),
+    ("uscita", "Veicoli", "Assicurazione veicoli"),
+    ("uscita", "Veicoli", "Bollo e revisione"),
+    ("uscita", "Veicoli", "Manutenzione veicoli"),
+    ("uscita", "Veicoli", "Pedaggi e parcheggi"),
+    ("uscita", "Materiali e produzione", "Profili"),
+    ("uscita", "Materiali e produzione", "Accessori e ferramenta"),
+    ("uscita", "Materiali e produzione", "Vetri"),
+    ("uscita", "Materiali e produzione", "Consumabili (silicone, schiume, viteria)"),
+    ("uscita", "Materiali e produzione", "Smaltimento infissi dismessi"),
+    ("uscita", "Materiali e produzione", "Attrezzatura e utensili"),
+    ("uscita", "Materiali e produzione", "Manutenzione macchinari"),
+    ("uscita", "Personale", "Stipendi"),
+    ("uscita", "Personale", "Contributi INPS / INAIL"),
+    ("uscita", "Personale", "Collaboratori e posatori esterni"),
+    ("uscita", "Personale", "Sicurezza (DPI, visite mediche, corsi)"),
+    ("uscita", "Servizi e amministrazione", "Commercialista / consulenze"),
+    ("uscita", "Servizi e amministrazione", "Software e abbonamenti"),
+    ("uscita", "Servizi e amministrazione", "Assicurazione RC aziendale"),
+    ("uscita", "Servizi e amministrazione", "Certificazioni e prove (CE, ENEA)"),
+    ("uscita", "Servizi e amministrazione", "Pubblicita' e marketing"),
+    ("uscita", "Tasse e banca", "IVA da versare"),
+    ("uscita", "Tasse e banca", "Imposte (F24)"),
+    ("uscita", "Tasse e banca", "Diritto camerale e bolli"),
+    ("uscita", "Tasse e banca", "Rate finanziamenti"),
+    ("uscita", "Tasse e banca", "Commissioni bancarie"),
+    ("uscita", "Altro", "Altre uscite"),
+]
+
+FREQUENZE = {1: "Mensile", 2: "Bimestrale", 3: "Trimestrale", 6: "Semestrale", 12: "Annuale"}
+
+
+def inizializza(conn: sqlite3.Connection) -> None:
+    """Inserisce le categorie proposte solo la prima volta (tabella vuota)."""
+    if conn.execute("SELECT COUNT(*) FROM categorie_bilancio").fetchone()[0] == 0:
+        conn.executemany("INSERT INTO categorie_bilancio (tipo, gruppo, nome) VALUES (?,?,?)",
+                         CATEGORIE_PROPOSTE)
+        conn.commit()
+
+
+def categorie(conn, tipo: str | None = None, solo_attive: bool = True) -> list[sqlite3.Row]:
+    sql = "SELECT * FROM categorie_bilancio WHERE 1=1 "
+    par: list = []
+    if tipo:
+        sql += "AND tipo = ? "
+        par.append(tipo)
+    if solo_attive:
+        sql += "AND attiva = 1 "
+    return conn.execute(sql + "ORDER BY tipo, gruppo, nome", par).fetchall()
+
+
+def aggiungi_categoria(conn, nome: str, tipo: str, gruppo: str = "Altro") -> int:
+    nome = nome.strip()
+    r = conn.execute("SELECT id FROM categorie_bilancio WHERE nome = ? AND tipo = ?",
+                     (nome, tipo)).fetchone()
+    if r:
+        conn.execute("UPDATE categorie_bilancio SET attiva = 1, gruppo = ? WHERE id = ?",
+                     (gruppo.strip() or "Altro", r["id"]))
+        conn.commit()
+        return r["id"]
+    cid = conn.execute("INSERT INTO categorie_bilancio (nome, tipo, gruppo) VALUES (?,?,?)",
+                       (nome, tipo, gruppo.strip() or "Altro")).lastrowid
+    conn.commit()
+    return cid
+
+
+def modifica_categoria(conn, cid: int, nome: str, gruppo: str, attiva: bool) -> None:
+    conn.execute("UPDATE categorie_bilancio SET nome = ?, gruppo = ?, attiva = ? WHERE id = ?",
+                 (nome.strip(), gruppo.strip() or "Altro", 1 if attiva else 0, cid))
+    conn.commit()
+
+
+def registra(conn, *, data: str, categoria_id: int, importo: float, descrizione: str = "",
+             controparte: str | None = None, pagato: bool = False, data_pagamento: str | None = None,
+             iva_pct: float | None = None, metodo: str | None = None, commessa_id: int | None = None,
+             note: str | None = None, ricorrente_id: int | None = None) -> int:
+    cat = conn.execute("SELECT tipo FROM categorie_bilancio WHERE id = ?", (categoria_id,)).fetchone()
+    if cat is None:
+        raise ValueError("Categoria non valida")
+    if importo < 0:
+        raise ValueError("L'importo deve essere positivo: entrata o uscita lo decide la categoria.")
+    mid = conn.execute(
+        "INSERT INTO movimenti_bilancio (data, tipo, categoria_id, descrizione, importo, iva_pct, "
+        "controparte, commessa_id, metodo, pagato, data_pagamento, ricorrente_id, note) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (data, cat["tipo"], categoria_id, descrizione, importo, iva_pct, controparte, commessa_id,
+         metodo, 1 if pagato else 0, (data_pagamento or data) if pagato else None,
+         ricorrente_id, note),
+    ).lastrowid
+    conn.commit()
+    return mid
+
+
+def segna_pagato(conn, mid: int, pagato: bool = True, data_pagamento: str | None = None) -> None:
+    conn.execute("UPDATE movimenti_bilancio SET pagato = ?, data_pagamento = ? WHERE id = ?",
+                 (1 if pagato else 0, (data_pagamento or date.today().isoformat()) if pagato else None,
+                  mid))
+    conn.commit()
+
+
+def elimina(conn, mid: int) -> None:
+    conn.execute("DELETE FROM movimenti_bilancio WHERE id = ?", (mid,))
+    conn.commit()
+
+
+# ------------------------------------------------------------------ ricorrenti
+
+def aggiungi_ricorrente(conn, *, descrizione: str, categoria_id: int, importo: float,
+                        frequenza: int = 1, giorno: int = 1, dal: str, al: str | None = None,
+                        controparte: str | None = None) -> int:
+    rid = conn.execute(
+        "INSERT INTO voci_ricorrenti (descrizione, categoria_id, importo, frequenza, giorno, dal, al, "
+        "controparte) VALUES (?,?,?,?,?,?,?,?)",
+        (descrizione, categoria_id, importo, frequenza, giorno, dal, al or None, controparte),
+    ).lastrowid
+    conn.commit()
+    return rid
+
+
+def ricorrenti(conn) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT v.*, c.nome AS categoria, c.tipo FROM voci_ricorrenti v "
+        "JOIN categorie_bilancio c ON c.id = v.categoria_id ORDER BY v.attiva DESC, c.tipo, v.descrizione"
+    ).fetchall()
+
+
+def imposta_ricorrente_attiva(conn, rid: int, attiva: bool) -> None:
+    conn.execute("UPDATE voci_ricorrenti SET attiva = ? WHERE id = ?", (1 if attiva else 0, rid))
+    conn.commit()
+
+
+def _scadenza(anno: int, mese: int, giorno: int) -> str:
+    return date(anno, mese, min(giorno, calendar.monthrange(anno, mese)[1])).isoformat()
+
+
+def genera_ricorrenti(conn, anno: int, mese: int) -> int:
+    """Crea le voci fisse dovute nel mese (da pagare). Non crea doppioni.
+    Ritorna quante voci ha creato."""
+    n = 0
+    primo = date(anno, mese, 1)
+    for v in conn.execute("SELECT * FROM voci_ricorrenti WHERE attiva = 1").fetchall():
+        inizio = date.fromisoformat(v["dal"]).replace(day=1)
+        if primo < inizio:
+            continue
+        if v["al"] and primo > date.fromisoformat(v["al"]).replace(day=1):
+            continue
+        mesi = (anno - inizio.year) * 12 + (mese - inizio.month)
+        if mesi % v["frequenza"]:
+            continue
+        cat = conn.execute("SELECT tipo FROM categorie_bilancio WHERE id = ?",
+                           (v["categoria_id"],)).fetchone()
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO movimenti_bilancio (data, tipo, categoria_id, descrizione, importo, "
+            "controparte, ricorrente_id) VALUES (?,?,?,?,?,?,?)",
+            (_scadenza(anno, mese, v["giorno"]), cat["tipo"], v["categoria_id"], v["descrizione"],
+             v["importo"], v["controparte"], v["id"]),
+        )
+        n += cur.rowcount
+    conn.commit()
+    return n
+
+
+# -------------------------------------------------------------------- report
+
+def movimenti(conn, dal: str, al: str, *, tipo: str | None = None,
+              categoria_id: int | None = None, solo_da_pagare: bool = False) -> list[sqlite3.Row]:
+    sql = ("SELECT m.*, c.nome AS categoria, c.gruppo, co.numero AS commessa FROM movimenti_bilancio m "
+           "JOIN categorie_bilancio c ON c.id = m.categoria_id "
+           "LEFT JOIN commesse co ON co.id = m.commessa_id WHERE m.data BETWEEN ? AND ? ")
+    par: list = [dal, al]
+    if tipo:
+        sql += "AND m.tipo = ? "
+        par.append(tipo)
+    if categoria_id:
+        sql += "AND m.categoria_id = ? "
+        par.append(categoria_id)
+    if solo_da_pagare:
+        sql += "AND m.pagato = 0 "
+    return conn.execute(sql + "ORDER BY m.data, m.id", par).fetchall()
+
+
+def totali(righe) -> dict:
+    e = sum(r["importo"] for r in righe if r["tipo"] == "entrata")
+    u = sum(r["importo"] for r in righe if r["tipo"] == "uscita")
+    da_inc = sum(r["importo"] for r in righe if r["tipo"] == "entrata" and not r["pagato"])
+    da_pag = sum(r["importo"] for r in righe if r["tipo"] == "uscita" and not r["pagato"])
+    return {"entrate": e, "uscite": u, "saldo": e - u, "da_incassare": da_inc, "da_pagare": da_pag}
+
+
+def per_gruppo(righe) -> list[dict]:
+    """Totali per tipo > gruppo > categoria, ordinati per importo."""
+    gruppi: dict[tuple, dict] = {}
+    for r in righe:
+        g = gruppi.setdefault((r["tipo"], r["gruppo"]), {"tipo": r["tipo"], "gruppo": r["gruppo"],
+                                                         "totale": 0.0, "categorie": {}})
+        g["totale"] += r["importo"]
+        g["categorie"][r["categoria"]] = g["categorie"].get(r["categoria"], 0) + r["importo"]
+    out = sorted(gruppi.values(), key=lambda g: (g["tipo"] != "entrata", -g["totale"]))
+    for g in out:
+        g["categorie"] = sorted(g["categorie"].items(), key=lambda kv: -kv[1])
+    return out
+
+
+def andamento_annuale(conn, anno: int) -> list[dict]:
+    righe = conn.execute(
+        "SELECT CAST(substr(data, 6, 2) AS INTEGER) AS mese, tipo, SUM(importo) AS tot "
+        "FROM movimenti_bilancio WHERE substr(data, 1, 4) = ? GROUP BY mese, tipo",
+        (str(anno),)).fetchall()
+    mesi = {m: {"mese": m, "entrate": 0.0, "uscite": 0.0} for m in range(1, 13)}
+    for r in righe:
+        mesi[r["mese"]]["entrate" if r["tipo"] == "entrata" else "uscite"] = r["tot"]
+    for m in mesi.values():
+        m["saldo"] = m["entrate"] - m["uscite"]
+    return list(mesi.values())
+
+
+def righe_excel(righe) -> list[dict]:
+    return [{"data": r["data"], "tipo": r["tipo"], "gruppo": r["gruppo"], "categoria": r["categoria"],
+             "descrizione": r["descrizione"], "controparte": r["controparte"],
+             "commessa": r["commessa"], "importo": r["importo"] if r["tipo"] == "entrata" else -r["importo"],
+             "pagato": "si" if r["pagato"] else "no", "data_pagamento": r["data_pagamento"]}
+            for r in righe]

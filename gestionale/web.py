@@ -13,9 +13,12 @@ from pathlib import Path
 from flask import (Flask, flash, g, redirect, render_template, request, send_file,
                    url_for)
 
+from . import bilancio as b
 from . import servizi as s
 from .db import DB_PREDEFINITO, connetti
 
+MESI = ["", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto",
+        "Settembre", "Ottobre", "Novembre", "Dicembre"]
 FAMIGLIE = ["profilo", "accessorio", "guarnizione", "riempimento", "altro"]
 UM = ["pz", "m", "m2", "kg", "barre"]
 
@@ -291,6 +294,137 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         righe = s.distinta_valorizzata(c, co["numero"], data)
         return _excel(righe, f"costo_commessa_{co['numero'].replace('/', '-')}.xlsx",
                       "Costo materiali")
+
+    # -------------------------------------------------------------- bilancio
+    def _periodo():
+        oggi = date.today()
+        anno = int(request.values.get("anno") or oggi.year)
+        m = request.values.get("mese")
+        mese = int(m) if m not in (None, "") else oggi.month
+        if mese:
+            import calendar
+            dal = date(anno, mese, 1).isoformat()
+            al = date(anno, mese, calendar.monthrange(anno, mese)[1]).isoformat()
+        else:
+            dal, al = f"{anno}-01-01", f"{anno}-12-31"
+        return anno, mese, dal, al
+
+    @app.route("/bilancio")
+    def bilancio():
+        c = db()
+        anno, mese, dal, al = _periodo()
+        tipo = request.args.get("tipo") or None
+        cat = int(request.args.get("categoria") or 0) or None
+        da_pagare = bool(request.args.get("da_pagare"))
+        tutte = b.movimenti(c, dal, al)
+        righe = b.movimenti(c, dal, al, tipo=tipo, categoria_id=cat, solo_da_pagare=da_pagare)
+        scadute = c.execute(
+            "SELECT COUNT(*), COALESCE(SUM(importo),0) FROM movimenti_bilancio "
+            "WHERE pagato = 0 AND tipo = 'uscita' AND data < ?", (date.today().isoformat(),)).fetchone()
+        return render_template(
+            "bilancio.html", anno=anno, mese=mese, MESI=MESI, righe=righe, tot=b.totali(tutte),
+            gruppi=b.per_gruppo(tutte), andamento=b.andamento_annuale(c, anno),
+            categorie=b.categorie(c), tipo=tipo or "", cat=cat or 0, da_pagare=da_pagare,
+            scadute=scadute, n_ricorrenti=len([r for r in b.ricorrenti(c) if r["attiva"]]),
+            commesse=c.execute("SELECT id, numero FROM commesse ORDER BY id DESC").fetchall())
+
+    def _torna():
+        return redirect(request.form.get("torna") or url_for("bilancio"))
+
+    def _float(v):
+        return float(str(v).replace("€", "").replace(".", "").replace(",", ".")) if "," in str(v) \
+            else float(str(v).replace("€", ""))
+
+    @app.route("/bilancio/movimento", methods=["POST"])
+    def bilancio_movimento():
+        c = db()
+        f = request.form
+        try:
+            b.registra(c, data=f["data"], categoria_id=int(f["categoria_id"]),
+                       importo=_float(f["importo"]), descrizione=f.get("descrizione", "").strip(),
+                       controparte=f.get("controparte") or None, pagato=bool(f.get("pagato")),
+                       iva_pct=_float(f["iva_pct"]) if f.get("iva_pct") else None,
+                       metodo=f.get("metodo") or None,
+                       commessa_id=int(f["commessa_id"]) if f.get("commessa_id") else None,
+                       note=f.get("note") or None)
+            flash("Registrato.", "ok")
+        except Exception as e:
+            flash(f"Errore: {e}", "errore")
+        return _torna()
+
+    @app.route("/bilancio/<int:mid>/pagato", methods=["POST"])
+    def bilancio_pagato(mid):
+        b.segna_pagato(db(), mid, request.form.get("valore") == "1")
+        return _torna()
+
+    @app.route("/bilancio/<int:mid>/elimina", methods=["POST"])
+    def bilancio_elimina(mid):
+        b.elimina(db(), mid)
+        flash("Voce eliminata.", "ok")
+        return _torna()
+
+    @app.route("/bilancio/genera", methods=["POST"])
+    def bilancio_genera():
+        anno, mese, _, _ = _periodo()
+        mesi = [mese] if mese else range(1, 13)
+        n = sum(b.genera_ricorrenti(db(), anno, m) for m in mesi)
+        flash(f"Spese fisse create: {n}." if n else "Le spese fisse di questo periodo ci sono gia'.",
+              "ok")
+        return _torna()
+
+    @app.route("/bilancio/excel")
+    def bilancio_excel():
+        anno, mese, dal, al = _periodo()
+        righe = b.righe_excel(b.movimenti(db(), dal, al))
+        nome = f"bilancio_{anno}" + (f"-{mese:02d}" if mese else "") + ".xlsx"
+        return _excel(righe, nome, "Bilancio")
+
+    @app.route("/bilancio/fisse", methods=["GET", "POST"])
+    def bilancio_fisse():
+        c = db()
+        if request.method == "POST":
+            f = request.form
+            try:
+                if f.get("azione") == "attiva":
+                    b.imposta_ricorrente_attiva(c, int(f["id"]), f.get("valore") == "1")
+                else:
+                    b.aggiungi_ricorrente(
+                        c, descrizione=f["descrizione"].strip(), categoria_id=int(f["categoria_id"]),
+                        importo=_float(f["importo"]), frequenza=int(f["frequenza"]),
+                        giorno=int(f.get("giorno") or 1), dal=f["dal"], al=f.get("al") or None,
+                        controparte=f.get("controparte") or None)
+                    flash("Spesa fissa aggiunta. Usa 'Crea spese fisse' nel Bilancio per "
+                          "generarla nei mesi.", "ok")
+            except Exception as e:
+                flash(f"Errore: {e}", "errore")
+            return redirect(url_for("bilancio_fisse"))
+        voci = b.ricorrenti(c)
+        mensile = sum(v["importo"] / v["frequenza"] * (1 if v["tipo"] == "uscita" else -1)
+                      for v in voci if v["attiva"])
+        return render_template("bilancio_fisse.html", voci=voci, categorie=b.categorie(c),
+                               FREQUENZE=b.FREQUENZE, mensile=mensile)
+
+    @app.route("/bilancio/categorie", methods=["GET", "POST"])
+    def bilancio_categorie():
+        c = db()
+        if request.method == "POST":
+            f = request.form
+            try:
+                if f.get("id"):
+                    b.modifica_categoria(c, int(f["id"]), f["nome"], f.get("gruppo", ""),
+                                         bool(f.get("attiva")))
+                    flash("Categoria aggiornata.", "ok")
+                else:
+                    b.aggiungi_categoria(c, f["nome"], f["tipo"], f.get("gruppo", ""))
+                    flash("Categoria aggiunta.", "ok")
+            except Exception as e:
+                flash(f"Errore: {e}", "errore")
+            return redirect(url_for("bilancio_categorie"))
+        cats = b.categorie(c, solo_attive=False)
+        gruppi = sorted({x["gruppo"] for x in cats})
+        uso = dict(c.execute("SELECT categoria_id, COUNT(*) FROM movimenti_bilancio "
+                             "GROUP BY categoria_id").fetchall())
+        return render_template("bilancio_categorie.html", cats=cats, gruppi=gruppi, uso=uso)
 
     def _excel(righe, nome, titolo):
         import tempfile

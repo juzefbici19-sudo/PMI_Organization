@@ -16,7 +16,8 @@ a qualsiasi data passata. Ogni file importato resta registrato in `caricamenti`.
 3. `AVVIA_GESTIONALE.bat`: si apre il gestionale nel browser (http://127.0.0.1:5000).
    Gira solo sul tuo PC; per chiuderlo chiudi la finestra nera.
 
-Pagine: Riepilogo, Importa file (distinte PDF e listini), Articoli e prezzi
+Pagine: Riepilogo, Bilancio (entrate e uscite, spese fisse ricorrenti,
+categorie modificabili, scadenze, export Excel), Importa file (distinte PDF e listini), Articoli e prezzi
 (con storico), Magazzino (movimenti, inventario a data, Excel), Commesse
 (costo materiali della distinta corrente, versioni, Excel).
 I file caricati vengono archiviati in `dati/archivio_file/`.

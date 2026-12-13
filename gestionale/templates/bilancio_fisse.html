@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block titolo %}Spese fisse{% endblock %}
+{% block corpo %}
+<h1>Bilancio</h1>
+{% include "_bilancio_nav.html" %}
+<div class="griglia"><div class="card kpi"><div class="val neg">{{ mensile|euro }}</div><div class="lab">Costo fisso medio al mese (voci attive)</div></div></div>
+<div class="card">
+  <h2>Nuova spesa fissa</h2>
+  <p class="muto">Affitto, luce, acqua, rata del furgone, assicurazioni, commercialista… Indica ogni quanto si ripete: nel Bilancio con un clic vengono create per il mese come "da pagare".</p>
+  <form class="riga" method="post">
+    <label>Descrizione<input name="descrizione" required placeholder="es. Affitto capannone"></label>
+    <label>Categoria{% with sel=0 %}{% include "_select_categoria.html" %}{% endwith %}</label>
+    <label>Importo €<input name="importo" required size="9"></label>
+    <label>Ogni<select name="frequenza">{% for k, v in FREQUENZE.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    <label>Giorno scadenza<input type="number" name="giorno" min="1" max="31" value="1" style="width:70px"></label>
+    <label>Dal<input type="date" name="dal" value="{{ oggi[:8] }}01" required></label>
+    <label>Al (facoltativo)<input type="date" name="al"></label>
+    <label>Fornitore<input name="controparte" size="14"></label>
+    <button>Aggiungi</button>
+  </form>
+</div>
+<div class="card">
+  <table><thead><tr><th>Descrizione</th><th>Categoria</th><th class="n">Importo</th><th>Frequenza</th><th>Scadenza</th><th>Periodo</th><th>Fornitore</th><th></th></tr></thead><tbody>
+  {% for v in voci %}<tr style="{{ 'opacity:.5' if not v.attiva }}">
+    <td>{{ v.descrizione }}</td><td>{{ v.categoria }}</td><td class="n">{{ v.importo|euro }}</td><td>{{ FREQUENZE.get(v.frequenza, v.frequenza ~ ' mesi') }}</td>
+    <td>giorno {{ v.giorno }}</td><td>dal {{ v.dal|data }}{% if v.al %} al {{ v.al|data }}{% endif %}</td><td>{{ v.controparte or '' }}</td>
+    <td><form method="post"><input type="hidden" name="azione" value="attiva"><input type="hidden" name="id" value="{{ v.id }}"><input type="hidden" name="valore" value="{{ '0' if v.attiva else '1' }}"><button class="link">{{ 'sospendi' if v.attiva else 'riattiva' }}</button></form></td></tr>
+  {% else %}<tr><td colspan="8" class="muto">Nessuna spesa fissa.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

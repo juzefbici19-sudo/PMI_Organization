@@ -34,7 +34,13 @@
   .etichetta { display:inline-block; padding:2px 8px; border-radius:10px; background:var(--blu2); color:var(--blu); font-size:12px; }
   .muto { color:#7a858f; font-size:13px; }
   .due { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:900px){ .due{grid-template-columns:1fr;} }
-  .neg { color:var(--rosso); }
+  .neg, .kpi .val.neg { color:var(--rosso); } .pos, .kpi .val.pos { color:var(--verde); }
+  .sottonav { display:flex; gap:8px; margin-bottom:16px; }
+  .sottonav a { padding:6px 14px; border-radius:16px; background:#fff; border:1px solid var(--bordo); text-decoration:none; }
+  .sottonav a.attivo { background:var(--blu); color:#fff; border-color:var(--blu); }
+  button.link { background:none; color:var(--blu); padding:0; border:0; text-decoration:underline; font-size:13px; }
+  button.link.neg { color:var(--rosso); }
+  .barra { height:8px; background:var(--blu2); border-radius:4px; overflow:hidden; } .barra > div { height:100%; }
 </style>
 </head>
 <body>
@@ -43,6 +49,7 @@
   <nav>
     {% set p = request.endpoint or '' %}
     <a href="{{ url_for('riepilogo') }}" class="{{ 'attivo' if p=='riepilogo' }}">Riepilogo</a>
+    <a href="{{ url_for('bilancio') }}" class="{{ 'attivo' if p.startswith('bilancio') }}">Bilancio</a>
     <a href="{{ url_for('importa') }}" class="{{ 'attivo' if p=='importa' }}">Importa file</a>
     <a href="{{ url_for('articoli') }}" class="{{ 'attivo' if p.startswith('articol') }}">Articoli e prezzi</a>
     <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if p.startswith('magazzin') }}">Magazzino</a>

@@ -1,0 +1,8 @@
+<select name="{{ 'categoria' if facoltativa else 'categoria_id' }}" {{ '' if facoltativa else 'required' }}>
+  <option value="">{{ 'Tutte' if facoltativa else 'Scegli…' }}</option>
+  {% for c in categorie|sort(attribute='tipo,gruppo,nome') %}
+    {% if loop.first or c.gruppo != loop.previtem.gruppo or c.tipo != loop.previtem.tipo %}{% if not loop.first %}</optgroup>{% endif %}<optgroup label="{{ 'Entrate' if c.tipo=='entrata' else 'Uscite' }} · {{ c.gruppo }}">{% endif %}
+    <option value="{{ c.id }}" {{ 'selected' if c.id==sel }}>{{ c.nome }}</option>
+    {% if loop.last %}</optgroup>{% endif %}
+  {% endfor %}
+</select>
