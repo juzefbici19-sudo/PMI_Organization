@@ -85,55 +85,63 @@ def _prezzo_fornitore(conn, aid: int, data: str, fornitore_id: int):
         "ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1", (aid, fornitore_id, data)).fetchone()
 
 
+def _prezzi_attuali(conn, aid: int, fornitore_id: int | None):
+    """Prezzo piu' recente di ogni fornitore dell'articolo (o solo di quello indicato):
+    e' la base su cui si calcola l'aumento."""
+    righe = prezzi_per_fornitore(conn, aid, "9999-12-31")
+    if fornitore_id:
+        righe = [r for r in righe if r["fornitore_id"] == fornitore_id]
+    return righe
+
+
 def anteprima_aumento(conn, articolo_ids: list[int], *, pct: float | None = None,
                       euro: float | None = None, valido_dal: str,
                       fornitore_id: int | None = None) -> list[dict]:
-    """Cosa succederebbe con l'aumento: prezzo attuale e nuovo, senza salvare nulla."""
+    """Cosa succederebbe con l'aumento, senza salvare nulla.
+    La base e' il prezzo d'acquisto attuale (l'ultimo inserito) di ogni fornitore;
+    il nuovo prezzo vale dal giorno indicato."""
     out = []
-    for aid in articolo_ids:
-        p = _prezzo_fornitore(conn, aid, valido_dal, fornitore_id) if fornitore_id \
-            else s.prezzo_valido(conn, aid, valido_dal)
-        if p is None:
-            continue
-        nuovo = p["prezzo"] * (1 + pct / 100) if pct else p["prezzo"] + (euro or 0)
+    for aid in dict.fromkeys(articolo_ids):
         a = conn.execute("SELECT codice, descrizione, gruppo FROM articoli WHERE id = ?", (aid,)).fetchone()
-        out.append({"articolo_id": aid, "codice": a["codice"], "descrizione": a["descrizione"],
-                    "gruppo": a["gruppo"], "prezzo": p["prezzo"], "nuovo": round(nuovo, 4),
-                    "um_prezzo": p["um_prezzo"], "dal_attuale": p["valido_dal"]})
+        for p in _prezzi_attuali(conn, aid, fornitore_id):
+            nuovo = p["prezzo"] * (1 + pct / 100) if pct else p["prezzo"] + (euro or 0)
+            out.append({"articolo_id": aid, "codice": a["codice"], "descrizione": a["descrizione"],
+                        "gruppo": a["gruppo"], "fornitore": p["fornitore"], "fornitore_id": p["fornitore_id"],
+                        "finitura": p["finitura"], "prezzo": p["prezzo"], "nuovo": round(nuovo, 4),
+                        "um_prezzo": p["um_prezzo"], "dal_attuale": p["valido_dal"],
+                        "superato": p["valido_dal"] > valido_dal})
     return out
 
 
 def aumenta_listino(conn, articolo_ids: list[int], *, pct: float | None = None,
                     euro: float | None = None, valido_dal: str, fornitore_id: int | None = None) -> int:
-    """Nuovo prezzo d'acquisto (+% o +€) dal giorno indicato. Il vecchio resta nello storico.
-    Con fornitore_id aumenta solo i prezzi di quel fornitore."""
+    """Nuovo prezzo d'acquisto = prezzo attuale +% o +€, valido dal giorno indicato.
+    Senza fornitore aumenta i prezzi di tutti i fornitori dell'articolo.
+    I prezzi precedenti restano nello storico. Ritorna quanti prezzi ha creato."""
     nome = None
     if fornitore_id:
         r = conn.execute("SELECT nome FROM fornitori WHERE id = ?", (fornitore_id,)).fetchone()
         nome = r["nome"] if r else None
+    righe = anteprima_aumento(conn, articolo_ids, pct=pct, euro=euro, valido_dal=valido_dal,
+                              fornitore_id=fornitore_id)
     car = s.registra_caricamento(conn, "listino", valido_dal,
                                  note=f"Aumento {'%s%%' % pct if pct else '%s €' % euro}"
-                                      + (f" listino {nome}" if nome else ""))
-    n = 0
-    for aid in articolo_ids:
-        p = _prezzo_fornitore(conn, aid, valido_dal, fornitore_id) if fornitore_id \
-            else s.prezzo_valido(conn, aid, valido_dal)
-        if p is None:
-            continue
-        nuovo = p["prezzo"] * (1 + pct / 100) if pct else p["prezzo"] + (euro or 0)
+                                      + (f" listino {nome}" if nome else " tutti i fornitori"))
+    for r in righe:
         conn.execute("INSERT INTO prezzi (articolo_id, fornitore_id, finitura, prezzo, um_prezzo, "
                      "valido_dal, caricamento_id) VALUES (?,?,?,?,?,?,?)",
-                     (aid, p["fornitore_id"], p["finitura"], round(nuovo, 4), p["um_prezzo"],
-                      valido_dal, car))
-        n += 1
+                     (r["articolo_id"], r["fornitore_id"], r["finitura"], r["nuovo"], r["um_prezzo"],
+                      max(valido_dal, r["dal_attuale"]), car))
     conn.commit()
-    return n
+    return len(righe)
 
 
 # ------------------------------------------------------------------ elenco
 
 def elenco(conn, *, q: str = "", famiglia: str = "", gruppo: str = "", fornitore_id: int | None = None,
            alla_data=None) -> list[dict]:
+    """Una riga per ogni coppia articolo-fornitore (con il prezzo di quel fornitore).
+    Con un fornitore scelto, solo i suoi prezzi. Articoli senza prezzo: una riga sola."""
     sql = ("SELECT a.*, f.nome AS fornitore_pref, "
            "(SELECT SUM(quantita) FROM movimenti m WHERE m.articolo_id = a.id AND m.data <= ?) AS giacenza "
            "FROM articoli a LEFT JOIN fornitori f ON f.id = a.fornitore_id WHERE 1=1 ")
@@ -153,9 +161,19 @@ def elenco(conn, *, q: str = "", famiglia: str = "", gruppo: str = "", fornitore
         par += [fornitore_id, fornitore_id]
     out = []
     for a in conn.execute(sql + "ORDER BY a.famiglia, a.gruppo, a.codice", par).fetchall():
-        p = s.prezzo_valido(conn, a["id"], alla_data, fornitore_id)
-        netto, lordo = prezzo_vendita(a, p["prezzo"] if p else None)
-        out.append({"a": a, "prezzo": p, "vendita_netto": netto, "vendita_lordo": lordo})
+        prezzi = prezzi_per_fornitore(conn, a["id"], alla_data)
+        if fornitore_id:
+            prezzi = [p for p in prezzi if p["fornitore_id"] == fornitore_id]
+        if not prezzi:
+            out.append({"a": a, "prezzo": None, "vendita_netto": None, "vendita_lordo": None,
+                        "preferito": False, "primo": True, "n_fornitori": 0})
+            continue
+        prezzi = sorted(prezzi, key=lambda p: (p["fornitore_id"] != a["fornitore_id"], p["prezzo"]))
+        for i, p in enumerate(prezzi):
+            netto, lordo = prezzo_vendita(a, p["prezzo"])
+            out.append({"a": a, "prezzo": p, "vendita_netto": netto, "vendita_lordo": lordo,
+                        "preferito": a["fornitore_id"] is not None and p["fornitore_id"] == a["fornitore_id"],
+                        "primo": i == 0, "n_fornitori": len(prezzi)})
     return out
 
 

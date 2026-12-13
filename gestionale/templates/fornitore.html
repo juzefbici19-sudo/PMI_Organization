@@ -14,11 +14,11 @@
     <label>Su<select name="gruppo"><option value="">tutti i prodotti</option>{% for g in gruppi %}<option value="{{ g }}" {{ 'selected' if g==gruppo }}>solo gruppo {{ g }}</option>{% endfor %}</select></label>
     <button name="azione" value="anteprima">Vedi anteprima</button>
   </form>
-  <p class="muto">Per un aumento in € l'importo si aggiunge al prezzo di ogni prodotto, nella sua unità (€/pz, €/kg, €/m…). Prima vedi l'anteprima, poi confermi.</p>
+  <p class="muto">L'aumento si calcola sul <b>prezzo d'acquisto attuale</b> di questo fornitore (l'ultimo inserito) e il nuovo prezzo vale dal giorno scelto. In € l'importo si aggiunge nella sua unità (€/pz, €/kg, €/m…). Prima vedi l'anteprima, poi confermi.</p>
   {% if anteprima %}
     <h2 style="margin-top:14px">Anteprima: {{ anteprima.righe|length }} prodotti dal {{ anteprima.dal|data }}</h2>
     <table><thead><tr><th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Prezzo attuale</th><th class="n">Nuovo prezzo</th><th class="n">Differenza</th></tr></thead><tbody>
-    {% for r in anteprima.righe %}<tr><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td>{{ r.gruppo or '' }}</td><td class="n">{{ r.prezzo|euro }}/{{ r.um_prezzo }}</td><td class="n"><b>{{ r.nuovo|euro }}</b>/{{ r.um_prezzo }}</td><td class="n neg">+{{ (r.nuovo - r.prezzo)|euro }}</td></tr>
+    {% for r in anteprima.righe %}<tr><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td>{{ r.gruppo or '' }}</td><td class="n">{{ r.prezzo|euro }}/{{ r.um_prezzo }}<div class="muto">dal {{ r.dal_attuale|data }}{% if r.superato %} · il nuovo varrà dal {{ r.dal_attuale|data }}{% endif %}</div></td><td class="n"><b>{{ r.nuovo|euro }}</b>/{{ r.um_prezzo }}</td><td class="n neg">+{{ (r.nuovo - r.prezzo)|euro }}</td></tr>
     {% else %}<tr><td colspan="6" class="muto">Nessun prodotto con un prezzo di questo fornitore a quella data.</td></tr>{% endfor %}
     </tbody></table>
     {% if anteprima.righe %}

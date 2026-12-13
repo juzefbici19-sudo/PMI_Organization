@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titolo %}Anteprima aumento{% endblock %}
+{% block corpo %}
+<p><a href="{{ torna }}">← Articoli e prezzi</a></p>
+<h1>Anteprima aumento: {{ '+' ~ (kw.pct|num) ~ '%' if kw.pct else '+' ~ (kw.euro|euro) }} dal {{ kw.valido_dal|data }}</h1>
+<div class="card">
+  <p class="muto">Calcolato sul prezzo d'acquisto attuale di ogni fornitore. Niente è ancora salvato.</p>
+  <table><thead><tr><th>Codice</th><th>Descrizione</th><th>Fornitore</th><th class="n">Prezzo attuale</th><th class="n">Nuovo prezzo</th><th class="n">Differenza</th></tr></thead><tbody>
+  {% for r in righe %}<tr><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td>{{ r.fornitore or 'senza fornitore' }}</td>
+    <td class="n">{{ r.prezzo|euro }}/{{ r.um_prezzo }}<div class="muto">dal {{ r.dal_attuale|data }}{% if r.superato %} · il nuovo varrà dal {{ r.dal_attuale|data }}{% endif %}</div></td>
+    <td class="n"><b>{{ r.nuovo|euro }}</b>/{{ r.um_prezzo }}</td><td class="n neg">+{{ (r.nuovo - r.prezzo)|euro }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muto">Nessun prezzo da aumentare per gli articoli selezionati.</td></tr>{% endfor %}
+  </tbody></table>
+  {% if righe %}
+  <form method="post" action="{{ url_for('articoli_massa') }}" style="margin-top:12px;display:flex;gap:10px">
+    {% for i in ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}
+    <input type="hidden" name="azione" value="{{ f.azione }}"><input type="hidden" name="valore_aumento" value="{{ f.valore_aumento }}">
+    <input type="hidden" name="valido_dal" value="{{ kw.valido_dal }}"><input type="hidden" name="fornitore_id" value="{{ f.fornitore_id or '' }}">
+    <input type="hidden" name="filtri" value="{{ f.filtri or '' }}"><input type="hidden" name="conferma" value="1">
+    <button>Conferma l'aumento</button>
+    <a class="bottone secondario" href="{{ torna }}">Annulla</a>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

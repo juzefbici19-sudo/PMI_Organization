@@ -94,9 +94,12 @@ def test_pagine(tmp_path):
                                          "valore": "40", "iva_pct": "22", "filtri": ""}, follow_redirects=True)
     assert "Ricarico applicato a 2 articoli" in r.get_data(as_text=True)
     r = cl.post("/articoli/massa", data={"ids": ["3"], "azione": "aumento_pct", "valore_aumento": "10",
-                                         "valido_dal": date.today().isoformat()}, follow_redirects=True)
-    assert "Nuovo prezzo d&#39;acquisto per 1 articoli" in r.get_data(as_text=True) or \
-        "Nuovo prezzo d'acquisto per 1 articoli" in r.get_data(as_text=True)
+                                         "valido_dal": date.today().isoformat()})
+    assert "Anteprima aumento" in r.get_data(as_text=True)
+    r = cl.post("/articoli/massa", data={"ids": ["3"], "azione": "aumento_pct", "valore_aumento": "10",
+                                         "valido_dal": date.today().isoformat(), "conferma": "1"},
+                follow_redirects=True)
+    assert "Creati 2 nuovi prezzi" in r.get_data(as_text=True)      # ES-AC01 ha 2 fornitori
     r = cl.post("/articoli/nuovo", data={"codice": "N1", "descrizione": "Prova", "famiglia": "altro",
                 "um": "pz", "fornitore": "Nuovo forn", "prezzo": "12,50", "ricarico_tipo": "pct",
                 "ricarico_valore": "20"}, follow_redirects=True)
@@ -125,6 +128,8 @@ def test_fornitori_aumento_con_anteprima_e_disattivazione(conn):
     p1 = conn.execute("SELECT id FROM articoli WHERE codice='P1'").fetchone()[0]
     assert m._prezzo_fornitore(conn, p1, "2027-01-01", fid)["prezzo"] == 11   # 10 + 1, non 9 (Altro)
     assert m._prezzo_fornitore(conn, p1, "2026-12-31", fid)["prezzo"] == 10
+    assert m.anteprima_aumento(conn, [p1], pct=10, valido_dal="2027-06-01")[0]["fornitore"] in ("Altro", "Alluminio Spa")
+    assert len(m.anteprima_aumento(conn, [p1], pct=10, valido_dal="2027-06-01")) == 2   # tutti i fornitori
     m.imposta_fornitore_attivo(conn, fid, False)
     assert "Alluminio Spa" not in [f["nome"] for f in m.fornitori(conn)]
     assert len(m.riepilogo_fornitori(conn)) == 2
@@ -155,3 +160,22 @@ def test_aumento_solo_su_un_gruppo(tmp_path):
     t = cl.post("/fornitori/2", data={"azione": "anteprima", "valore": "1", "tipo": "euro",
                                       "valido_dal": "2027-01-01", "gruppo": "Ferramenta"}).get_data(as_text=True)
     assert "Anteprima: 2 prodotti" in t
+
+
+def test_caso_utente_piu_fornitori_e_aumento_sul_prezzo_attuale(conn):
+    """Articolo con due fornitori: Pippo 22 (apr), 25 (ott), 22 (da domani); Pluto 20 (oggi)."""
+    aid = m.nuovo_articolo(conn, codice="280.029.55", um="pz", fornitore="Pippo", prezzo=22,
+                           valido_dal="2026-04-01", ricarico_tipo="pct", ricarico_valore=10)
+    conn.execute("UPDATE articoli SET fornitore_id = NULL WHERE id = ?", (aid,))
+    s.aggiungi_prezzo(conn, "280.029.55", 25, "pz", "2026-10-10", fornitore="Pippo")
+    s.aggiungi_prezzo(conn, "280.029.55", 20, "pz", "2026-12-13", fornitore="Pluto")
+    s.aggiungi_prezzo(conn, "280.029.55", 22, "pz", "2026-12-14", fornitore="Pippo")
+    righe = m.elenco(conn, alla_data="2026-12-13")
+    assert [(r["prezzo"]["fornitore"], r["prezzo"]["prezzo"], r["vendita_netto"]) for r in righe] == \
+        [("Pluto", 20, 22.0), ("Pippo", 25, 27.5)]
+    pippo = conn.execute("SELECT id FROM fornitori WHERE nome='Pippo'").fetchone()[0]
+    # aumento del 4% dal 1/7: la base e' il prezzo attuale di Pippo (22 dal 14/12), non quello di luglio
+    ant = m.anteprima_aumento(conn, [aid], pct=4, valido_dal="2026-07-01", fornitore_id=pippo)
+    assert ant[0]["prezzo"] == 22 and ant[0]["nuovo"] == 22.88 and ant[0]["superato"]
+    m.aumenta_listino(conn, [aid], pct=4, valido_dal="2026-07-01", fornitore_id=pippo)
+    assert m._prezzo_fornitore(conn, aid, "2026-12-14", pippo)["prezzo"] == 22.88

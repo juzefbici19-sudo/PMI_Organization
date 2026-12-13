@@ -201,11 +201,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     raise ValueError("Indica di quanto aumentare il prezzo.")
                 val = _float(f["valore_aumento"])
                 forn = int(f.get("fornitore_id") or 0) or None
-                n = m.aumenta_listino(c, ids, pct=val if f["azione"] == "aumento_pct" else None,
-                                      euro=val if f["azione"] == "aumento_euro" else None,
-                                      valido_dal=f.get("valido_dal") or date.today().isoformat(),
-                                      fornitore_id=forn)
-                flash(f"Nuovo prezzo d'acquisto per {n} articoli dal {f.get('valido_dal')}. "
+                kw = {"pct": val if f["azione"] == "aumento_pct" else None,
+                      "euro": val if f["azione"] == "aumento_euro" else None,
+                      "valido_dal": f.get("valido_dal") or date.today().isoformat(), "fornitore_id": forn}
+                if not f.get("conferma"):
+                    return render_template("aumento_anteprima.html", righe=m.anteprima_aumento(c, ids, **kw),
+                                           ids=ids, f=f, kw=kw, torna=torna)
+                n = m.aumenta_listino(c, ids, **kw)
+                flash(f"Creati {n} nuovi prezzi d'acquisto validi dal {kw['valido_dal']}. "
                       "I prezzi precedenti restano nello storico.", "ok")
         except Exception as e:
             flash(f"Errore: {e}", "errore")
