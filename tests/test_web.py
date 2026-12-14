@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from gestionale.db import connetti
 from gestionale.web import crea_app
 
 
@@ -101,3 +102,17 @@ def test_zip_con_file_e_condividi(tmp_path):
     shutil.rmtree(tmp_path / "a")              # il PC di partenza non c'e' piu'
     r = cl2.get("/fatture/1/file")
     assert r.status_code == 200 and r.data == XML
+
+
+def test_file_fattura_con_percorso_relativo(tmp_path, monkeypatch):
+    """Il percorso salvato e' relativo (dati\\archivio_file\\...): va aperto dalla cartella di lavoro."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "dati" / "archivio_file" / "x").mkdir(parents=True)
+    (tmp_path / "dati" / "archivio_file" / "x" / "f.pdf").write_bytes(b"%PDF-1.4 prova")
+    app = crea_app(Path("dati") / "g.db")
+    c = connetti(Path("dati") / "g.db")
+    c.execute("INSERT INTO fatture (tipo, numero, data, file_nome, file_percorso) VALUES "
+              "('acquisto', '1', '2026-12-01', 'f.pdf', 'dati\\archivio_file\\x\\f.pdf')")
+    c.commit()
+    r = app.test_client().get("/fatture/1/file")
+    assert r.status_code == 200 and r.data.startswith(b"%PDF")

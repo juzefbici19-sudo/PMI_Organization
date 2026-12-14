@@ -1184,14 +1184,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         """Il file originale; se il database arriva da un altro PC lo cerca nell'archivio locale."""
         if not percorso:
             return None
-        p = Path(percorso)
+        p = Path(percorso.replace("\\", "/") if "\\" in percorso and not Path(percorso).exists() else percorso)
         if p.exists():
-            return p
+            return p.resolve()     # send_file leggerebbe i percorsi relativi dalla cartella del programma
         parti = Path(percorso.replace("\\", "/")).parts
         if archivio is not None and "archivio_file" in parti:
             locale = archivio.joinpath(*parti[parti.index("archivio_file") + 1:])
             if locale.exists():
-                return locale
+                return locale.resolve()
         return None
 
     @app.route("/fatture/<int:fid>/file")
