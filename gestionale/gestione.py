@@ -308,6 +308,12 @@ def margini_per_gruppo(conn, dal: str, al: str, **filtri) -> dict:
     return {"gruppi": gruppi_out, "totali": tot}
 
 
+def scaduti(conn) -> list[sqlite3.Row]:
+    """Voci non pagate o non incassate con data gia' passata, dalla piu' vecchia."""
+    return conn.execute(SELECT_MOVIMENTI + " WHERE m.pagato = 0 AND m.data < date('now','localtime') "
+                        "ORDER BY m.data, m.id").fetchall()
+
+
 def assegna_gruppo(conn, movimento_id: int, gruppo_id: int | None) -> None:
     """Assegna il gruppo di lavoro: se la voce viene da una fattura lo si mette sulla fattura,
     cosi' vale per tutte le sue scadenze."""

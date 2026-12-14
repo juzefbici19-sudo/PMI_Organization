@@ -48,10 +48,10 @@
     <div class="sub">Diretti {{ k.costi_diretti|euro }} · generali {{ k.costi_indiretti|euro }}</div></a>
   <a class="tile" href="{{ url_for('riepilogo_voci', voce='crediti', **q) }}">
     <div class="lab">Crediti verso clienti<span class="freccia">→</span></div><div class="val">{{ k.crediti|euro }}</div>
-    <div class="sub">{% if k.crediti_scaduti %}<span style="color:var(--rosso)">scaduti {{ k.crediti_scaduti|euro }}</span>{% else %}da incassare{% endif %}</div></a>
+    <div class="sub">{% if k.crediti_scaduti %}<span style="color:var(--rosso)" data-apri="scaduti">scaduti {{ k.crediti_scaduti|euro }} · vedi</span>{% else %}da incassare{% endif %}</div></a>
   <a class="tile" href="{{ url_for('riepilogo_voci', voce='debiti', **q) }}">
     <div class="lab">Debiti verso fornitori<span class="freccia">→</span></div><div class="val">{{ k.debiti|euro }}</div>
-    <div class="sub">{% if k.debiti_scaduti %}<span style="color:var(--rosso)">scaduti {{ k.debiti_scaduti|euro }}</span>{% else %}da pagare{% endif %}</div></a>
+    <div class="sub">{% if k.debiti_scaduti %}<span style="color:var(--rosso)" data-apri="scaduti">scaduti {{ k.debiti_scaduti|euro }} · vedi</span>{% else %}da pagare{% endif %}</div></a>
   <a class="tile" href="{{ url_for('magazzino', data=[al, oggi_s]|min) }}">
     <div class="lab">Valore del magazzino<span class="freccia">→</span></div><div class="val">{{ valore|euro }}</div>
     <div class="sub">al {{ ([al, oggi_s]|min)|data }} · {{ conteggi.articoli }} articoli</div></a>

@@ -21,7 +21,7 @@
   {% endif %}
 </div>
 {% if da_confermare %}<div class="msg avviso">Hai {{ da_confermare }} bollette con importo stimato da confermare: scrivi l'importo vero accanto a "stima" e premi conferma.</div>{% endif %}
-{% if scadute[0] %}<div class="msg errore">Hai {{ scadute[0] }} uscite scadute non ancora pagate, per {{ scadute[1]|euro }}. <a href="{{ url_for('bilancio', mese=0, anno=anno, da_pagare=1, tipo='uscita') }}">Vedi</a></div>{% endif %}
+{% if scadute[0] %}<div class="msg errore">Hai {{ scadute[0] }} uscite scadute non ancora pagate, per {{ scadute[1]|euro }}. <a href="#" data-apri="scaduti">Vedi</a></div>{% endif %}
 <div class="griglia">
   <div class="card kpi"><div class="val pos">{{ tot.entrate|euro }}</div><div class="lab">Entrate · {{ MESI[mese] if mese else 'anno ' ~ anno }}{% if tot.da_incassare %} · da incassare {{ tot.da_incassare|euro }}{% endif %}</div></div>
   <div class="card kpi"><div class="val neg">{{ tot.uscite|euro }}</div><div class="lab">Uscite{% if tot.da_pagare %} · da pagare {{ tot.da_pagare|euro }}{% endif %}</div></div>
@@ -81,8 +81,8 @@
 </div>
 </div>
 
-<div class="card">
-  <form class="riga" method="get">
+<div class="card" id="elenco">
+  <form class="riga" method="get" action="{{ url_for('bilancio') }}#elenco">
     <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">
     <label>Tipo<select name="tipo"><option value="">Tutti</option><option value="entrata" {{ 'selected' if tipo=='entrata' }}>Entrate</option><option value="uscita" {{ 'selected' if tipo=='uscita' }}>Uscite</option></select></label>
     <label>Categoria{% with sel=cat, facoltativa=true %}{% include "_select_categoria.html" %}{% endwith %}</label>
@@ -93,7 +93,7 @@
     <button>Filtra</button>
   </form>
   <table style="margin-top:12px"><thead><tr><th>Data</th><th>Gruppo · categoria</th><th>Descrizione</th><th>Fornitore / cliente</th><th>Documento</th><th class="n">Imponibile</th><th class="n">IVA</th><th class="n">Totale</th><th>Stato</th><th></th></tr></thead><tbody>
-  {% for r in righe %}<tr>
+  {% for r in righe %}<tr id="mov-{{ r.id }}">
     <td>{{ r.data|data }}</td><td><form method="post" action="{{ url_for('bilancio_gruppo', mid=r.id) }}" style="margin:0"><input type="hidden" name="torna" value="{{ torna }}">
       {% with gsel=r.gruppo_lavoro, vuoto='gruppo da assegnare', attr='onchange=this.form.submit() style="padding:3px 6px;font-size:13px;max-width:190px' ~ (';color:#8a6100' if not r.gruppo_lavoro else '') ~ '"' %}{% include "_select_gruppo.html" %}{% endwith %}</form>
       <div>{{ r.categoria }}</div><div class="muto">{{ {'ricavo':'ricavo','diretto':'costo diretto','indiretto':'costo indiretto','escluso':'non è un costo'}[r.natura] }}</div></td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id and not r.da_confermare %} <span class="etichetta">ricorrente</span>{% endif %} {% include "_conferma.html" %}</td>

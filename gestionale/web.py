@@ -68,6 +68,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             return "–"
         return "€ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
+    @app.template_filter("todate")
+    def f_todate(v):
+        return date.fromisoformat(str(v)[:10])
+
     @app.template_filter("combine_args")
     def f_combine_args(base, **nuovi):
         d = dict(base or {})
@@ -92,6 +96,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         a = date.today().year
         return {"oggi": date.today().isoformat(), "FAMIGLIE": FAMIGLIE, "UM": UM,
                 "ANNI": list(range(a - 5, a + 6)), "GRUPPI_LAVORO": ge.gruppi(db()), "NATURE": ge.NATURE,
+                "SCADUTI": ge.scaduti(db()),
                 "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall()}
 
     def salva_upload(f) -> Path:

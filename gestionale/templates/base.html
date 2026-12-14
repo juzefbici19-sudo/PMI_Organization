@@ -69,6 +69,33 @@
   .chip { padding:5px 12px; border-radius:14px; border:1px solid var(--bordo); background:#fff; text-decoration:none; font-size:13px; color:var(--testo); }
   .chip:hover { border-color:var(--blu); } .chip.attivo { background:var(--blu); border-color:var(--blu); color:#fff; }
   .link-reset { font-size:13px; color:var(--rosso); }
+  tr:target td { background:#fff4d6 !important; transition:background 1s; }
+  .badge-scaduti { margin-left:12px; background:#b3261e; color:#fff; border:0; border-radius:14px; padding:5px 12px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .badge-scaduti:hover { background:#951e17; }
+  .drawer-velo { position:fixed; inset:0; background:rgba(20,30,40,.35); opacity:0; pointer-events:none; transition:opacity .2s; z-index:50; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(460px, 94vw); background:#fff; box-shadow:-8px 0 30px rgba(0,0,0,.18);
+    transform:translateX(100%); transition:transform .22s ease; z-index:51; display:flex; flex-direction:column; }
+  body.drawer-aperto .drawer { transform:none; } body.drawer-aperto .drawer-velo { opacity:1; pointer-events:auto; }
+  .drawer .testa { padding:16px 20px; border-bottom:1px solid var(--bordo); display:flex; justify-content:space-between; align-items:center; }
+  .drawer .testa h2 { margin:0; }
+  .drawer .chiudi { background:none; color:var(--testo); font-size:22px; padding:0 6px; line-height:1; }
+  .drawer .corpo { padding:14px 20px; overflow:auto; flex:1; }
+  .drawer .recap { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+  .drawer .recap div { background:var(--grigio); border-radius:8px; padding:10px 12px; font-size:13px; color:#5b6670; }
+  .drawer .recap b { display:block; font-size:19px; color:var(--testo); }
+  .voce-scad { border:1px solid var(--bordo); border-radius:8px; padding:10px 12px; margin-bottom:8px; }
+  .voce-scad .riga1 { display:flex; justify-content:space-between; gap:10px; }
+  .voce-scad .giorni { color:var(--rosso); font-size:12px; font-weight:600; }
+  .voce-scad .azioni { display:flex; gap:12px; align-items:center; margin-top:8px; }
+  .voce-scad .azioni .bottone { padding:5px 14px; font-size:13px; }
+  [data-apri] { cursor:pointer; }
+  header { gap:20px; } header .logo { white-space:nowrap; }
+  header nav { display:flex; flex-wrap:nowrap; min-width:0; overflow-x:auto; scrollbar-width:none; }
+  header nav a { margin-right:6px; padding-left:6px; padding-right:6px; white-space:nowrap; }
+  @media (max-width:1360px){ header .ingranaggio span { display:none; } }
+  .drawer { visibility:hidden; transition:transform .22s ease, visibility 0s linear .22s; }
+  body.drawer-aperto .drawer { visibility:visible; transition:transform .22s ease; }
+  header .badge-scaduti { margin-left:auto; } header .badge-scaduti + .ingranaggio { margin-left:0; }
 </style>
 </head>
 <body>
@@ -85,6 +112,7 @@
     <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if p.startswith('magazzin') }}">Magazzino</a>
     <a href="{{ url_for('commesse') }}" class="{{ 'attivo' if p.startswith('commess') }}">Commesse</a>
   </nav>
+  {% if SCADUTI %}<button type="button" class="badge-scaduti" data-apri="scaduti" title="Pagamenti e incassi scaduti">⚠ {{ SCADUTI|length }} scadut{{ 'o' if SCADUTI|length == 1 else 'i' }}</button>{% endif %}
   <a href="{{ url_for('strumenti') }}" class="ingranaggio {{ 'attivo' if p.startswith('strumenti') or p=='importa' }}" title="Impostazioni" aria-label="Impostazioni">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     <span>Impostazioni</span></a>
@@ -93,5 +121,37 @@
   {% for cat, m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}
   {% block corpo %}{% endblock %}
 </main>
+<div class="drawer-velo" data-chiudi></div>
+<aside class="drawer" id="drawer-scaduti" aria-hidden="true" aria-label="Scaduti">
+  <div class="testa"><h2>Scaduti</h2><button type="button" class="chiudi" data-chiudi aria-label="Chiudi">×</button></div>
+  <div class="corpo">
+    {% set us = SCADUTI|selectattr('tipo', 'equalto', 'uscita')|list %}{% set en = SCADUTI|selectattr('tipo', 'equalto', 'entrata')|list %}
+    <div class="recap">
+      <div>Da pagare<b class="neg">{{ us|sum(attribute='importo')|euro }}</b>{{ us|length }} voc{{ 'e' if us|length == 1 else 'i' }}</div>
+      <div>Da incassare<b class="pos">{{ en|sum(attribute='importo')|euro }}</b>{{ en|length }} voc{{ 'e' if en|length == 1 else 'i' }}</div>
+    </div>
+    {% for r in SCADUTI %}{% set gg = ((oggi|todate) - (r.data|todate)).days %}
+    <div class="voce-scad">
+      <div class="riga1"><b>{{ r.descrizione or r.categoria }}</b><span class="{{ 'pos' if r.tipo == 'entrata' else 'neg' }}" style="white-space:nowrap">{{ '+' if r.tipo == 'entrata' else '−' }} {{ r.importo|euro }}</span></div>
+      <div class="muto">{{ r.controparte or '' }}{{ ' · ' if r.controparte }}{{ r.categoria }}</div>
+      <div class="giorni">scadut{{ 'o' }} il {{ r.data|data }} · da {{ gg }} giorn{{ 'o' if gg == 1 else 'i' }}</div>
+      <div class="azioni">
+        <a class="bottone" href="{{ url_for('fattura', fid=r.fattura_id) if r.fattura_id else url_for('bilancio', anno=r.data[:4]|int, mese=r.data[5:7]|int) ~ '#mov-' ~ r.id }}">Vai {{ 'alla fattura' if r.fattura_id else 'alla voce' }}</a>
+        <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="valore" value="1"><input type="hidden" name="torna" value="{{ request.full_path }}"><button class="link">segna {{ 'incassato' if r.tipo == 'entrata' else 'pagato' }} oggi</button></form>
+      </div>
+    </div>
+    {% else %}<p class="muto">Nessun pagamento o incasso scaduto.</p>{% endfor %}
+    <p><a href="{{ url_for('bilancio_scadenze') }}">Tutte le scadenze →</a></p>
+  </div>
+</aside>
+<script>
+(function(){
+  function apri(e){ e.preventDefault(); document.body.classList.add('drawer-aperto'); document.getElementById('drawer-scaduti').setAttribute('aria-hidden','false'); }
+  function chiudi(){ document.body.classList.remove('drawer-aperto'); document.getElementById('drawer-scaduti').setAttribute('aria-hidden','true'); }
+  document.querySelectorAll('[data-apri="scaduti"]').forEach(function(el){ el.addEventListener('click', apri); });
+  document.querySelectorAll('[data-chiudi]').forEach(function(el){ el.addEventListener('click', chiudi); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') chiudi(); });
+})();
+</script>
 </body>
 </html>
