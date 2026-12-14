@@ -13,7 +13,9 @@
   <div class="card kpi"><div class="lab">Totale</div><div class="val">{{ fa.totale|euro }}</div></div>
   <div class="card"><div class="muto">Collegamenti</div>
     <div>Commessa: {% if fa.commessa_id %}<a href="{{ url_for('commessa', cid=fa.commessa_id) }}">{{ fa.commessa }}</a>{% else %}–{% endif %}</div>
-    <div>Categoria: {{ fa.categoria or '–' }}</div>{% if fa.ddt %}<div class="muto">DDT {{ fa.ddt }}</div>{% endif %}
+    <div>Categoria: {{ fa.categoria or '–' }}</div>
+    <form method="post" action="{{ url_for('fattura_gruppo', fid=fa.id) }}" style="margin:4px 0">Gruppo di lavoro:
+      {% with gsel=fa.gruppo_lavoro_id, vuoto='da assegnare', attr='onchange=this.form.submit() style="padding:3px 6px;font-size:13px"' %}{% include "_select_gruppo.html" %}{% endwith %}</form>{% if fa.ddt %}<div class="muto">DDT {{ fa.ddt }}</div>{% endif %}
     <div class="muto">Da {{ fa.file_nome or 'inserimento a mano' }} ({{ fa.formato }})</div></div>
 </div>
 <div class="card"><h2>Righe</h2>

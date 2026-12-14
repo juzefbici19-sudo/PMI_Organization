@@ -107,7 +107,8 @@ def modifica_categoria(conn, cid: int, nome: str, gruppo: str, attiva: bool) -> 
 def registra(conn, *, data: str, categoria_id: int, importo: float, descrizione: str = "",
              controparte: str | None = None, pagato: bool = False, data_pagamento: str | None = None,
              iva_pct: float | None = None, metodo: str | None = None, commessa_id: int | None = None,
-             note: str | None = None, ricorrente_id: int | None = None) -> int:
+             note: str | None = None, ricorrente_id: int | None = None,
+             gruppo_lavoro_id: int | None = None) -> int:
     cat = conn.execute("SELECT tipo FROM categorie_bilancio WHERE id = ?", (categoria_id,)).fetchone()
     if cat is None:
         raise ValueError("Categoria non valida")
@@ -115,11 +116,11 @@ def registra(conn, *, data: str, categoria_id: int, importo: float, descrizione:
         raise ValueError("L'importo deve essere positivo: entrata o uscita lo decide la categoria.")
     mid = conn.execute(
         "INSERT INTO movimenti_bilancio (data, tipo, categoria_id, descrizione, importo, iva_pct, "
-        "controparte, commessa_id, metodo, pagato, data_pagamento, ricorrente_id, note) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "controparte, commessa_id, metodo, pagato, data_pagamento, ricorrente_id, note, gruppo_lavoro_id) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (data, cat["tipo"], categoria_id, descrizione, importo, iva_pct, controparte, commessa_id,
          metodo, 1 if pagato else 0, (data_pagamento or data) if pagato else None,
-         ricorrente_id, note),
+         ricorrente_id, note, gruppo_lavoro_id),
     ).lastrowid
     conn.commit()
     return mid
@@ -141,12 +142,13 @@ def elimina(conn, mid: int) -> None:
 
 def aggiungi_ricorrente(conn, *, descrizione: str, categoria_id: int, importo: float,
                         frequenza: int = 1, giorno: int = 1, dal: str, al: str | None = None,
-                        controparte: str | None = None, variabile: bool = False) -> int:
+                        controparte: str | None = None, variabile: bool = False,
+                        gruppo_lavoro_id: int | None = None) -> int:
     rid = conn.execute(
         "INSERT INTO voci_ricorrenti (descrizione, categoria_id, importo, frequenza, giorno, dal, al, "
-        "controparte, variabile) VALUES (?,?,?,?,?,?,?,?,?)",
+        "controparte, variabile, gruppo_lavoro_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (descrizione, categoria_id, importo, frequenza, giorno, dal, al or None, controparte,
-         1 if variabile else 0),
+         1 if variabile else 0, gruppo_lavoro_id),
     ).lastrowid
     conn.commit()
     return rid
@@ -215,8 +217,14 @@ def genera_ricorrenti(conn, anno: int, mese: int) -> int:
 
 # -------------------------------------------------------------------- report
 
-def movimenti(conn, dal: str, al: str, *, tipo: str | None = None,
-              categoria_id: int | None = None, solo_da_pagare: bool = False) -> list[sqlite3.Row]:
+def movimenti(conn, dal: str, al: str, **filtri) -> list[sqlite3.Row]:
+    """Movimenti del periodo con gruppo di lavoro, origine, imponibile e IVA (vedi gestione.py)."""
+    from .gestione import movimenti as _movimenti
+    return _movimenti(conn, dal, al, **filtri)
+
+
+def _movimenti_vecchio(conn, dal: str, al: str, *, tipo: str | None = None,
+                       categoria_id: int | None = None, solo_da_pagare: bool = False) -> list[sqlite3.Row]:
     sql = ("SELECT m.*, c.nome AS categoria, c.gruppo, co.numero AS commessa FROM movimenti_bilancio m "
            "JOIN categorie_bilancio c ON c.id = m.categoria_id "
            "LEFT JOIN commesse co ON co.id = m.commessa_id WHERE m.data BETWEEN ? AND ? ")
@@ -268,9 +276,15 @@ def andamento_annuale(conn, anno: int) -> list[dict]:
 
 
 def righe_excel(righe) -> list[dict]:
-    return [{"data": r["data"], "tipo": r["tipo"], "gruppo": r["gruppo"], "categoria": r["categoria"],
+    s = lambda r, v: (v or 0) if r["tipo"] == "entrata" else -(v or 0)
+    return [{"data": r["data"], "tipo": r["tipo"],
+             "gruppo_lavoro": (f"{r['gruppo_padre_nome']} › {r['gruppo_lavoro_nome']}" if r["gruppo_padre_nome"]
+                               else r["gruppo_lavoro_nome"]) or "",
+             "natura": r["natura"], "gruppo": r["gruppo"], "categoria": r["categoria"],
              "descrizione": r["descrizione"], "controparte": r["controparte"],
-             "commessa": r["commessa"], "importo": r["importo"] if r["tipo"] == "entrata" else -r["importo"],
+             "commessa": r["commessa"], "origine": r["origine"] + (f" {r['fattura_numero']}" if r["fattura_numero"] else ""),
+             "imponibile": s(r, r["imponibile"]), "iva": s(r, r["iva"]),
+             "importo": r["importo"] if r["tipo"] == "entrata" else -r["importo"],
              "pagato": "si" if r["pagato"] else "no", "data_pagamento": r["data_pagamento"]}
             for r in righe]
 

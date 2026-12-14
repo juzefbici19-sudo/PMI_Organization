@@ -4,6 +4,7 @@
 <div class="impostazioni">
 <div class="card menu-lat" style="align-self:start;padding:10px">
   <a href="{{ url_for('strumenti', sezione='ditta') }}" class="{{ 'attivo' if sezione=='ditta' }}">Dati della ditta</a>
+  <a href="{{ url_for('strumenti', sezione='gruppi') }}" class="{{ 'attivo' if sezione=='gruppi' }}">Gruppi di lavoro</a>
   <a href="{{ url_for('strumenti', sezione='file') }}" class="{{ 'attivo' if sezione=='file' }}">Importa file</a>
   <a href="{{ url_for('strumenti', sezione='backup') }}" class="{{ 'attivo' if sezione=='backup' }}">Backup e condivisione</a>
   <div class="muto" style="padding:10px 14px 4px">Altre impostazioni</div>
@@ -21,6 +22,25 @@
     <input type="hidden" name="torna" value="{{ url_for('strumenti', sezione='ditta') }}">
     {% for k, etichetta, valore in ditta %}<p><label>{{ etichetta }}<input name="{{ k }}" value="{{ valore }}"></label></p>{% endfor %}
     <button>Salva</button>
+  </form>
+</div>
+{% elif sezione == 'gruppi' %}
+<div class="card">
+  <h2>Gruppi di lavoro</h2>
+  <p class="muto">Ogni ricavo e ogni costo appartiene a un gruppo di lavoro, così vedi il margine di ognuno in <a href="{{ url_for('bilancio_gruppi') }}">Bilancio → Margini per gruppo</a>. Puoi aggiungere sottogruppi (es. Serramenti › PVC). Un gruppo usato non si cancella: si disattiva.</p>
+  <table><thead><tr><th>Nome</th><th>Sottogruppo di</th><th>Attivo</th><th class="n">Voci collegate</th><th></th></tr></thead><tbody>
+  {% for g in tutti_gruppi %}{% set fid = 'gr' ~ g.id %}<tr style="{{ 'opacity:.5' if not g.attivo }}">
+    <td>{{ '   › ' if g.livello }}<input form="{{ fid }}" name="nome" value="{{ g.nome }}" size="26"></td>
+    <td>{% if g.generale %}<span class="muto">gruppo dei costi generali</span><input type="hidden" form="{{ fid }}" name="padre_id" value="">{% else %}<select form="{{ fid }}" name="padre_id"><option value="">– (gruppo principale)</option>{% for p in tutti_gruppi if p.livello == 0 and p.id != g.id %}<option value="{{ p.id }}" {{ 'selected' if p.id == g.padre_id }}>{{ p.nome }}</option>{% endfor %}</select>{% endif %}</td>
+    <td><select form="{{ fid }}" name="attivo"><option value="1">sì</option><option value="0" {{ 'selected' if not g.attivo }}>no</option></select></td>
+    <td class="n">{{ uso_gruppi.get(g.id, 0) }}</td>
+    <td><form id="{{ fid }}" method="post" action="{{ url_for('impostazioni_gruppi') }}"><input type="hidden" name="id" value="{{ g.id }}"><button class="link">salva</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  <h2 style="margin-top:18px">Nuovo gruppo o sottogruppo</h2>
+  <form class="riga" method="post" action="{{ url_for('impostazioni_gruppi') }}">
+    <label>Nome<input name="nome" required placeholder="es. Serramenti PVC"></label>
+    <label>Sottogruppo di<select name="padre_id"><option value="">– (gruppo principale)</option>{% for p in tutti_gruppi if p.livello == 0 %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
+    <button>Aggiungi</button>
   </form>
 </div>
 {% elif sezione == 'file' %}

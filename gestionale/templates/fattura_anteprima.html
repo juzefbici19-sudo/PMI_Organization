@@ -97,6 +97,7 @@
     {% for tp, nome_tp in [('uscita', 'Uscite'), ('entrata', 'Entrate')] %}<optgroup label="{{ nome_tp }}">
     {% for cat in categorie if cat.tipo == tp %}<option value="{{ cat.id }}" {{ 'selected' if cat.id == an.categoria_id }}>{{ cat.gruppo }} · {{ cat.nome }}</option>{% endfor %}</optgroup>{% endfor %}
   </select></label></p>
+  <p><label>Gruppo di lavoro{% with gsel=op.gruppo_lavoro_id, vuoto='– (dalla commessa o da assegnare)' %}{% include "_select_gruppo.html" %}{% endwith %}</label></p>
   <p><label>Commessa (facoltativa)<input name="commessa" list="lista_comm" value="{{ op.commessa or '' }}" placeholder="es. 2421/2026"></label></p>
   <datalist id="lista_comm">{% for cm in commesse %}<option value="{{ cm.numero }}">{% endfor %}</datalist>
   {% if tipo == 'acquisto' %}
@@ -153,6 +154,11 @@
     {% else %}<p class="muto">Nessun prezzo cambia.</p>{% endif %}
     {% endif %}
 
+    {% if an.simili and op.registra_bilancio %}
+    <h2 style="margin-top:16px">Possibili doppioni nel Bilancio</h2>
+    <p>Queste voci, inserite prima, sembrano la stessa spesa della fattura. Con la spunta vengono <b>sostituite</b> dalle scadenze della fattura (se erano già pagate, il pagamento resta):</p>
+    <table>{% for s in an.simili %}<tr><td><input type="checkbox" name="collega_movimento" value="{{ s.id }}" checked></td><td>{{ s.data|data }}</td><td>{{ s.descrizione or s.categoria }}</td><td class="muto">{{ s.controparte or '' }}</td><td class="n">{{ s.importo|euro }}</td><td>{{ 'pagata' if s.pagato else 'da pagare' }}</td></tr>{% endfor %}</table>
+    {% endif %}
     <h2 style="margin-top:16px">Bilancio</h2>
     {% if op.registra_bilancio and cat_sel %}
       <p>{{ 'Da pagare' if cat_sel.tipo == 'uscita' else 'Da incassare' }}, categoria <b>{{ cat_sel.nome }}</b>:

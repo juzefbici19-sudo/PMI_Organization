@@ -30,6 +30,7 @@ from xml.etree import ElementTree as ET
 
 from . import bilancio as b
 from . import servizi as s
+from .gestione import simili_per_fattura
 
 TIPI_DOCUMENTO = {
     "TD01": "Fattura", "TD02": "Acconto su fattura", "TD03": "Acconto su parcella",
@@ -766,6 +767,9 @@ def analizza(conn, f: dict, tipo: str | None = None, soggetto_id: int | None = N
             "duplicata": duplicata(conn, f, tipo),
             "anagrafica": differenze_anagrafica(conn, tipo, contro, soggetto_id),
             "consigliato": consigliato, "soggetto_id": soggetto_id,
+            "simili": simili_per_fattura(
+                conn, "uscita" if (tipo == "acquisto") != (f.get("tipo_documento") == "TD04") else "entrata",
+                contro.get("nome"), f.get("scadenze") or [], f.get("totale"), f.get("data") or ""),
             "elenco_soggetti": conn.execute(f"SELECT id, nome, piva FROM {ANAGRAFICA[tipo]} "
                                             "ORDER BY nome").fetchall(),
             "prezzi": differenze_prezzi(f["righe"])}
@@ -776,7 +780,8 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
           crea_articoli: bool = True, carico_magazzino: str | None = None,
           aggiorna_anagrafica: bool = False, soggetto_id: int | None = None,
           file_percorso: str | None = None, note: str | None = None,
-          sostituisci_id: int | None = None) -> dict:
+          sostituisci_id: int | None = None, gruppo_lavoro_id: int | None = None,
+          sostituisci_movimenti: list[int] | None = None) -> dict:
     """Salva la fattura e la collega a Bilancio, prezzi fornitore, magazzino e commessa.
     Ogni riga con 'aggiorna' = True aggiorna il prezzo (e crea l'articolo se manca).
     Con sostituisci_id la fattura gia' in archivio viene aggiornata con questi dati:
@@ -786,6 +791,14 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
     if not f.get("numero") or not f.get("data"):
         raise ValueError("Numero e data della fattura sono obbligatori.")
     pagati: dict[str, str] = {}
+    # voci gia' nel Bilancio (inserite a mano) che sono questa stessa spesa: le sostituisce la fattura
+    pagati_simili: dict[float, str] = {}
+    for mid in sostituisci_movimenti or []:
+        m = conn.execute("SELECT * FROM movimenti_bilancio WHERE id = ? AND fattura_id IS NULL", (mid,)).fetchone()
+        if m is not None:
+            if m["pagato"]:
+                pagati_simili[round(m["importo"], 2)] = m["data_pagamento"] or m["data"]
+            conn.execute("DELETE FROM movimenti_bilancio WHERE id = ?", (mid,))
     if sostituisci_id:
         for sc in conn.execute("SELECT sf.data, m.data_pagamento FROM scadenze_fattura sf JOIN "
                                "movimenti_bilancio m ON m.id = sf.movimento_id WHERE sf.fattura_id = ? "
@@ -818,12 +831,13 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
             "INSERT INTO fatture (tipo, tipo_documento, numero, data, controparte, controparte_piva, "
             "controparte_cf, controparte_indirizzo, fornitore_id, cliente_id, commessa_id, categoria_id, "
             "imponibile, imposta, totale, ddt, formato, file_nome, file_sha256, file_percorso, "
-            "caricamento_id, note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "caricamento_id, note, gruppo_lavoro_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (tipo, f.get("tipo_documento") or "TD01", f["numero"].strip(), f["data"],
              contro.get("nome"), contro.get("piva"), contro.get("cf"), contro.get("indirizzo"),
              fid_forn, cliente_id, commessa_id, categoria_id, f.get("imponibile"), f.get("imposta"),
              f.get("totale"), ", ".join(f.get("ddt") or []) or None, f.get("formato") or "Manuale",
-             f.get("file_nome"), f.get("file_sha256"), file_percorso, car, note)).lastrowid
+             f.get("file_nome"), f.get("file_sha256"), file_percorso, car, note,
+             gruppo_lavoro_id)).lastrowid
         nome_forn = conn.execute("SELECT nome FROM fornitori WHERE id = ?",
                                  (fid_forn,)).fetchone()["nome"] if fid_forn else None
         for r in f["righe"]:
@@ -885,17 +899,20 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
                                    (categoria_id,)).fetchone()
                 mid = conn.execute(
                     "INSERT INTO movimenti_bilancio (data, tipo, categoria_id, descrizione, importo, "
-                    "controparte, commessa_id, metodo, pagato, data_pagamento, note) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "controparte, commessa_id, metodo, pagato, data_pagamento, note, fattura_id, imponibile) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (sc["data"], cat["tipo"], categoria_id, f"{etichetta} {f['numero']} del "
                      f"{datetime.fromisoformat(f['data']).strftime('%d/%m/%Y')}", abs(sc["importo"]),
                      contro.get("nome"), commessa_id, sc.get("modalita") or None,
-                     1 if sc["data"] in pagati else 0, pagati.pop(sc["data"], None),
-                     f"fattura:{fid}")).lastrowid
+                     1 if (sc["data"] in pagati or round(abs(sc["importo"]), 2) in pagati_simili) else 0,
+                     pagati.pop(sc["data"], None) or pagati_simili.pop(round(abs(sc["importo"]), 2), None),
+                     f"fattura:{fid}", fid, 0)).lastrowid
             conn.execute("INSERT INTO scadenze_fattura (fattura_id, data, importo, modalita, iban, "
                          "movimento_id) VALUES (?,?,?,?,?,?)",
                          (fid, sc["data"], sc["importo"], sc.get("modalita"), sc.get("iban"), mid))
             esito["scadenze"] += 1
+        from .gestione import imposta_imponibile_fatture
+        imposta_imponibile_fatture(conn, fid)
         if pagati:
             esito["avvisi"].append("Alcuni pagamenti già registrati avevano una scadenza che non c'è più: "
                                    "controlla le scadenze di questa fattura nel Bilancio.")
@@ -994,11 +1011,11 @@ def dettaglio(conn, fid: int):
     if fa is None:
         return None, [], []
     righe = conn.execute("SELECT r.*, a.um AS articolo_um FROM righe_fattura r "
-                         "LEFT JOIN articoli a ON a.id = r.articolo_id WHERE fattura_id = ? ORDER BY r.id",
+                         "LEFT JOIN articoli a ON a.id = r.articolo_id WHERE r.fattura_id = ? ORDER BY r.id",
                          (fid,)).fetchall()
     scad = conn.execute("SELECT sf.*, m.pagato, m.data_pagamento FROM scadenze_fattura sf "
                         "LEFT JOIN movimenti_bilancio m ON m.id = sf.movimento_id "
-                        "WHERE fattura_id = ? ORDER BY sf.data", (fid,)).fetchall()
+                        "WHERE sf.fattura_id = ? ORDER BY sf.data", (fid,)).fetchall()
     return fa, righe, scad
 
 

@@ -21,6 +21,7 @@
     <label>Dal<input type="date" name="dal" value="{{ oggi[:8] }}01" required></label>
     <label>Al (facoltativo)<input type="date" name="al"></label>
     <label>Fornitore<input name="controparte" size="14"></label>
+    <label>Gruppo di lavoro{% with gsel=0 %}{% include "_select_gruppo.html" %}{% endwith %}</label>
     <button>Aggiungi</button>
   </form>
 </div>

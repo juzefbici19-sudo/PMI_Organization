@@ -34,9 +34,11 @@
     <input type="hidden" name="torna" value="{{ torna }}">
     <label>Data (anche futura)<input type="date" name="data" value="{{ oggi }}" required></label>
     <label>Categoria{% with sel=0 %}{% include "_select_categoria.html" %}{% endwith %}</label>
-    <label>Importo €<input name="importo" required size="9" placeholder="0,00"></label>
+    <label>Totale €<input name="importo" required size="9" placeholder="0,00"></label>
     <label>Descrizione<input name="descrizione" size="22"></label>
     <label>Fornitore / cliente<input name="controparte" size="16"></label>
+    <label>Gruppo di lavoro{% with gsel=0 %}{% include "_select_gruppo.html" %}{% endwith %}</label>
+    <label>IVA %<select name="iva_pct"><option value="">nessuna / non so</option><option>22</option><option>10</option><option>4</option></select></label>
     <label>Commessa<select name="commessa_id"><option value="">–</option>{% for co in commesse %}<option value="{{ co.id }}">{{ co.numero }}</option>{% endfor %}</select></label>
     <label>Pagamento<select name="metodo"><option value="">–</option><option>Bonifico</option><option>Carta</option><option>Contanti</option><option>RID / addebito</option><option>Assegno</option><option>Riba</option></select></label>
     <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="pagato" value="1" checked> già pagato / incassato</label>
@@ -84,13 +86,20 @@
     <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">
     <label>Tipo<select name="tipo"><option value="">Tutti</option><option value="entrata" {{ 'selected' if tipo=='entrata' }}>Entrate</option><option value="uscita" {{ 'selected' if tipo=='uscita' }}>Uscite</option></select></label>
     <label>Categoria{% with sel=cat, facoltativa=true %}{% include "_select_categoria.html" %}{% endwith %}</label>
+    <label>Gruppo di lavoro{% with gsel=gruppo, nome_campo='gruppo', vuoto='Tutti', con_da_assegnare=true %}{% include "_select_gruppo.html" %}{% endwith %}</label>
+    <label>Costo<select name="natura"><option value="">Tutti</option>{% for k, v in [('ricavo','Ricavi'),('diretto','Costi diretti'),('indiretto','Costi indiretti'),('escluso','Non costi (IVA…)')] %}<option value="{{ k }}" {{ 'selected' if natura==k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Origine<select name="origine"><option value="">Tutte</option>{% for k in ['manuale','fattura','ricorrente','busta paga'] %}<option {{ 'selected' if origine==k }}>{{ k }}</option>{% endfor %}</select></label>
     <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="da_pagare" value="1" {{ 'checked' if da_pagare }}> solo da pagare / incassare</label>
     <button>Filtra</button>
   </form>
-  <table style="margin-top:12px"><thead><tr><th>Data</th><th>Categoria</th><th>Descrizione</th><th>Fornitore / cliente</th><th>Commessa</th><th class="n">Importo</th><th>Stato</th><th></th></tr></thead><tbody>
+  <table style="margin-top:12px"><thead><tr><th>Data</th><th>Gruppo · categoria</th><th>Descrizione</th><th>Fornitore / cliente</th><th>Documento</th><th class="n">Imponibile</th><th class="n">IVA</th><th class="n">Totale</th><th>Stato</th><th></th></tr></thead><tbody>
   {% for r in righe %}<tr>
-    <td>{{ r.data|data }}</td><td>{{ r.categoria }}<div class="muto">{{ r.gruppo }}</div></td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id and not r.da_confermare %} <span class="etichetta">ricorrente</span>{% endif %} {% include "_conferma.html" %}</td>
-    <td>{{ r.controparte or '' }}</td><td>{{ r.commessa or '' }}</td>
+    <td>{{ r.data|data }}</td><td><form method="post" action="{{ url_for('bilancio_gruppo', mid=r.id) }}" style="margin:0"><input type="hidden" name="torna" value="{{ torna }}">
+      {% with gsel=r.gruppo_lavoro, vuoto='gruppo da assegnare', attr='onchange=this.form.submit() style="padding:3px 6px;font-size:13px;max-width:190px' ~ (';color:#8a6100' if not r.gruppo_lavoro else '') ~ '"' %}{% include "_select_gruppo.html" %}{% endwith %}</form>
+      <div>{{ r.categoria }}</div><div class="muto">{{ {'ricavo':'ricavo','diretto':'costo diretto','indiretto':'costo indiretto','escluso':'non è un costo'}[r.natura] }}</div></td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id and not r.da_confermare %} <span class="etichetta">ricorrente</span>{% endif %} {% include "_conferma.html" %}</td>
+    <td>{{ r.controparte or '' }}{% if r.commessa %}<div class="muto">commessa {{ r.commessa }}</div>{% endif %}</td>
+    <td>{% if r.fattura_id %}<a href="{{ url_for('fattura', fid=r.fattura_id) }}">fattura {{ r.fattura_numero }}</a>{% else %}<span class="muto">{{ r.origine }}</span>{% endif %}</td>
+    <td class="n">{{ r.imponibile|euro }}</td><td class="n muto">{{ r.iva|euro if r.iva else '' }}</td>
     <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td>
     <td>{% if r.pagato %}<span class="etichetta" style="background:#e6f4ea;color:#1e7b45">{{ 'incassato' if r.tipo=='entrata' else 'pagato' }}</span>
         {% else %}<span class="etichetta" style="background:{{ '#fce8e6' if r.data < oggi else '#fff4d6' }};color:{{ '#b3261e' if r.data < oggi else '#8a6100' }}">{{ 'scaduto' if r.data < oggi else 'da ' ~ ('incassare' if r.tipo=='entrata' else 'pagare') }}</span>{% endif %}</td>
@@ -98,7 +107,7 @@
       <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="valore" value="{{ '0' if r.pagato else '1' }}"><button class="link">{{ 'annulla' if r.pagato else ('segna incassato' if r.tipo=='entrata' else 'segna pagato') }}</button></form>
       · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" onsubmit="return confirm('Eliminare questa voce?')"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form>
     </td></tr>
-  {% else %}<tr><td colspan="8" class="muto">Nessun movimento.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="10" class="muto">Nessun movimento.</td></tr>{% endfor %}
   </tbody></table>
 </div>
 {% endblock %}

@@ -17,6 +17,7 @@ from . import bilancio as b
 from . import dipendenti as dp
 from . import archivio_db as adb
 from . import fatture as fa
+from . import gestione as ge
 from . import materiali as m
 from . import servizi as s
 from .db import DB_PREDEFINITO, connetti
@@ -80,7 +81,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def globali():
         a = date.today().year
         return {"oggi": date.today().isoformat(), "FAMIGLIE": FAMIGLIE, "UM": UM,
-                "ANNI": list(range(a - 5, a + 6)),
+                "ANNI": list(range(a - 5, a + 6)), "GRUPPI_LAVORO": ge.gruppi(db()), "NATURE": ge.NATURE,
                 "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall()}
 
     def salva_upload(f) -> Path:
@@ -399,8 +400,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     @app.route("/commesse")
     def commesse():
         righe = db().execute(
-            "SELECT c.*, COUNT(d.id) AS versioni, MAX(d.data_documento) AS ultima "
+            "SELECT c.*, COUNT(d.id) AS versioni, MAX(d.data_documento) AS ultima, g.nome AS gruppo_lavoro "
             "FROM commesse c LEFT JOIN distinte d ON d.commessa_id = c.id "
+            "LEFT JOIN gruppi_lavoro g ON g.id = c.gruppo_lavoro_id "
             "GROUP BY c.id ORDER BY c.id DESC").fetchall()
         return render_template("commesse.html", righe=righe)
 
@@ -411,8 +413,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         if co is None:
             return redirect(url_for("commesse"))
         if request.method == "POST":
-            c.execute("UPDATE commesse SET cliente = ?, note = ? WHERE id = ?",
-                      (request.form.get("cliente"), request.form.get("note"), cid))
+            c.execute("UPDATE commesse SET cliente = ?, note = ?, gruppo_lavoro_id = ? WHERE id = ?",
+                      (request.form.get("cliente"), request.form.get("note"),
+                       int(request.form["gruppo_lavoro_id"]) if request.form.get("gruppo_lavoro_id") else None, cid))
             c.commit()
             flash("Commessa aggiornata.", "ok")
             return redirect(url_for("commessa", cid=cid))
@@ -463,8 +466,12 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         tipo = request.args.get("tipo") or None
         cat = int(request.args.get("categoria") or 0) or None
         da_pagare = bool(request.args.get("da_pagare"))
+        gruppo = int(request.args.get("gruppo") or 0) or None
+        natura = request.args.get("natura") or None
+        origine = request.args.get("origine") or None
         tutte = b.movimenti(c, dal, al)
-        righe = b.movimenti(c, dal, al, tipo=tipo, categoria_id=cat, solo_da_pagare=da_pagare)
+        righe = b.movimenti(c, dal, al, tipo=tipo, categoria_id=cat, solo_da_pagare=da_pagare,
+                            gruppo_id=gruppo, natura=natura, origine=origine)
         scadute = c.execute(
             "SELECT COUNT(*), COALESCE(SUM(importo),0) FROM movimenti_bilancio "
             "WHERE pagato = 0 AND tipo = 'uscita' AND data < ?", (date.today().isoformat(),)).fetchone()
@@ -475,6 +482,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             "bilancio.html", prossime=prossime, anno=anno, mese=mese, MESI=MESI, righe=righe, tot=b.totali(tutte),
             gruppi=b.per_gruppo(tutte), andamento=b.andamento_annuale(c, anno),
             categorie=b.categorie(c), tipo=tipo or "", cat=cat or 0, da_pagare=da_pagare,
+            gruppo=gruppo or 0, natura=natura or "", origine=origine or "",
             scadute=scadute,
             da_confermare=c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE da_confermare = 1 "
                                     "AND data <= ?", (date.today().isoformat(),)).fetchone()[0],
@@ -495,7 +503,13 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         c = db()
         f = request.form
         try:
+            if not f.get("conferma_doppione"):
+                cat = c.execute("SELECT tipo FROM categorie_bilancio WHERE id = ?", (int(f["categoria_id"]),)).fetchone()
+                simili = ge.simili_manuale(c, cat["tipo"], _float(f["importo"]), f["data"], f.get("controparte"))
+                if simili:
+                    return render_template("bilancio_doppione.html", simili=simili, campi=f)
             b.registra(c, data=f["data"], categoria_id=int(f["categoria_id"]),
+                       gruppo_lavoro_id=int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None,
                        importo=_float(f["importo"]), descrizione=f.get("descrizione", "").strip(),
                        controparte=f.get("controparte") or None, pagato=bool(f.get("pagato")),
                        iva_pct=_float(f["iva_pct"]) if f.get("iva_pct") else None,
@@ -511,6 +525,21 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def bilancio_pagato(mid):
         b.segna_pagato(db(), mid, request.form.get("valore") == "1")
         return _torna()
+
+    @app.route("/bilancio/<int:mid>/gruppo", methods=["POST"])
+    def bilancio_gruppo(mid):
+        g_id = request.form.get("gruppo_lavoro_id")
+        ge.assegna_gruppo(db(), mid, int(g_id) if g_id else None)
+        return _torna()
+
+    @app.route("/fatture/<int:fid>/gruppo", methods=["POST"])
+    def fattura_gruppo(fid):
+        c = db()
+        g_id = request.form.get("gruppo_lavoro_id")
+        c.execute("UPDATE fatture SET gruppo_lavoro_id = ? WHERE id = ?", (int(g_id) if g_id else None, fid))
+        c.commit()
+        flash("Gruppo di lavoro aggiornato.", "ok")
+        return redirect(url_for("fattura", fid=fid))
 
     @app.route("/bilancio/<int:mid>/conferma", methods=["POST"])
     def bilancio_conferma(mid):
@@ -547,6 +576,22 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             flash(f"Caricate {n} voci di esempio (descrizione che inizia con [ESEMPIO]). "
                   "Si tolgono con il pulsante 'Elimina dati di esempio'.", "ok")
         return redirect(url_for("bilancio", anno=date.today().year, mese=0))
+
+    @app.route("/bilancio/gruppi")
+    def bilancio_gruppi():
+        c = db()
+        anno, mese, dal, al = _periodo()
+        return render_template("bilancio_gruppi.html", anno=anno, mese=mese, MESI=MESI,
+                               m=ge.margini_per_gruppo(c, dal, al))
+
+    @app.route("/bilancio/excel-gruppi")
+    def bilancio_gruppi_excel():
+        anno, mese, dal, al = _periodo()
+        m = ge.margini_per_gruppo(db(), dal, al)
+        righe = [{"gruppo": g["nome"], "ricavi": g["ricavi"], "costi_diretti": g["diretti"],
+                  "margine_contribuzione": g["margine"], "costi_indiretti": g["indiretti"],
+                  "importo": g["margine"] - g["indiretti"]} for g in m["gruppi"]]
+        return _excel(righe, f"margini_gruppi_{anno}{'-%02d' % mese if mese else ''}.xlsx", "Margini per gruppo")
 
     @app.route("/bilancio/scadenze")
     def bilancio_scadenze():
@@ -599,7 +644,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                         importo=_float(f["importo"]), frequenza=int(f["frequenza"]),
                         giorno=int(f.get("giorno") or 1), dal=f["dal"], al=f.get("al") or None,
                         controparte=f.get("controparte") or None,
-                        variabile=f.get("variabile") == "1")
+                        variabile=f.get("variabile") == "1",
+                        gruppo_lavoro_id=int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None)
                     flash("Spesa ricorrente aggiunta. Usa 'Crea spese fisse future' in Scadenze "
                           "per metterla nei prossimi mesi.", "ok")
             except Exception as e:
@@ -622,9 +668,15 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 if f.get("id"):
                     b.modifica_categoria(c, int(f["id"]), f["nome"], f.get("gruppo", ""),
                                          bool(f.get("attiva")))
+                    if f.get("natura") in ge.NATURE:
+                        c.execute("UPDATE categorie_bilancio SET natura = ? WHERE id = ?", (f["natura"], int(f["id"])))
+                        c.commit()
                     flash("Categoria aggiornata.", "ok")
                 else:
-                    b.aggiungi_categoria(c, f["nome"], f["tipo"], f.get("gruppo", ""))
+                    nid = b.aggiungi_categoria(c, f["nome"], f["tipo"], f.get("gruppo", ""))
+                    if f.get("natura") in ge.NATURE:
+                        c.execute("UPDATE categorie_bilancio SET natura = ? WHERE id = ?", (f["natura"], nid))
+                        c.commit()
                     flash("Categoria aggiunta.", "ok")
             except Exception as e:
                 flash(f"Errore: {e}", "errore")
@@ -906,7 +958,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                            commessa=f.get("commessa") or None, registra_bilancio=bool(f.get("registra_bilancio")),
                            aggiorna_prezzi=bool(f.get("aggiorna_prezzi")), crea_articoli=bool(f.get("crea_articoli")),
                            carico_magazzino=f.get("carico_magazzino") or None,
-                           soggetto_id=int(f["soggetto_id"]) if f.get("soggetto_id") else None)
+                           soggetto_id=int(f["soggetto_id"]) if f.get("soggetto_id") else None,
+                           gruppo_lavoro_id=int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None)
             if f.get("azione") == "salva":
                 # scelte del popup sui prezzi: aggiorna / non aggiornare / valore a mano
                 for idx, r in enumerate(dati["righe"]):
@@ -923,6 +976,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     dup = fa.duplicata(c, dati, tipo)
                     esito = fa.salva(c, dati, aggiorna_anagrafica=bool(f.get("aggiorna_anagrafica")),
                                      sostituisci_id=dup["id"] if dup is not None and f.get("aggiorna_esistente") else None,
+                                     sostituisci_movimenti=[int(x) for x in f.getlist("collega_movimento")],
                                      file_percorso=originale.get("file_percorso"), **opzioni)
                 except fa.FatturaDuplicata as e:
                     flash(str(e), "avviso")
@@ -1054,10 +1108,13 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def strumenti(sezione="backup"):
         c = db()
         cart = _cartella_dati()
-        if sezione not in ("backup", "ditta", "file"):
+        if request.args.get("errore"):
+            flash(request.args["errore"], "errore")
+        if sezione not in ("backup", "ditta", "file", "gruppi"):
             sezione = "backup"
         return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c),
                                ditta=[(k, e, fa.impostazione(c, k)) for k, e in fa.CAMPI_DITTA],
+                               tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
                                copie=adb.copie_sicurezza(cart / "copie_sicurezza"),
                                percorso_db=str(Path(app.config["DB"]).resolve()) if app.config["DB"] != ":memory:" else "")
 
@@ -1068,6 +1125,17 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         f = adb.esporta(db(), Path(tempfile.mkdtemp()), con_file=archivio if con_file else None)
         return send_file(io.BytesIO(f.read_bytes()), as_attachment=True, download_name=f.name,
                          mimetype="application/zip" if f.suffix == ".zip" else "application/octet-stream")
+
+    @app.route("/impostazioni/gruppi", methods=["POST"])
+    def impostazioni_gruppi():
+        f = request.form
+        try:
+            ge.salva_gruppo(db(), f.get("nome", ""), int(f["padre_id"]) if f.get("padre_id") else None,
+                            int(f["id"]) if f.get("id") else None, attivo=f.get("attivo", "1") == "1")
+            flash("Gruppo salvato.", "ok")
+        except Exception as e:
+            flash(f"Errore: {e}", "errore")
+        return redirect(url_for("strumenti", sezione="gruppi"))
 
     @app.route("/impostazioni/condividi", methods=["POST"])
     def strumenti_condividi():

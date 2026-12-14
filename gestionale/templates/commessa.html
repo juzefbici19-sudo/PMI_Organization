@@ -38,6 +38,7 @@
   <h2>Dati commessa</h2>
   <form method="post">
     <p><label>Cliente<input name="cliente" value="{{ co.cliente or '' }}"></label></p>
+    <p><label>Gruppo di lavoro{% with gsel=co.gruppo_lavoro_id %}{% include "_select_gruppo.html" %}{% endwith %}</label></p>
     <p><label>Note<textarea name="note" rows="3">{{ co.note or '' }}</textarea></label></p>
     <button>Salva</button>
   </form>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titolo %}Possibile doppione{% endblock %}
+{% block corpo %}
+<h1>Bilancio</h1>
+<dialog class="popup" id="popup">
+  <div class="testa">Questa voce c'è forse già</div>
+  <div class="corpo">
+    <p>Stai aggiungendo <b>{{ campi.importo }} €</b> del {{ campi.data|data }}{% if campi.controparte %} ({{ campi.controparte }}){% endif %}. Nel Bilancio ci sono già voci con lo stesso importo in date vicine:</p>
+    <table><thead><tr><th>Data</th><th>Descrizione</th><th>Fornitore / cliente</th><th>Documento</th><th class="n">Totale</th></tr></thead><tbody>
+    {% for s in simili %}<tr><td>{{ s.data|data }}</td><td>{{ s.descrizione or s.categoria }}</td><td>{{ s.controparte or '' }}</td>
+      <td>{% if s.fattura_id %}<a href="{{ url_for('fattura', fid=s.fattura_id) }}" target="_blank">fattura {{ s.fattura_numero }}</a>{% else %}{{ s.origine }}{% endif %}</td><td class="n">{{ s.importo|euro }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="muto">Se è la stessa spesa, annulla: è già registrata. Se è un'altra, aggiungila comunque.</p>
+  </div>
+  <div class="piede">
+    <form method="post" action="{{ url_for('bilancio_movimento') }}" style="display:flex;gap:10px">
+      {% for k, v in campi.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <input type="hidden" name="conferma_doppione" value="1">
+      <a class="bottone secondario" href="{{ campi.torna or url_for('bilancio') }}">Annulla</a>
+      <button>Aggiungi comunque</button>
+    </form>
+  </div>
+</dialog>
+<script>document.getElementById('popup').showModal();</script>
+{% endblock %}

@@ -23,4 +23,6 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     inizializza(conn)
     migra(conn)
     migra_fatture(conn)
+    from .gestione import migra as migra_gestione
+    migra_gestione(conn)
     return conn
