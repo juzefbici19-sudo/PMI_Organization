@@ -87,7 +87,11 @@
     <tr><td>Subtotale</td><td class="n" id="t-sub">{{ t.subtotale|euro }}</td></tr>
     <tr><td>Sconto <input name="sconto_pct" id="sconto" value="{{ p.sconto_pct|num(2) }}" inputmode="decimal" style="width:64px;padding:2px 6px;font-size:13px"> %</td><td class="n" id="t-sconto">{{ t.sconto|euro }}</td></tr>
     <tr><td>Imponibile</td><td class="n" id="t-imp">{{ t.imponibile|euro }}</td></tr>
-    <tr><td>IVA <select name="iva_pct" id="iva" style="width:auto;padding:2px 6px;font-size:13px">{% for a in ALIQUOTE %}<option value="{{ a }}" {{ 'selected' if a == p.iva_pct }}>{{ a }}%</option>{% endfor %}</select></td><td class="n" id="t-iva">{{ t.iva|euro }}</td></tr>
+    <tr><td colspan="2" style="padding-bottom:0">IVA <select name="aliquota_id" id="iva" style="width:100%;padding:3px 6px;font-size:13px;margin-top:2px">
+      {% if not p.aliquota_id %}<option value="" data-pct="{{ p.iva_pct }}" selected>{{ p.iva_pct|num(0) }}% (da scegliere dalla tabella)</option>{% endif %}
+      {% for a in ALIQUOTE_IVA %}<option value="{{ a.id }}" data-pct="{{ a.pct }}" data-cond="{{ a.condizione or '' }}" {{ 'selected' if a.id == p.aliquota_id }}>{{ a.pct|num(0) }}% · {{ a.descrizione }}</option>{% endfor %}</select>
+      <div class="muto" id="iva-cond" style="font-size:12px;margin-top:4px">{{ p.iva_condizione or '' }}</div></td></tr>
+    <tr><td></td><td class="n" id="t-iva">{{ t.iva|euro }}</td></tr>
     <tr class="g"><td>Totale</td><td class="n" id="t-tot">{{ t.totale|euro }}</td></tr>
   </tbody></table>
   <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--bordo)">
@@ -132,7 +136,9 @@
       if (!del) { sub += q * (p || 0); costo += q * (c || 0); }
     });
     var sc = Math.round(sub * (num(document.getElementById('sconto').value) || 0)) / 100, imp = sub - sc;
-    var iva = Math.round(imp * (num(document.getElementById('iva').value) || 0)) / 100;
+    var sel = document.getElementById('iva'), opt = sel.options[sel.selectedIndex];
+    document.getElementById('iva-cond').textContent = opt ? (opt.dataset.cond || '') : '';
+    var iva = Math.round(imp * (parseFloat(opt ? opt.dataset.pct : 0) || 0)) / 100;
     document.getElementById('t-sub').textContent = euro(sub); document.getElementById('t-sconto').textContent = euro(sc);
     document.getElementById('t-imp').textContent = euro(imp); document.getElementById('t-iva').textContent = euro(iva);
     document.getElementById('t-tot').textContent = euro(imp + iva); document.getElementById('t-costo').textContent = euro(costo);
@@ -141,7 +147,7 @@
     tm.className = m >= 0 ? 'pos' : 'neg';
   }
   f.addEventListener('input', function(e){ if (e.target.closest('tr.nuova')) return; ricalcola(); document.getElementById('avviso-modifiche').style.display = ''; });
-  f.addEventListener('change', function(e){ if (e.target.matches('[data-del]')) ricalcola(); });
+  f.addEventListener('change', function(e){ if (e.target.matches('[data-del]') || e.target.id === 'iva') { ricalcola(); document.getElementById('avviso-modifiche').style.display = ''; } });
   ricalcola();
   var cod = document.getElementById('n-codice');
   cod.addEventListener('change', function(){

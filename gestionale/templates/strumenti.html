@@ -5,6 +5,7 @@
 <div class="card menu-lat" style="align-self:start;padding:10px">
   <a href="{{ url_for('strumenti', sezione='ditta') }}" class="{{ 'attivo' if sezione=='ditta' }}">Dati della ditta</a>
   <a href="{{ url_for('strumenti', sezione='gruppi') }}" class="{{ 'attivo' if sezione=='gruppi' }}">Gruppi di lavoro</a>
+  <a href="{{ url_for('strumenti', sezione='iva') }}" class="{{ 'attivo' if sezione=='iva' }}">Aliquote IVA</a>
   <a href="{{ url_for('strumenti', sezione='file') }}" class="{{ 'attivo' if sezione=='file' }}">Importa file</a>
   <a href="{{ url_for('strumenti', sezione='backup') }}" class="{{ 'attivo' if sezione=='backup' }}">Backup e condivisione</a>
   <div class="muto" style="padding:10px 14px 4px">Altre impostazioni</div>
@@ -40,6 +41,33 @@
   <form class="riga" method="post" action="{{ url_for('impostazioni_gruppi') }}">
     <label>Nome<input name="nome" required placeholder="es. Serramenti PVC"></label>
     <label>Sottogruppo di<select name="padre_id"><option value="">– (gruppo principale)</option>{% for p in tutti_gruppi if p.livello == 0 %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
+    <button>Aggiungi</button>
+  </form>
+</div>
+{% elif sezione == 'iva' %}
+<div class="card">
+  <h2>Aliquote IVA</h2>
+  <p class="muto">Sono le aliquote che scegli nei preventivi, ognuna con quando si applica. Le regole cambiano negli anni: per una regola nuova non modificare quella vecchia, aggiungine una con la sua data di inizio e metti la data di fine su quella superata. I preventivi già fatti tengono la loro percentuale. Il gestionale non decide da solo: la scelta resta tua, meglio se confermata dal commercialista.</p>
+  <table><thead><tr><th class="n">%</th><th>Descrizione e quando si applica</th><th>Valida dal</th><th>al</th><th>Attiva</th><th class="n">Preventivi</th><th></th></tr></thead><tbody>
+  {% for a in aliquote_iva %}{% set fid = 'iva' ~ a.id %}<tr style="{{ 'opacity:.5' if not a.attiva }}">
+    <td><input form="{{ fid }}" name="pct" value="{{ a.pct|num(0) if a.pct == a.pct|int else a.pct|num(2) }}" style="width:58px;text-align:right"></td>
+    <td style="min-width:440px;width:55%"><input form="{{ fid }}" name="descrizione" value="{{ a.descrizione }}" style="margin-bottom:4px;width:100%;box-sizing:border-box"><textarea form="{{ fid }}" name="condizione" rows="3" style="font-size:13px;width:100%;box-sizing:border-box">{{ a.condizione or '' }}</textarea></td>
+    <td><input form="{{ fid }}" type="date" name="valida_dal" value="{{ a.valida_dal or '' }}"></td>
+    <td><input form="{{ fid }}" type="date" name="valida_al" value="{{ a.valida_al or '' }}"></td>
+    <td><select form="{{ fid }}" name="attiva"><option value="1">sì</option><option value="0" {{ 'selected' if not a.attiva }}>no</option></select></td>
+    <td class="n">{{ uso_aliquote.get(a.id, 0) }}</td>
+    <td><form id="{{ fid }}" method="post" action="{{ url_for('impostazioni_iva') }}"><input type="hidden" name="id" value="{{ a.id }}"><input type="hidden" name="ordine" value="{{ a.ordine }}"><button class="link">salva</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  <h2 style="margin-top:18px">Nuova aliquota</h2>
+  <form method="post" action="{{ url_for('impostazioni_iva') }}">
+    <div class="riga" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label>%<input name="pct" required inputmode="decimal" style="width:70px"></label>
+      <label style="flex:1;min-width:220px">Descrizione<input name="descrizione" required placeholder="es. Ridotta 4% per Legge 104 (dal 2027)"></label>
+      <label>Valida dal<input type="date" name="valida_dal"></label>
+      <label>al<input type="date" name="valida_al"></label>
+    </div>
+    <p><label>Quando si applica<textarea name="condizione" rows="2" placeholder="es. documentazione richiesta, tipo di immobile, norma di riferimento"></textarea></label></p>
+    <input type="hidden" name="ordine" value="{{ (aliquote_iva|map(attribute='ordine')|max or 0) + 1 if aliquote_iva else 1 }}">
     <button>Aggiungi</button>
   </form>
 </div>

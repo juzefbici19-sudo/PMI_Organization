@@ -657,7 +657,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 cid = int(f["commessa_id"]) if f.get("commessa_id") else None
                 pid = pv.crea(c, numero=f.get("numero"), cliente=f.get("cliente", "").strip() or None,
                               oggetto=f.get("oggetto", "").strip() or None, commessa_id=cid,
-                              iva_pct=_num(f.get("iva_pct"), 22),
+                              aliquota_id=int(f["aliquota_id"]) if f.get("aliquota_id") else None,
                               condizioni=fa.impostazione(c, "condizioni_preventivo") or None)
                 n = 0
                 if cid and f.get("da_distinta") and c.execute("SELECT 1 FROM distinte WHERE commessa_id = ?",
@@ -673,7 +673,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         conteggi = {r[0]: r[1] for r in c.execute("SELECT stato, COUNT(*) FROM preventivi GROUP BY stato")}
         return render_template("preventivi.html", righe=pv.elenco(c, stato or None, q), stato=stato, q=q,
                                STATI=pv.STATI, NOMI_STATI=pv.NOMI_STATI, conteggi=conteggi,
-                               prossimo=pv.prossimo_numero(c), ALIQUOTE=pv.ALIQUOTE,
+                               prossimo=pv.prossimo_numero(c), ALIQUOTE_IVA=pv.aliquote(c),
                                commessa_sel=int(request.args.get("commessa") or 0),
                                commesse=c.execute("SELECT c.id, c.numero, c.cliente, EXISTS(SELECT 1 FROM distinte d "
                                                   "WHERE d.commessa_id = c.id) AS ha_distinta FROM commesse c "
@@ -696,8 +696,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                         "cliente": f.get("cliente", "").strip() or None, "oggetto": f.get("oggetto", "").strip() or None,
                         "indirizzo": f.get("indirizzo", "").strip() or None, "data": f.get("data") or p["data"],
                         "validita_giorni": int(f.get("validita_giorni") or 30), "sconto_pct": _num(f.get("sconto_pct"), 0),
-                        "iva_pct": _num(f.get("iva_pct"), 22), "condizioni": f.get("condizioni") or None,
+                        "iva_pct": p["iva_pct"], "condizioni": f.get("condizioni") or None,
                         "note": f.get("note") or None})
+                    if f.get("aliquota_id"):
+                        pv.imposta_aliquota(c, pid, int(f["aliquota_id"]))
                     ids = f.getlist("r_id")
                     pv.salva_righe(c, pid, [{
                         "id": int(rid), "ordine": i, "tipo": f.get(f"r_tipo_{rid}", "materiale"),
@@ -740,7 +742,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             return redirect(url_for("preventivo", pid=pid) + ("#righe" if azione in ("aggiungi", "ricarico", "distinta") else ""))
         return render_template("preventivo.html", p=p, righe=pv.righe(c, pid), t=pv.totali(c, pid),
                                STATI=pv.STATI, NOMI_STATI=pv.NOMI_STATI, TIPI=pv.TIPI, NOMI_TIPI=pv.NOMI_TIPI,
-                               ALIQUOTE=pv.ALIQUOTE,
+                               ALIQUOTE_IVA=_aliquote_per(c, p),
                                ha_distinta=bool(p["commessa_id"] and c.execute(
                                    "SELECT 1 FROM distinte WHERE commessa_id = ?", (p["commessa_id"],)).fetchone()),
                                revisioni=c.execute("SELECT id, numero, stato FROM preventivi WHERE id != ? AND "
@@ -748,6 +750,29 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                                    (pid, pid, p["origine_id"] or 0, p["origine_id"] or 0)).fetchall(),
                                articoli=c.execute("SELECT codice, descrizione FROM articoli ORDER BY codice").fetchall(),
                                clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
+
+    def _aliquote_per(c, p):
+        """Aliquote valide alla data del preventivo, piu' quella gia' scelta anche se ora scaduta o disattivata."""
+        elenco = list(pv.aliquote(c, p["data"]))
+        if p["aliquota_id"] and all(a["id"] != p["aliquota_id"] for a in elenco):
+            vecchia = c.execute("SELECT * FROM aliquote_iva WHERE id = ?", (p["aliquota_id"],)).fetchone()
+            if vecchia:
+                elenco.insert(0, vecchia)
+        return elenco
+
+    @app.route("/impostazioni/iva", methods=["POST"])
+    def impostazioni_iva():
+        f = request.form
+        try:
+            pv.salva_aliquota(db(), {"pct": _num(f.get("pct")), "descrizione": f.get("descrizione", ""),
+                                     "condizione": f.get("condizione", "").strip(), "valida_dal": f.get("valida_dal"),
+                                     "valida_al": f.get("valida_al"), "ordine": f.get("ordine") or 0,
+                                     "attiva": f.get("attiva", "1") == "1"},
+                              int(f["id"]) if f.get("id") else None)
+            flash("Aliquota IVA salvata.", "ok")
+        except ValueError as e:
+            flash(str(e), "errore")
+        return redirect(url_for("strumenti", sezione="iva"))
 
     @app.route("/preventivi/articolo")
     def preventivo_articolo():
@@ -1497,11 +1522,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         cart = _cartella_dati()
         if request.args.get("errore"):
             flash(request.args["errore"], "errore")
-        if sezione not in ("backup", "ditta", "file", "gruppi"):
+        if sezione not in ("backup", "ditta", "file", "gruppi", "iva"):
             sezione = "backup"
         return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c),
                                ditta=[(k, e, fa.impostazione(c, k)) for k, e in fa.CAMPI_DITTA],
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
+                               aliquote_iva=pv.aliquote(c, tutte=True),
+                               uso_aliquote={r[0]: r[1] for r in c.execute(
+                                   "SELECT aliquota_id, COUNT(*) FROM preventivi GROUP BY aliquota_id")},
                                copie=adb.copie_sicurezza(cart / "copie_sicurezza"),
                                percorso_db=str(Path(app.config["DB"]).resolve()) if app.config["DB"] != ":memory:" else "")
 

@@ -3,7 +3,8 @@
 <p><a href="{{ url_for('fatture') }}">← Fatture</a></p>
 <div style="display:flex;align-items:center;justify-content:space-between">
 <h1>{{ TIPI_DOC.get(fa.tipo_documento, 'Fattura') }} {{ fa.numero }} del {{ fa.data|data }} <span class="etichetta">{{ 'Acquisto' if fa.tipo=='acquisto' else 'Vendita' }}</span></h1>
-<span>{% if file_ok and (fa.file_nome or '')|lower is match_pdf %}<a class="bottone secondario" href="{{ url_for('fattura_file', fid=fa.id) }}" target="_blank" rel="noopener"
+<span style="display:flex;gap:8px">{% if file_ok %}<a class="bottone secondario" href="{{ url_for('fattura_file', fid=fa.id, scarica=1) }}" title="Salva il file originale ({{ fa.file_nome }})">Scarica</a>{% endif %}
+{% if file_ok and (fa.file_nome or '')|lower is match_pdf %}<a class="bottone secondario" href="{{ url_for('fattura_file', fid=fa.id) }}" target="_blank" rel="noopener"
   data-apri-doc data-titolo="{{ fa.file_nome }}">Apri il file originale</a>
 {% else %}<a class="bottone secondario" href="{{ url_for('fattura_vista', fid=fa.id) }}" target="_blank" rel="noopener"
   data-apri-doc data-titolo="{{ TIPI_DOC.get(fa.tipo_documento, 'Fattura') }} {{ fa.numero }}" {% if file_ok %}data-scarica="{{ url_for('fattura_file', fid=fa.id, scarica=1) }}"{% else %}data-scarica=""{% endif %}>Vedi la fattura</a>{% endif %}</span>

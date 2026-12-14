@@ -61,3 +61,22 @@ def test_pagine_preventivi_e_vista_fattura(tmp_path):
     h = cl.post("/preventivi/1/accetta", data={"azione": "conferma"}, follow_redirects=True).get_data(as_text=True)
     assert "Preventivo accettato" in h and "Conto economico" in h
     assert cl.get("/fatture/99/vista").status_code == 302
+
+
+def test_aliquote_iva_tabella_e_preventivo(tmp_path):
+    c = connetti(tmp_path / "t.db")
+    al = pv.aliquote(c)
+    assert [a["pct"] for a in al] == [22, 10, 4, 0] and "104" in al[2]["condizione"]
+    dieci = al[1]["id"]
+    pid = pv.crea(c, cliente="X", aliquota_id=dieci)
+    assert pv.preventivo(c, pid)["iva_pct"] == 10 and "abitazioni" in pv.preventivo(c, pid)["iva_descrizione"]
+    pv.salva_aliquota(c, {"pct": 9, "descrizione": "cambiata", "valida_al": "2026-01-31"}, dieci)
+    assert pv.preventivo(c, pid)["iva_pct"] == 10                    # il preventivo resta com'era
+    assert dieci not in [a["id"] for a in pv.aliquote(c, "2026-06-01")]  # scaduta: non si propone piu'
+    cl = crea_app(tmp_path / "t.db").test_client()
+    assert "Aliquote IVA" in cl.get("/impostazioni/iva").get_data(as_text=True)
+    r = cl.post("/impostazioni/iva", data={"pct": "4", "descrizione": "Legge 104 dal 2027", "valida_dal": "2027-01-01"},
+                follow_redirects=True)
+    assert "Legge 104 dal 2027" in r.get_data(as_text=True)
+    h = cl.get(f"/preventivi/{pid}").get_data(as_text=True)
+    assert "cambiata" in h                                            # quella scelta resta visibile

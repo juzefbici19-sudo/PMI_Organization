@@ -21,6 +21,39 @@ NOMI_TIPI = dict(TIPI)
 ALIQUOTE = [22, 10, 4, 0]
 
 
+def aliquote(conn, alla_data: str | None = None, tutte: bool = False) -> list[sqlite3.Row]:
+    """Aliquote IVA della tabella in Impostazioni; senza 'tutte' solo quelle attive e valide alla data."""
+    if tutte:
+        return conn.execute("SELECT * FROM aliquote_iva ORDER BY attiva DESC, ordine, pct DESC").fetchall()
+    d = alla_data or date.today().isoformat()
+    return conn.execute("SELECT * FROM aliquote_iva WHERE attiva = 1 AND (valida_dal IS NULL OR valida_dal <= ?) "
+                        "AND (valida_al IS NULL OR valida_al >= ?) ORDER BY ordine, pct DESC", (d, d)).fetchall()
+
+
+def salva_aliquota(conn, dati: dict, aid: int | None = None) -> int:
+    if dati.get("pct") is None or not (dati.get("descrizione") or "").strip():
+        raise ValueError("Servono la percentuale e la descrizione.")
+    vals = (dati["pct"], dati["descrizione"].strip(), dati.get("condizione") or None, dati.get("valida_dal") or None,
+            dati.get("valida_al") or None, int(dati.get("ordine") or 0), 1 if dati.get("attiva", True) else 0)
+    if aid:
+        conn.execute("UPDATE aliquote_iva SET pct = ?, descrizione = ?, condizione = ?, valida_dal = ?, "
+                     "valida_al = ?, ordine = ?, attiva = ? WHERE id = ?", vals + (aid,))
+    else:
+        aid = conn.execute("INSERT INTO aliquote_iva (pct, descrizione, condizione, valida_dal, valida_al, ordine, "
+                           "attiva) VALUES (?,?,?,?,?,?,?)", vals).lastrowid
+    conn.commit()
+    return aid
+
+
+def imposta_aliquota(conn, pid: int, aliquota_id: int) -> None:
+    """Copia la percentuale sul preventivo: se poi la tabella cambia, il preventivo resta com'era."""
+    a = conn.execute("SELECT pct FROM aliquote_iva WHERE id = ?", (aliquota_id,)).fetchone()
+    if a is None:
+        raise ValueError("Aliquota IVA non trovata.")
+    conn.execute("UPDATE preventivi SET aliquota_id = ?, iva_pct = ? WHERE id = ?", (aliquota_id, a["pct"], pid))
+    conn.commit()
+
+
 def migra(conn: sqlite3.Connection) -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS preventivi (
         id              INTEGER PRIMARY KEY,
@@ -54,6 +87,29 @@ def migra(conn: sqlite3.Connection) -> None:
     col = {r[1] for r in conn.execute("PRAGMA table_info(commesse)")}
     if "manodopera_prevista" not in col:
         conn.execute("ALTER TABLE commesse ADD COLUMN manodopera_prevista REAL")
+    if "aliquota_id" not in {r[1] for r in conn.execute("PRAGMA table_info(preventivi)")}:
+        conn.execute("ALTER TABLE preventivi ADD COLUMN aliquota_id INTEGER REFERENCES aliquote_iva(id)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS aliquote_iva (
+        id          INTEGER PRIMARY KEY,
+        pct         REAL NOT NULL,
+        descrizione TEXT NOT NULL,
+        condizione  TEXT,                 -- quando si applica (testo libero, da verificare col commercialista)
+        valida_dal  TEXT,
+        valida_al   TEXT,
+        ordine      INTEGER NOT NULL DEFAULT 0,
+        attiva      INTEGER NOT NULL DEFAULT 1)""")
+    if not conn.execute("SELECT 1 FROM aliquote_iva").fetchone():
+        conn.executemany(
+            "INSERT INTO aliquote_iva (pct, descrizione, condizione, valida_dal, ordine) VALUES (?,?,?,?,?)",
+            [(22, "Ordinaria", "Casi senza agevolazioni (es. locali commerciali, uffici, capannoni).", "2026-01-01", 1),
+             (10, "Ridotta: manutenzione e ristrutturazione di abitazioni",
+              "Lavori su abitazioni private. Per i serramenti vale la regola dei beni significativi "
+              "(il 10% copre solo una parte del valore). Da verificare col commercialista.", "2026-01-01", 2),
+             (4, "Super ridotta: casi agevolati",
+              "Solo nei casi previsti dalla legge (es. alcune spese per persone con disabilità, Legge 104). "
+              "Da verificare caso per caso col commercialista e con la documentazione del cliente.", "2026-01-01", 3),
+             (0, "Non imponibile, esente o inversione contabile",
+              "Es. lavori tra imprese in reverse charge: in fattura va indicata la norma.", "2026-01-01", 4)])
     conn.commit()
 
 
@@ -76,7 +132,7 @@ def _cliente_id(conn, nome):
 
 def crea(conn, *, numero: str | None = None, cliente: str | None = None, oggetto: str | None = None,
          commessa_id: int | None = None, iva_pct: float = 22, data: str | None = None,
-         indirizzo: str | None = None, condizioni: str | None = None) -> int:
+         indirizzo: str | None = None, condizioni: str | None = None, aliquota_id: int | None = None) -> int:
     numero = (numero or "").strip() or prossimo_numero(conn)
     if conn.execute("SELECT 1 FROM preventivi WHERE numero = ?", (numero,)).fetchone():
         raise ValueError(f"Il preventivo {numero} esiste già.")
@@ -90,12 +146,16 @@ def crea(conn, *, numero: str | None = None, cliente: str | None = None, oggetto
         (numero, data or date.today().isoformat(), cliente, _cliente_id(conn, cliente), oggetto, commessa_id,
          iva_pct, indirizzo, condizioni)).lastrowid
     conn.commit()
+    if aliquota_id:
+        imposta_aliquota(conn, pid, aliquota_id)
     return pid
 
 
 def preventivo(conn, pid: int) -> sqlite3.Row | None:
-    return conn.execute("SELECT p.*, c.numero AS commessa FROM preventivi p "
-                        "LEFT JOIN commesse c ON c.id = p.commessa_id WHERE p.id = ?", (pid,)).fetchone()
+    return conn.execute("SELECT p.*, c.numero AS commessa, a.descrizione AS iva_descrizione, "
+                        "a.condizione AS iva_condizione FROM preventivi p "
+                        "LEFT JOIN commesse c ON c.id = p.commessa_id "
+                        "LEFT JOIN aliquote_iva a ON a.id = p.aliquota_id WHERE p.id = ?", (pid,)).fetchone()
 
 
 def righe(conn, pid: int) -> list[sqlite3.Row]:
@@ -288,9 +348,9 @@ def duplica(conn, pid: int) -> int:
         n += 1
     nid = conn.execute(
         "INSERT INTO preventivi (numero, data, validita_giorni, cliente, cliente_id, commessa_id, origine_id, "
-        "oggetto, indirizzo, sconto_pct, iva_pct, condizioni, note) "
+        "oggetto, indirizzo, sconto_pct, iva_pct, aliquota_id, condizioni, note) "
         "SELECT ?, ?, validita_giorni, cliente, cliente_id, commessa_id, id, oggetto, indirizzo, sconto_pct, "
-        "iva_pct, condizioni, note FROM preventivi WHERE id = ?",
+        "iva_pct, aliquota_id, condizioni, note FROM preventivi WHERE id = ?",
         (f"{base}-R{n}", date.today().isoformat(), pid)).lastrowid
     conn.execute("INSERT INTO righe_preventivo (preventivo_id, ordine, tipo, articolo_id, codice, descrizione, "
                  "quantita, um, costo_unitario, prezzo_unitario) SELECT ?, ordine, tipo, articolo_id, codice, "

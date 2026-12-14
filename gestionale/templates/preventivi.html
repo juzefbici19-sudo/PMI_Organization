@@ -40,7 +40,7 @@
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
       <label style="flex:1">Commessa (facoltativa)<select name="commessa_id" id="sel-commessa"><option value="">– nessuna, la creo quando viene accettato –</option>
         {% for co in commesse %}<option value="{{ co.id }}" data-distinta="{{ co.ha_distinta }}" {{ 'selected' if co.id == commessa_sel }}>{{ co.numero }}{{ ' · ' ~ co.cliente if co.cliente }}</option>{% endfor %}</select></label>
-      <label>IVA<select name="iva_pct">{% for a in ALIQUOTE %}<option value="{{ a }}">{{ a }}%</option>{% endfor %}</select></label>
+      <label>IVA<select name="aliquota_id">{% for a in ALIQUOTE_IVA %}<option value="{{ a.id }}" title="{{ a.condizione or '' }}">{{ a.pct|num(0) }}% · {{ a.descrizione }}</option>{% endfor %}</select></label>
     </div>
     <div id="box-distinta" style="display:none;margin-top:10px;background:#f4f8fd;border:1px solid #d6e4f5;border-radius:8px;padding:10px 12px">
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="da_distinta" value="1" checked style="width:auto"> Parti dai materiali della distinta della commessa</label>
