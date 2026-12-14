@@ -3,16 +3,17 @@
 <h1>Impostazioni</h1>
 <div class="impostazioni">
 <div class="card menu-lat" style="align-self:start;padding:10px">
+  <div class="muto voce-gruppo">Azienda</div>
   <a href="{{ url_for('strumenti', sezione='ditta') }}" class="{{ 'attivo' if sezione=='ditta' }}">Dati della ditta</a>
-  <a href="{{ url_for('strumenti', sezione='gruppi') }}" class="{{ 'attivo' if sezione=='gruppi' }}">Gruppi di lavoro</a>
+  <div class="muto voce-gruppo">Contabilità</div>
   <a href="{{ url_for('strumenti', sezione='iva') }}" class="{{ 'attivo' if sezione=='iva' }}">Aliquote IVA</a>
+  <a href="{{ url_for('strumenti', sezione='gruppi') }}" class="{{ 'attivo' if sezione=='gruppi' }}">Gruppi di lavoro</a>
+  <a href="{{ url_for('bilancio_categorie') }}">Categorie di costi e ricavi</a>
+  <div class="muto voce-gruppo">Dati</div>
   <a href="{{ url_for('strumenti', sezione='file') }}" class="{{ 'attivo' if sezione=='file' }}">Importa file</a>
   <a href="{{ url_for('strumenti', sezione='backup') }}" class="{{ 'attivo' if sezione=='backup' }}">Backup e condivisione</a>
-  <div class="muto" style="padding:10px 14px 4px">Altre impostazioni</div>
-  <a href="{{ url_for('bilancio_categorie') }}">Categorie del Bilancio</a>
-  <a href="{{ url_for('bilancio_fisse') }}">Spese ricorrenti</a>
-  <a href="{{ url_for('fornitori') }}">Fornitori</a>
-  <a href="{{ url_for('clienti') }}">Clienti</a>
+  <div class="muto voce-gruppo">Sistema</div>
+  <a href="{{ url_for('strumenti', sezione='sistema') }}" class="{{ 'attivo' if sezione=='sistema' }}">Cartelle e copie automatiche</a>
 </div>
 <div>
 {% if sezione == 'ditta' %}
@@ -69,6 +70,22 @@
     <p><label>Quando si applica<textarea name="condizione" rows="2" placeholder="es. documentazione richiesta, tipo di immobile, norma di riferimento"></textarea></label></p>
     <input type="hidden" name="ordine" value="{{ (aliquote_iva|map(attribute='ordine')|max or 0) + 1 if aliquote_iva else 1 }}">
     <button>Aggiungi</button>
+  </form>
+</div>
+{% elif sezione == 'sistema' %}
+<div class="card">
+  <h2>Cartelle del gestionale</h2>
+  <p class="muto">Tutto sta dentro la cartella del programma: per spostarlo su un altro PC basta copiarla intera.</p>
+  <table><tbody>
+    {% for nome, percorso, nota in cartelle %}<tr><td style="width:220px"><b>{{ nome }}</b></td><td><code>{{ percorso }}</code></td><td class="muto">{{ nota }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="card">
+  <h2>Copie di sicurezza automatiche</h2>
+  <p class="muto">All'avvio, una volta al giorno, il gestionale salva una copia del database in <code>dati\copie_sicurezza</code>. Le più vecchie si cancellano da sole.</p>
+  <form class="riga" method="post" action="{{ url_for('impostazioni_sistema') }}">
+    <label>Quante copie tenere<input name="copie_automatiche" value="{{ n_copie }}" inputmode="numeric" style="width:90px"></label>
+    <button>Salva</button>
   </form>
 </div>
 {% elif sezione == 'file' %}

@@ -139,3 +139,11 @@ def test_pagina_errore_registro_copia_automatica_e_file_doppio(tmp_path):
     for _ in range(2):
         cl.post("/fatture/importa", data={"file": (io.BytesIO(XML), "f.xml")}, content_type="multipart/form-data")
     assert len(list((tmp_path / "dati" / "archivio_file").glob("*/f.xml"))) == 1
+
+
+def test_impostazioni_solo_configurazione_e_sistema(tmp_path):
+    cl = crea_app(tmp_path / "dati" / "g.db").test_client()
+    h = cl.get("/impostazioni/sistema").get_data(as_text=True)
+    assert "Cartelle del gestionale" in h and "copie_sicurezza" in h and ">Fornitori</a>" not in h.split("menu-lat")[1][:2500]
+    h = cl.post("/impostazioni/sistema", data={"copie_automatiche": "30"}, follow_redirects=True).get_data(as_text=True)
+    assert "ultime 30 copie" in h

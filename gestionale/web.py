@@ -159,7 +159,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         oggi = cartella / f"automatica_{date.today().isoformat()}.db"
         if Path(app.config["DB"]).exists() and not oggi.exists():
             adb.copia(db(), oggi)
-            for vecchia in sorted(cartella.glob("automatica_*.db"))[:-14]:
+            quante = max(1, int(fa.impostazione(db(), "copie_automatiche", "14") or 14))
+            for vecchia in sorted(cartella.glob("automatica_*.db"))[:-quante]:
                 vecchia.unlink(missing_ok=True)
         attesa = archivio / "fatture_in_attesa"
         if attesa.exists():
@@ -762,6 +763,28 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             if vecchia:
                 elenco.insert(0, vecchia)
         return elenco
+
+    def _cartelle_sistema():
+        if archivio is None:
+            return []
+        dati = archivio.parent
+        return [("Cartella del programma", str(base), "dove si avvia il gestionale"),
+                ("Database", str(Path(app.config["DB"]).resolve()), "tutti i dati"),
+                ("File originali", str(archivio), "PDF e XML delle fatture caricate, distinte"),
+                ("Copie di sicurezza", str(dati / "copie_sicurezza"), "automatiche e prima di ogni importazione"),
+                ("Registro errori", str(dati / "errori.log"), "da mandarmi se qualcosa non va")]
+
+    @app.route("/impostazioni/sistema", methods=["POST"])
+    def impostazioni_sistema():
+        try:
+            n = int(request.form.get("copie_automatiche", "14"))
+            if not 1 <= n <= 365:
+                raise ValueError
+            fa.imposta(db(), "copie_automatiche", str(n))
+            flash(f"Terrò le ultime {n} copie automatiche.", "ok")
+        except ValueError:
+            flash("Scrivi un numero da 1 a 365.", "errore")
+        return redirect(url_for("strumenti", sezione="sistema"))
 
     @app.route("/impostazioni/iva", methods=["POST"])
     def impostazioni_iva():
@@ -1525,12 +1548,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         cart = _cartella_dati()
         if request.args.get("errore"):
             flash(request.args["errore"], "errore")
-        if sezione not in ("backup", "ditta", "file", "gruppi", "iva"):
+        if sezione not in ("backup", "ditta", "file", "gruppi", "iva", "sistema"):
             sezione = "backup"
         return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c),
                                ditta=[(k, e, fa.impostazione(c, k)) for k, e in fa.CAMPI_DITTA],
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
                                aliquote_iva=pv.aliquote(c, tutte=True),
+                               n_copie=fa.impostazione(c, "copie_automatiche", "14"),
+                               cartelle=_cartelle_sistema(),
                                uso_aliquote={r[0]: r[1] for r in c.execute(
                                    "SELECT aliquota_id, COUNT(*) FROM preventivi GROUP BY aliquota_id")},
                                copie=adb.copie_sicurezza(cart / "copie_sicurezza"),
