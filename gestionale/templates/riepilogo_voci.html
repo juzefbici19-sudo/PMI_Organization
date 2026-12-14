@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block titolo %}{{ titolo }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('riepilogo', **args_filtri) }}">← Riepilogo</a></p>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h1>{{ titolo }}</h1><span class="muto">{{ dal|data }} – {{ al|data }}</span></div>
+<div class="sottonav">{% for k, (nome, _) in VOCI.items() %}<a class="{{ 'attivo' if k == voce }}" href="{{ url_for('riepilogo_voci', **(args_filtri | combine_args(voce=k))) }}">{{ nome.split(' (')[0] }}</a>{% endfor %}</div>
+{% include "_filtri.html" %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <span class="muto">{{ righe|length }} voci</span>
+    <a class="bottone secondario" href="{{ url_for('riepilogo_voci', **(args_filtri | combine_args(voce=voce, excel=1))) }}">Scarica Excel</a></div>
+  <table><thead><tr><th>Data</th><th>Gruppo · categoria</th><th>Descrizione</th><th>Cliente / fornitore</th><th>Documento</th><th class="n">Imponibile</th><th class="n">IVA</th><th class="n">Totale</th><th>Stato</th></tr></thead><tbody>
+  {% for r in righe %}{% set sg = 1 if r.tipo == 'entrata' else -1 %}<tr>
+    <td>{{ r.data|data }}</td>
+    <td>{% if r.gruppo_lavoro_nome %}<b>{{ (r.gruppo_padre_nome ~ ' › ') if r.gruppo_padre_nome }}{{ r.gruppo_lavoro_nome }}</b>{% else %}<span class="muto">gruppo da assegnare</span>{% endif %}<div>{{ r.categoria }}</div></td>
+    <td>{{ r.descrizione or '' }}</td><td>{{ r.controparte or '' }}{% if r.commessa %}<div class="muto">commessa {{ r.commessa }}</div>{% endif %}</td>
+    <td>{% if r.fattura_id %}<a href="{{ url_for('fattura', fid=r.fattura_id) }}">fattura {{ r.fattura_numero }}</a>{% else %}<span class="muto">{{ r.origine }}</span>{% endif %}</td>
+    <td class="n">{{ (sg * (r.imponibile or 0))|euro }}</td><td class="n muto">{{ (sg * (r.iva or 0))|euro if r.iva else '' }}</td>
+    <td class="n {{ 'pos' if sg > 0 else 'neg' }}">{{ (sg * r.importo)|euro }}</td>
+    <td>{% if r.pagato %}<span class="etichetta" style="background:#e6f4ea;color:#1e7b45">{{ 'incassato' if sg > 0 else 'pagato' }}</span>{% else %}<span class="etichetta" style="background:{{ '#fce8e6' if r.data < oggi else '#fff4d6' }};color:{{ '#b3261e' if r.data < oggi else '#8a6100' }}">{{ 'scaduto' if r.data < oggi else 'da ' ~ ('incassare' if sg > 0 else 'pagare') }}</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="9" class="muto">Nessuna voce con questi filtri.</td></tr>{% endfor %}
+  </tbody>{% if righe %}<tfoot><tr><td colspan="5">Totale (entrate − uscite)</td><td class="n">{{ tot.imponibile|euro }}</td><td class="n">{{ tot.iva|euro }}</td><td class="n">{{ tot.totale|euro }}</td><td></td></tr></tfoot>{% endif %}</table>
+</div>
+{% endblock %}

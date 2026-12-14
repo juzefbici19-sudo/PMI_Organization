@@ -1,18 +1,165 @@
 {% extends "base.html" %}{% block titolo %}Riepilogo{% endblock %}
 {% block corpo %}
-<h1>Riepilogo</h1>
-<div class="griglia">
-  <div class="card kpi"><div class="val">{{ valore|euro }}</div><div class="lab">Valore magazzino oggi</div></div>
-  <div class="card kpi"><div class="val">{{ conteggi.articoli }}</div><div class="lab">Articoli</div></div>
-  <div class="card kpi"><div class="val">{{ conteggi.commesse }}</div><div class="lab">Commesse</div></div>
-  <div class="card kpi"><div class="val">{{ conteggi.senza_prezzo }}</div><div class="lab">Articoli senza prezzo</div></div>
+<style>
+  .viz { --s-ricavi:#257de0; --s-costi:#f47230; --pos:#257de0; --neg:#ec4647; --griglia:#e6e9ed; --testo2:#5b6670; }
+  .kpi-grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+  @media (max-width:1000px){ .kpi-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  a.tile { display:block; background:#fff; border:1px solid var(--bordo); border-radius:10px; padding:16px 18px; text-decoration:none; color:var(--testo); transition:border-color .15s, box-shadow .15s; }
+  a.tile:hover, a.tile:focus-visible { border-color:var(--blu); box-shadow:0 2px 10px rgba(31,78,121,.12); outline:none; }
+  .tile .lab { font-size:13px; color:var(--testo2); display:flex; justify-content:space-between; }
+  .tile .lab .freccia { opacity:0; transition:opacity .15s; color:var(--blu); }
+  .tile:hover .freccia { opacity:1; }
+  .tile .val { font-size:26px; font-weight:600; margin:4px 0 2px; }
+  .tile .sub { font-size:13px; color:var(--testo2); }
+  .tile.hero { grid-column:span 2; } .tile.hero .val { font-size:40px; }
+  .tile .val.neg { color:var(--rosso); }
+  .legenda { display:flex; gap:16px; font-size:13px; color:var(--testo2); margin-bottom:8px; }
+  .legenda i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .grafico { position:relative; }
+  .grafico svg { width:100%; height:auto; display:block; overflow:visible; }
+  .tooltip { position:absolute; pointer-events:none; background:#1d2329; color:#fff; font-size:13px; padding:8px 10px; border-radius:6px; white-space:nowrap; opacity:0; transition:opacity .1s; z-index:5; }
+  .tooltip b { display:block; margin-bottom:2px; }
+  .riga-barra { display:grid; grid-template-columns:170px 1fr 110px; gap:10px; align-items:center; padding:5px 0; text-decoration:none; color:var(--testo); border-radius:6px; }
+  .riga-barra:hover { background:#f5f8fb; }
+  .riga-barra .traccia { position:relative; height:12px; }
+  .riga-barra .zero { position:absolute; top:-3px; bottom:-3px; width:1px; background:#b8c0c8; }
+  .riga-barra .b { position:absolute; top:0; height:12px; border-radius:4px; }
+  .riga-barra .cifra { text-align:right; font-variant-numeric:tabular-nums; font-size:14px; }
+  .scad { display:grid; grid-template-columns:90px 1fr auto; gap:8px; padding:7px 0; border-bottom:1px solid #eef0f2; font-size:14px; }
+  .scad .data.scaduta { color:var(--rosso); font-weight:600; }
+  details.tabella summary { cursor:pointer; color:var(--blu); font-size:13px; margin-top:8px; }
+</style>
+<div class="viz">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h1>Riepilogo</h1>
+  <span class="muto">{{ dal|data }} – {{ al|data }}{% if n_filtri %} · {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }} attiv{{ 'o' if n_filtri == 1 else 'i' }}{% endif %}</span></div>
+{% include "_filtri.html" %}
+
+{% set q = args_filtri %}
+<div class="kpi-grid">
+  <a class="tile hero" href="{{ url_for('riepilogo_voci', voce='margine', **q) }}">
+    <div class="lab">Margine gestionale (ricavi − costi, senza IVA)<span class="freccia">Dettaglio →</span></div>
+    <div class="val {{ 'neg' if k.margine < 0 }}">{{ k.margine|euro }}</div>
+    <div class="sub">{% if k.margine_pct is not none %}{{ k.margine_pct|num(1) }}% dei ricavi · {% endif %}{{ k.n_voci }} voci nel periodo</div></a>
+  <a class="tile" href="{{ url_for('riepilogo_voci', voce='ricavi', **q) }}">
+    <div class="lab">Fatturato netto<span class="freccia">→</span></div><div class="val">{{ k.ricavi_netto|euro }}</div>
+    <div class="sub">Lordo (con IVA) {{ k.ricavi_lordo|euro }}</div></a>
+  <a class="tile" href="{{ url_for('riepilogo_voci', voce='costi', **q) }}">
+    <div class="lab">Costi totali<span class="freccia">→</span></div><div class="val">{{ k.costi|euro }}</div>
+    <div class="sub">Diretti {{ k.costi_diretti|euro }} · generali {{ k.costi_indiretti|euro }}</div></a>
+  <a class="tile" href="{{ url_for('riepilogo_voci', voce='crediti', **q) }}">
+    <div class="lab">Crediti verso clienti<span class="freccia">→</span></div><div class="val">{{ k.crediti|euro }}</div>
+    <div class="sub">{% if k.crediti_scaduti %}<span style="color:var(--rosso)">scaduti {{ k.crediti_scaduti|euro }}</span>{% else %}da incassare{% endif %}</div></a>
+  <a class="tile" href="{{ url_for('riepilogo_voci', voce='debiti', **q) }}">
+    <div class="lab">Debiti verso fornitori<span class="freccia">→</span></div><div class="val">{{ k.debiti|euro }}</div>
+    <div class="sub">{% if k.debiti_scaduti %}<span style="color:var(--rosso)">scaduti {{ k.debiti_scaduti|euro }}</span>{% else %}da pagare{% endif %}</div></a>
+  <a class="tile" href="{{ url_for('magazzino', data=[al, oggi_s]|min) }}">
+    <div class="lab">Valore del magazzino<span class="freccia">→</span></div><div class="val">{{ valore|euro }}</div>
+    <div class="sub">al {{ ([al, oggi_s]|min)|data }} · {{ conteggi.articoli }} articoli</div></a>
+  <a class="tile" href="{{ url_for('commesse') }}">
+    <div class="lab">Commesse<span class="freccia">→</span></div><div class="val">{{ conteggi.commesse }}</div>
+    <div class="sub">{{ conteggi.commesse_periodo }} con movimenti nel periodo</div></a>
 </div>
+
+<div class="due">
+<div class="card">
+  <h2>Ricavi e costi per mese</h2>
+  <div class="legenda"><span><i style="background:var(--s-ricavi)"></i>Ricavi</span><span><i style="background:var(--s-costi)"></i>Costi</span><span class="muto">senza IVA</span></div>
+  {% set mesi = rie.mesi %}{% set n = mesi|length %}
+  {% if n and (max_mese > 1 or mesi|selectattr('ricavi')|list) %}
+  {% set W, H, L, B = 560, 220, 56, 24 %}{% set pw = W - L - 4 %}{% set ph = H - B - 8 %}
+  {% set gw = pw / n %}{% set bw = [((gw - 10) / 2), 22]|min %}
+  <div class="grafico" id="g-mesi">
+    <svg viewBox="0 0 {{ W }} {{ H }}" role="img" aria-label="Ricavi e costi per mese">
+      {% for t in [0, 0.25, 0.5, 0.75, 1] %}{% set y = 8 + ph - ph * t %}
+        <line x1="{{ L }}" x2="{{ W }}" y1="{{ y }}" y2="{{ y }}" stroke="var(--griglia)" stroke-width="1"/>
+        <text x="{{ L - 6 }}" y="{{ y + 4 }}" text-anchor="end" font-size="11" fill="var(--testo2)">{{ (max_mese * t / 1000)|num(1) ~ 'k' if max_mese >= 10000 else (max_mese * t)|num(0) }}</text>{% endfor %}
+      {% for m in mesi %}{% set x0 = L + gw * loop.index0 %}{% set cx = x0 + gw / 2 %}
+        {% set hr = ph * m.ricavi / max_mese %}{% set hc = ph * m.costi / max_mese %}
+        {% for val, h, x, col in [(m.ricavi, hr, cx - bw - 1, 'var(--s-ricavi)'), (m.costi, hc, cx + 1, 'var(--s-costi)')] if val > 0 %}{% set h = [h, 1.5]|max %}
+          <rect x="{{ x }}" y="{{ 8 + ph - h }}" width="{{ bw }}" height="{{ h }}" rx="{{ [4, h / 2]|min }}" fill="{{ col }}"/>
+          <rect x="{{ x }}" y="{{ 8 + ph - [h, 4]|min }}" width="{{ bw }}" height="{{ [h, 4]|min }}" fill="{{ col }}"/>{% endfor %}
+        {% if n <= 12 or loop.index0 % 3 == 0 %}<text x="{{ cx }}" y="{{ H - 6 }}" text-anchor="middle" font-size="11" fill="var(--testo2)">{{ MESI[m.mese[5:]|int][:3] }}{{ ' ' ~ m.mese[2:4] if n > 12 }}</text>{% endif %}
+        <rect class="hit" x="{{ x0 }}" y="8" width="{{ gw }}" height="{{ ph }}" fill="transparent"
+          data-mese="{{ MESI[m.mese[5:]|int] }} {{ m.mese[:4] }}" data-r="{{ m.ricavi|euro }}" data-c="{{ m.costi|euro }}" data-m="{{ (m.ricavi - m.costi)|euro }}"/>
+      {% endfor %}
+      <line x1="{{ L }}" x2="{{ W }}" y1="{{ 8 + ph }}" y2="{{ 8 + ph }}" stroke="#b8c0c8"/>
+    </svg>
+    <div class="tooltip"></div>
+  </div>
+  <details class="tabella"><summary>Mostra come tabella</summary>
+    <table><thead><tr><th>Mese</th><th class="n">Ricavi</th><th class="n">Costi</th><th class="n">Margine</th></tr></thead><tbody>
+    {% for m in mesi %}<tr><td>{{ MESI[m.mese[5:]|int] }} {{ m.mese[:4] }}</td><td class="n">{{ m.ricavi|euro }}</td><td class="n">{{ m.costi|euro }}</td><td class="n">{{ (m.ricavi - m.costi)|euro }}</td></tr>{% endfor %}
+    </tbody></table></details>
+  {% else %}<p class="muto">Nessun ricavo o costo nel periodo scelto.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Margine di contribuzione per gruppo di lavoro</h2>
+  <p class="muto" style="margin-top:-6px">Ricavi − costi diretti del gruppo. Clicca per filtrare.</p>
+  {% set gr = margini.gruppi|rejectattr('generale')|list %}
+  {% set mm = ([1] + gr|map(attribute='margine')|map('abs')|list)|max %}
+  {% set ha_neg = gr|selectattr('margine', 'lt', 0)|list %}
+  {% for g in gr if g.ricavi or g.diretti %}
+    {% set w = (g.margine|abs) / mm * (50 if ha_neg else 100) %}{% set z = 50 if ha_neg else 0 %}
+    <a class="riga-barra" href="{{ url_for('riepilogo', **(q | combine_args(gruppo=g.id))) }}" title="Ricavi {{ g.ricavi|euro }} · costi diretti {{ g.diretti|euro }}">
+      <span>{{ g.nome }}</span>
+      <span class="traccia">{% if ha_neg %}<span class="zero" style="left:50%"></span>{% endif %}
+        <span class="b" style="left:{{ (z - w) if g.margine < 0 else z }}%;width:{{ [w, 0.6]|max }}%;background:{{ 'var(--neg)' if g.margine < 0 else 'var(--pos)' }}"></span></span>
+      <span class="cifra">{{ g.margine|euro }}</span></a>
+  {% else %}<p class="muto">Nessun ricavo o costo diretto con gruppo di lavoro nel periodo.</p>{% endfor %}
+  {% set gen = margini.gruppi|selectattr('generale')|list %}
+  <div style="border-top:1px solid var(--bordo);margin-top:10px;padding-top:10px;display:flex;justify-content:space-between;font-size:14px">
+    <span>Costi generali {{ '(affitto, utenze…)' }}</span><b>− {{ margini.totali.indiretti|euro }}</b></div>
+  <div style="display:flex;justify-content:space-between;font-size:14px;margin-top:4px"><span>Margine gestionale</span><b class="{{ 'neg' if margini.totali.margine < 0 else 'pos' }}">{{ margini.totali.margine|euro }}</b></div>
+  <p style="margin:10px 0 0"><a href="{{ url_for('bilancio_gruppi') }}">Vedi la tabella completa dei margini →</a></p>
+</div>
+</div>
+
+<div class="due">
+<div class="card">
+  <h2>Scadenze: scadute e prossimi 30 giorni</h2>
+  {% for r in scadenze[:12] %}<div class="scad">
+    <span class="data {{ 'scaduta' if r.data < oggi_s }}">{{ r.data|data }}</span>
+    <span>{{ r.descrizione or r.categoria }}<span class="muto"> {{ r.controparte or '' }}</span></span>
+    <span class="{{ 'pos' if r.tipo=='entrata' else 'neg' }}" style="font-variant-numeric:tabular-nums">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</span></div>
+  {% else %}<p class="muto">Nessuna scadenza aperta.</p>{% endfor %}
+  {% if scadenze|length > 12 %}<p class="muto">e altre {{ scadenze|length - 12 }}.</p>{% endif %}
+  <p style="margin:10px 0 0"><a href="{{ url_for('bilancio_scadenze') }}">Tutte le scadenze →</a></p>
+</div>
+<div class="card">
+  <h2>Dove vanno i costi</h2>
+  {% set cg = rie.costi_per_gruppo %}{% set mx = ([1] + cg|map(attribute=1)|list)|max %}
+  {% for nome, v in cg[:8] %}
+    <a class="riga-barra" href="{{ url_for('riepilogo_voci', voce='costi', **q) }}"><span>{{ nome }}</span>
+      <span class="traccia"><span class="b" style="left:0;width:{{ [v / mx * 100, 0.6]|max }}%;background:var(--s-costi)"></span></span>
+      <span class="cifra">{{ v|euro }}</span></a>
+  {% else %}<p class="muto">Nessun costo nel periodo.</p>{% endfor %}
+</div>
+</div>
+
 <div class="card">
   <h2>Ultimi caricamenti</h2>
   {% if caricamenti %}
   <table><thead><tr><th>Data documento</th><th>Tipo</th><th>File</th><th>Note</th><th>Caricato il</th></tr></thead><tbody>
-  {% for k in caricamenti %}<tr><td>{{ k.data_riferimento|data }}</td><td><span class="etichetta">{{ k.tipo }}</span></td><td>{{ k.file_nome or '–' }}</td><td>{{ k.note or '' }}</td><td class="muto">{{ k.caricato_il }}</td></tr>{% endfor %}
+  {% for x in caricamenti %}<tr><td>{{ x.data_riferimento|data }}</td><td><span class="etichetta">{{ x.tipo }}</span></td><td>{{ x.file_nome or '–' }}</td><td>{{ x.note or '' }}</td><td class="muto">{{ x.caricato_il }}</td></tr>{% endfor %}
   </tbody></table>
   {% else %}<p class="muto">Nessun caricamento. Inizia da <a href="{{ url_for('importa') }}">Importa file</a>.</p>{% endif %}
 </div>
+</div>
+<script>
+(function(){
+  var g = document.getElementById('g-mesi'); if (!g) return;
+  var tip = g.querySelector('.tooltip');
+  g.querySelectorAll('rect.hit').forEach(function(r){
+    r.addEventListener('mousemove', function(e){
+      var box = g.getBoundingClientRect();
+      tip.innerHTML = '<b>' + r.dataset.mese + '</b>Ricavi ' + r.dataset.r + '<br>Costi ' + r.dataset.c + '<br>Margine ' + r.dataset.m;
+      var x = e.clientX - box.left + 14; if (x + tip.offsetWidth > box.width) x = e.clientX - box.left - tip.offsetWidth - 14;
+      tip.style.left = x + 'px'; tip.style.top = (e.clientY - box.top - 20) + 'px'; tip.style.opacity = 1;
+      r.setAttribute('fill', 'rgba(31,78,121,.06)');
+    });
+    r.addEventListener('mouseleave', function(){ tip.style.opacity = 0; r.setAttribute('fill', 'transparent'); });
+  });
+})();
+</script>
 {% endblock %}

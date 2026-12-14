@@ -6,7 +6,7 @@
 <h1>Controlla la fattura{% if coda|length > 1 %} <span class="muto">({{ i + 1 }} di {{ coda|length }})</span>{% endif %}</h1>
 {% if coda|length > 1 %}<div class="sottonav">{% for v in coda %}<a class="{{ 'attivo' if loop.index0 == i }}" href="{{ url_for('fattura_anteprima', token=token, i=loop.index0) }}">{{ v.fattura.numero or ('#' ~ loop.index) }}{% if v.stato == 'salvata' %} ✓{% elif v.stato == 'saltata' %} (saltata){% endif %}</a>{% endfor %}</div>{% endif %}
 {% if coda[i].stato == 'salvata' %}<div class="msg ok">Questa fattura è già stata salvata. <a href="{{ url_for('fattura', fid=coda[i].id) }}">Aprila</a></div>{% endif %}
-{% if an.duplicata %}<div class="msg avviso">Questa fattura è già in archivio: <a href="{{ url_for('fattura', fid=an.duplicata.id) }}" target="_blank">{{ an.duplicata.numero }} del {{ an.duplicata.data|data }}</a>. Per andare avanti e aggiornarla con i dati qui sotto spunta <b>Aggiorna la fattura già presente</b> in fondo alla pagina.</div>{% endif %}
+{% if an.duplicata %}<div class="msg avviso">Questa fattura è già in archivio: <a href="{{ url_for('fattura', fid=an.duplicata.id) }}" target="_blank">{{ an.duplicata.numero }} del {{ an.duplicata.data|data }}</a>. Per andare avanti e aggiornarla con i dati qui sotto spunta <b>Aggiorna dati Fattura</b> in fondo alla pagina, oppure premi Annulla.</div>{% endif %}
 {% for a in f.avvisi or [] %}<div class="msg avviso">{{ a }}</div>{% endfor %}
 <p class="muto">Letta da: <b>{{ f.file_nome or 'inserimento a mano' }}</b>{% if f.formato %} · formato {{ f.formato }}{% endif %}. Niente è ancora salvato: correggi quello che serve, poi premi <b>OK, avanti</b>. Con <b>Annulla</b> non viene salvato nulla.</p>
 
@@ -109,8 +109,10 @@
 
 <div style="display:flex;gap:10px;margin-bottom:30px;align-items:center">
   {% if an.duplicata %}<label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo);margin-right:12px"><input type="checkbox" name="aggiorna_esistente" value="1" id="aggiorna_esistente" {{ 'checked' if aggiorna_esistente }}
-      onchange="document.getElementById('avanti').disabled = !this.checked"> Aggiorna la fattura già presente</label>{% endif %}
-  <button id="avanti" {{ 'disabled' if (an.duplicata and not aggiorna_esistente) or coda[i].stato == 'salvata' }}>OK, avanti</button>
+      onchange="document.getElementById('avanti').disabled = !this.checked; if (this.checked) document.getElementById('tip_avanti').removeAttribute('data-tip'); else document.getElementById('tip_avanti').setAttribute('data-tip', 'Aggiorna o annulla');"> Aggiorna dati Fattura</label>{% endif %}
+  {% set bloccato = (an.duplicata and not aggiorna_esistente) or coda[i].stato == 'salvata' %}
+  <span class="suggerimento" id="tip_avanti" {% if bloccato %}data-tip="{{ 'Fattura già salvata' if coda[i].stato == 'salvata' else 'Aggiorna o annulla' }}"{% endif %}>
+    <button id="avanti" {{ 'disabled' if bloccato }}>OK, avanti</button></span>
   {% if coda|length > 1 %}<button class="secondario" onclick="document.getElementById('azione').value='salta'">Salta questa</button>{% endif %}
   <button type="submit" form="annulla" class="secondario" style="color:var(--rosso);border-color:var(--rosso)">Annulla</button>
 </div>

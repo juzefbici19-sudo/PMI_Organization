@@ -53,6 +53,22 @@
   .impostazioni { display:grid; grid-template-columns:220px 1fr; gap:18px; } @media (max-width:800px){ .impostazioni{grid-template-columns:1fr;} }
   .menu-lat a { display:block; padding:9px 14px; border-radius:6px; text-decoration:none; color:var(--testo); margin-bottom:2px; }
   .menu-lat a:hover { background:var(--blu2); } .menu-lat a.attivo { background:var(--blu); color:#fff; }
+  button:disabled, .bottone[aria-disabled="true"] { background:#c9d0d6; color:#6b7680; border-color:#c9d0d6; cursor:not-allowed; }
+  button.secondario:disabled { background:#f1f3f5; color:#9aa4ad; border-color:#d5dadf; }
+  .suggerimento { position:relative; display:inline-block; }
+  .suggerimento[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
+    background:#1d2329; color:#fff; font-size:13px; padding:6px 10px; border-radius:6px; white-space:nowrap; pointer-events:none; z-index:20; }
+  .suggerimento[data-tip]:hover::before { content:""; position:absolute; bottom:calc(100% + 2px); left:50%; transform:translateX(-50%);
+    border:6px solid transparent; border-top-color:#1d2329; z-index:20; }
+  .filtri { display:flex; flex-direction:column; gap:12px; }
+  .filtri-periodo { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
+  .filtri-campi { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+  .filtri-campi select, .filtri-campi input { max-width:200px; }
+  .filtri-azioni { display:flex; gap:12px; align-items:center; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; padding-bottom:4px; }
+  .chip { padding:5px 12px; border-radius:14px; border:1px solid var(--bordo); background:#fff; text-decoration:none; font-size:13px; color:var(--testo); }
+  .chip:hover { border-color:var(--blu); } .chip.attivo { background:var(--blu); border-color:var(--blu); color:#fff; }
+  .link-reset { font-size:13px; color:var(--rosso); }
 </style>
 </head>
 <body>

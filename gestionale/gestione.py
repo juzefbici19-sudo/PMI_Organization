@@ -172,7 +172,9 @@ LEFT JOIN gruppi_lavoro gp ON gp.id = g.padre_id
 
 def movimenti(conn, dal: str, al: str, *, tipo: str | None = None, categoria_id: int | None = None,
               solo_da_pagare: bool = False, gruppo_id: int | None = None,
-              natura: str | None = None, origine: str | None = None) -> list[sqlite3.Row]:
+              natura: str | None = None, origine: str | None = None,
+              controparte: str | None = None, commessa_id: int | None = None,
+              stato: str | None = None, articolo: str | None = None) -> list[sqlite3.Row]:
     sql = SELECT_MOVIMENTI + " WHERE m.data BETWEEN ? AND ? "
     par: list = [dal, al]
     if tipo:
@@ -188,19 +190,86 @@ def movimenti(conn, dal: str, al: str, *, tipo: str | None = None, categoria_id:
     elif gruppo_id:
         sql += f"AND ({GRUPPO_EFFETTIVO} = ? OR g.padre_id = ?) "
         par += [gruppo_id, gruppo_id]
-    if natura:
+    if natura == "economico":          # ricavi e costi veri (senza IVA versata, giroconti)
+        sql += f"AND {NATURA} <> 'escluso' "
+    elif natura == "costo":
+        sql += f"AND m.tipo = 'uscita' AND {NATURA} <> 'escluso' "
+    elif natura:
         sql += f"AND {NATURA} = ? "
         par.append(natura)
     if origine:
         sql += f"AND {ORIGINE} = ? "
         par.append(origine)
+    if controparte:
+        sql += "AND (m.controparte LIKE ? OR fa.controparte LIKE ?) "
+        par += [f"%{controparte}%"] * 2
+    if commessa_id:
+        sql += "AND m.commessa_id = ? "
+        par.append(commessa_id)
+    if stato == "pagato":
+        sql += "AND m.pagato = 1 "
+    elif stato == "aperto":
+        sql += "AND m.pagato = 0 "
+    elif stato == "scaduto":
+        sql += "AND m.pagato = 0 AND m.data < date('now') "
+    if articolo:
+        sql += ("AND EXISTS (SELECT 1 FROM righe_fattura rf WHERE rf.fattura_id = m.fattura_id "
+                "AND (rf.codice LIKE ? OR rf.descrizione LIKE ?)) ")
+        par += [f"%{articolo}%"] * 2
     return conn.execute(sql + "ORDER BY m.data, m.id", par).fetchall()
 
 
-def margini_per_gruppo(conn, dal: str, al: str) -> dict:
+FILTRI = ("tipo", "categoria_id", "gruppo_id", "natura", "origine", "controparte", "commessa_id",
+          "stato", "articolo")
+
+
+def riepilogo(conn, dal: str, al: str, **filtri) -> dict:
+    """Numeri del cruscotto per il periodo e i filtri scelti (importi senza IVA, salvo 'lordo')."""
+    righe = movimenti(conn, dal, al, **filtri)
+    oggi = date.today().isoformat()
+    val = lambda r: r["imponibile"] if r["imponibile"] is not None else r["importo"]
+    ricavi = [r for r in righe if r["tipo"] == "entrata"]
+    costi = [r for r in righe if r["tipo"] == "uscita" and r["natura"] != "escluso"]
+    k = {
+        "ricavi_netto": sum(val(r) for r in ricavi),
+        "ricavi_lordo": sum(r["importo"] for r in ricavi),
+        "costi": sum(val(r) for r in costi),
+        "costi_diretti": sum(val(r) for r in costi if r["natura"] == "diretto"),
+        "costi_indiretti": sum(val(r) for r in costi if r["natura"] == "indiretto"),
+        "crediti": sum(r["importo"] for r in ricavi if not r["pagato"]),
+        "debiti": sum(r["importo"] for r in righe if r["tipo"] == "uscita" and not r["pagato"]),
+        "crediti_scaduti": sum(r["importo"] for r in ricavi if not r["pagato"] and r["data"] < oggi),
+        "debiti_scaduti": sum(r["importo"] for r in righe if r["tipo"] == "uscita" and not r["pagato"]
+                              and r["data"] < oggi),
+        "n_voci": len(righe),
+    }
+    k["margine"] = k["ricavi_netto"] - k["costi"]
+    k["margine_pct"] = k["margine"] / k["ricavi_netto"] * 100 if k["ricavi_netto"] else None
+    # andamento per mese
+    mesi: dict[str, dict] = {}
+    d = date.fromisoformat(dal).replace(day=1)
+    fine = date.fromisoformat(al)
+    while d <= fine and len(mesi) < 36:
+        mesi[d.isoformat()[:7]] = {"mese": d.isoformat()[:7], "ricavi": 0.0, "costi": 0.0}
+        d = (d.replace(day=28) + timedelta(days=4)).replace(day=1)
+    for r in ricavi:
+        if r["data"][:7] in mesi:
+            mesi[r["data"][:7]]["ricavi"] += val(r)
+    for r in costi:
+        if r["data"][:7] in mesi:
+            mesi[r["data"][:7]]["costi"] += val(r)
+    # costi per gruppo di categoria (dove vanno i soldi)
+    per_cat: dict[str, float] = {}
+    for r in costi:
+        per_cat[r["gruppo"]] = per_cat.get(r["gruppo"], 0) + val(r)
+    return {"kpi": k, "mesi": list(mesi.values()),
+            "costi_per_gruppo": sorted(per_cat.items(), key=lambda kv: -kv[1])}
+
+
+def margini_per_gruppo(conn, dal: str, al: str, **filtri) -> dict:
     """Ricavi, costi diretti, margine di contribuzione per gruppo; costi indiretti a parte.
     Valori al netto dell'IVA (imponibile)."""
-    righe = movimenti(conn, dal, al)
+    righe = movimenti(conn, dal, al, **filtri)
     elenco = {g["id"]: g for g in gruppi(conn, solo_attivi=False)}
     out: dict[object, dict] = {}
 

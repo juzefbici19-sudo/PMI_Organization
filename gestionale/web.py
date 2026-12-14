@@ -7,7 +7,7 @@ from __future__ import annotations
 import io
 import threading
 import webbrowser
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from flask import (Flask, flash, g, redirect, render_template, request, send_file,
@@ -68,6 +68,16 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             return "–"
         return "€ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
+    @app.template_filter("combine_args")
+    def f_combine_args(base, **nuovi):
+        d = dict(base or {})
+        for k, v in nuovi.items():
+            if v in (None, "", 0):
+                d.pop(k, None)
+            else:
+                d[k] = v
+        return d
+
     @app.template_filter("data")
     def f_data(v):
         if not v:
@@ -97,21 +107,101 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return dest
 
     # ------------------------------------------------------------- riepilogo
+    VOCI_RIEPILOGO = {
+        "ricavi": ("Ricavi", {"tipo": "entrata"}),
+        "costi": ("Costi", {"natura": "costo"}),
+        "diretti": ("Costi diretti", {"natura": "diretto"}),
+        "indiretti": ("Costi indiretti", {"natura": "indiretto"}),
+        "margine": ("Ricavi e costi del margine", {"natura": "economico"}),
+        "crediti": ("Crediti verso clienti (da incassare)", {"tipo": "entrata", "stato": "aperto"}),
+        "debiti": ("Debiti verso fornitori e altri (da pagare)", {"tipo": "uscita", "stato": "aperto"}),
+        "tutte": ("Tutte le voci", {}),
+    }
+
+    def _filtri_globali():
+        """Periodo e filtri comuni a Riepilogo e dettaglio (dalla barra dei filtri)."""
+        a = request.args
+        anno = date.today().year
+        dal = a.get("dal") or f"{anno}-01-01"
+        al = a.get("al") or f"{anno}-12-31"
+        if al < dal:
+            dal, al = al, dal
+        filtri = {
+            "tipo": a.get("tipo") or None,
+            "categoria_id": int(a.get("categoria") or 0) or None,
+            "gruppo_id": int(a.get("gruppo") or 0) or None,
+            "controparte": a.get("controparte", "").strip() or None,
+            "commessa_id": int(a.get("commessa") or 0) or None,
+            "stato": a.get("stato") or None,
+            "articolo": a.get("articolo", "").strip() or None,
+        }
+        return dal, al, filtri
+
+    def _contesto_filtri(c, dal, al, filtri):
+        a = date.today().year
+        oggi_d = date.today()
+        trim = (oggi_d.month - 1) // 3 * 3 + 1
+        fine_trim = date(oggi_d.year + (trim + 3 > 12), (trim + 2) % 12 + 1, 1) - timedelta(days=1)
+        import calendar as _cal
+        preset = [
+            ("Questo mese", oggi_d.replace(day=1).isoformat(),
+             oggi_d.replace(day=_cal.monthrange(oggi_d.year, oggi_d.month)[1]).isoformat()),
+            ("Trimestre", date(oggi_d.year, trim, 1).isoformat(), fine_trim.isoformat()),
+            (f"Anno {a}", f"{a}-01-01", f"{a}-12-31"),
+            (f"Anno {a - 1}", f"{a - 1}-01-01", f"{a - 1}-12-31"),
+        ]
+        soggetti = [r[0] for r in c.execute(
+            "SELECT nome FROM fornitori UNION SELECT nome FROM clienti UNION "
+            "SELECT DISTINCT controparte FROM movimenti_bilancio WHERE controparte IS NOT NULL ORDER BY 1")]
+        attivi = sum(1 for v in filtri.values() if v)
+        return {"dal": dal, "al": al, "flt": filtri, "preset": preset, "soggetti": soggetti,
+                "n_filtri": attivi, "categorie": b.categorie(c),
+                "commesse": c.execute("SELECT id, numero FROM commesse ORDER BY id DESC").fetchall(),
+                "args_filtri": {k: v for k, v in request.args.items() if k != "voce" and v}}
+
     @app.route("/")
     def riepilogo():
         c = db()
-        inv = s.inventario_valorizzato(c, date.today())
+        dal, al, filtri = _filtri_globali()
+        rie = ge.riepilogo(c, dal, al, **filtri)
+        inv = s.inventario_valorizzato(c, min(al, date.today().isoformat()))
+        margini = ge.margini_per_gruppo(c, dal, al, **filtri)
+        oggi_s = date.today().isoformat()
+        scadenze = b.scadenze(c, (date.today() + timedelta(days=30)).isoformat())
         conteggi = {
             "articoli": c.execute("SELECT COUNT(*) FROM articoli").fetchone()[0],
             "commesse": c.execute("SELECT COUNT(*) FROM commesse").fetchone()[0],
-            "magazzini": c.execute("SELECT COUNT(*) FROM magazzini").fetchone()[0],
+            "commesse_periodo": c.execute(
+                "SELECT COUNT(DISTINCT commessa_id) FROM movimenti_bilancio WHERE commessa_id IS NOT NULL "
+                "AND data BETWEEN ? AND ?", (dal, al)).fetchone()[0],
             "senza_prezzo": c.execute(
                 "SELECT COUNT(*) FROM articoli a WHERE NOT EXISTS "
                 "(SELECT 1 FROM prezzi p WHERE p.articolo_id = a.id)").fetchone()[0],
+            "fatture_da_registrare": 0,
         }
-        caricamenti = c.execute("SELECT * FROM caricamenti ORDER BY id DESC LIMIT 10").fetchall()
-        return render_template("riepilogo.html", conteggi=conteggi, caricamenti=caricamenti,
-                               valore=sum(r["valore"] or 0 for r in inv))
+        caricamenti = c.execute("SELECT * FROM caricamenti ORDER BY id DESC LIMIT 8").fetchall()
+        mx = max([max(m["ricavi"], m["costi"]) for m in rie["mesi"]] + [1])
+        return render_template("riepilogo.html", conteggi=conteggi, caricamenti=caricamenti, rie=rie, k=rie["kpi"],
+                               valore=sum(r["valore"] or 0 for r in inv), margini=margini, max_mese=mx,
+                               scadenze=scadenze, oggi_s=oggi_s, MESI=MESI, **_contesto_filtri(c, dal, al, filtri))
+
+    @app.route("/riepilogo/voci")
+    def riepilogo_voci():
+        c = db()
+        dal, al, filtri = _filtri_globali()
+        voce = request.args.get("voce", "tutte")
+        titolo, extra = VOCI_RIEPILOGO.get(voce, VOCI_RIEPILOGO["tutte"])
+        f2 = dict(filtri)
+        for k, v in extra.items():
+            f2[k] = v if not f2.get(k) or k == "natura" else f2[k]
+        righe = ge.movimenti(c, dal, al, **f2)
+        if request.args.get("excel"):
+            return _excel(b.righe_excel(righe), f"voci_{voce}_{dal}_{al}.xlsx", titolo)
+        tot = {"imponibile": sum((r["imponibile"] or 0) * (1 if r["tipo"] == "entrata" else -1) for r in righe),
+               "iva": sum((r["iva"] or 0) * (1 if r["tipo"] == "entrata" else -1) for r in righe),
+               "totale": sum(r["importo"] * (1 if r["tipo"] == "entrata" else -1) for r in righe)}
+        return render_template("riepilogo_voci.html", righe=righe, titolo=titolo, voce=voce, tot=tot,
+                               VOCI=VOCI_RIEPILOGO, **_contesto_filtri(c, dal, al, filtri))
 
     # --------------------------------------------------------------- importa
     @app.route("/importa", methods=["GET", "POST"])

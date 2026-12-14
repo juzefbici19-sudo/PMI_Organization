@@ -82,3 +82,29 @@ def test_web_doppione_manuale_e_pagine(tmp_path):
         assert cl.get(u).status_code == 200, u
     r = cl.post("/impostazioni/gruppi", data={"nome": "Persiane", "padre_id": ""}, follow_redirects=True)
     assert "Persiane" in r.get_data(as_text=True)
+
+
+def test_riepilogo_kpi_e_filtri(tmp_path):
+    c = connetti(tmp_path / "t.db")
+    lavori = b._cat_id(c, "Lavori e forniture (fatture emesse)", "entrata", "Ricavi")
+    profili = b._cat_id(c, "Profili", "uscita", "Materiali e produzione")
+    serr, zanz = _gid(c, "Serramenti"), _gid(c, "Zanzariere")
+    b.registra(c, data="2026-02-10", categoria_id=lavori, importo=1220, iva_pct=22, gruppo_lavoro_id=serr,
+               controparte="Rossi")
+    b.registra(c, data="2026-02-11", categoria_id=lavori, importo=244, iva_pct=22, gruppo_lavoro_id=zanz,
+               controparte="Bianchi", pagato=True)
+    b.registra(c, data="2026-02-12", categoria_id=profili, importo=122, iva_pct=22, gruppo_lavoro_id=serr)
+    r = ge.riepilogo(c, "2026-01-01", "2026-12-31")["kpi"]
+    assert (r["ricavi_netto"], r["ricavi_lordo"], r["costi"], r["margine"]) == (1200, 1464, 100, 1100)
+    assert r["crediti"] == 1220 and r["debiti"] == 122
+    r = ge.riepilogo(c, "2026-01-01", "2026-12-31", gruppo_id=zanz)["kpi"]
+    assert r["ricavi_netto"] == 200 and r["costi"] == 0
+    assert ge.riepilogo(c, "2026-01-01", "2026-12-31", controparte="ross")["kpi"]["ricavi_netto"] == 1000
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    h = cl.get("/?dal=2026-01-01&al=2026-12-31").get_data(as_text=True)
+    assert "1.100,00" in h and "Ricavi e costi per mese" in h
+    h = cl.get(f"/riepilogo/voci?voce=crediti&dal=2026-01-01&al=2026-12-31&gruppo={serr}").get_data(as_text=True)
+    assert "Rossi" in h and "Bianchi" not in h
+    r = cl.get("/riepilogo/voci?voce=ricavi&dal=2026-01-01&al=2026-12-31&excel=1")
+    assert r.data[:2] == b"PK"
