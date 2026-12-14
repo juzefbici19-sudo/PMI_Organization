@@ -73,3 +73,31 @@ def test_strumenti_esporta_e_importa_database(tmp_path):
     assert "Database importato" in r.get_data(as_text=True)
     assert c.execute("SELECT codice FROM magazzini").fetchone()[0] == "SEDE"
     assert list((tmp_path / "b" / "copie_sicurezza").glob("*.db"))
+
+
+def test_zip_con_file_e_condividi(tmp_path):
+    import re
+    app = crea_app(tmp_path / "a" / "dati" / "t.db")
+    app.config["TESTING"] = True
+    cl = app.test_client()
+    from tests.test_fatture import XML
+    r = cl.post("/fatture/importa", data={"file": (io.BytesIO(XML), "f.xml")}, content_type="multipart/form-data")
+    from tests.test_fatture import _campi
+    url = r.location
+    d = _campi(cl.get(url).get_data(as_text=True)); d["azione"] = "salva"
+    cl.post(url, data=d)
+    z = cl.get("/impostazioni/esporta?con_file=1").data
+    r = cl.post("/impostazioni/condividi", data={"con_file": "1"}, follow_redirects=True)
+    assert "File pronto" in r.get_data(as_text=True)
+    assert list((tmp_path / "a" / "output" / "da_condividere").glob("*.zip"))
+    app2 = crea_app(tmp_path / "b" / "dati" / "t.db")
+    cl2 = app2.test_client()
+    h = cl2.post("/impostazioni/importa", data={"file": (io.BytesIO(z), "g.zip")},
+                 content_type="multipart/form-data").get_data(as_text=True)
+    token = re.search(r"/impostazioni/importa/(tmp\w+)", h).group(1)
+    r = cl2.post(f"/impostazioni/importa/{token}", data={"azione": "conferma"}, follow_redirects=True)
+    assert "Ripristinati anche 1 file" in r.get_data(as_text=True)
+    import shutil
+    shutil.rmtree(tmp_path / "a")              # il PC di partenza non c'e' piu'
+    r = cl2.get("/fatture/1/file")
+    assert r.status_code == 200 and r.data == XML

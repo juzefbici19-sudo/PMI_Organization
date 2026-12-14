@@ -996,15 +996,30 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         if testa is None:
             return redirect(url_for("fatture"))
         return render_template("fattura.html", fa=testa, righe=righe, scad=scad, TIPI_DOC=fa.TIPI_DOCUMENTO,
-                               file_ok=bool(testa["file_percorso"] and Path(testa["file_percorso"]).exists()))
+                               file_ok=_file_archiviato(testa["file_percorso"]) is not None)
+
+    def _file_archiviato(percorso: str | None) -> Path | None:
+        """Il file originale; se il database arriva da un altro PC lo cerca nell'archivio locale."""
+        if not percorso:
+            return None
+        p = Path(percorso)
+        if p.exists():
+            return p
+        parti = Path(percorso.replace("\\", "/")).parts
+        if archivio is not None and "archivio_file" in parti:
+            locale = archivio.joinpath(*parti[parti.index("archivio_file") + 1:])
+            if locale.exists():
+                return locale
+        return None
 
     @app.route("/fatture/<int:fid>/file")
     def fattura_file(fid):
         r = db().execute("SELECT file_percorso, file_nome FROM fatture WHERE id = ?", (fid,)).fetchone()
-        if not r or not r["file_percorso"] or not Path(r["file_percorso"]).exists():
+        percorso = _file_archiviato(r["file_percorso"]) if r else None
+        if not percorso:
             flash("File originale non disponibile.", "avviso")
             return redirect(url_for("fattura", fid=fid))
-        return send_file(r["file_percorso"], as_attachment=False, download_name=r["file_nome"])
+        return send_file(percorso, as_attachment=False, download_name=r["file_nome"])
 
     @app.route("/fatture/excel")
     def fatture_excel():
@@ -1051,6 +1066,26 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         f = adb.esporta(db(), Path(tempfile.mkdtemp()), con_file=archivio if con_file else None)
         return send_file(io.BytesIO(f.read_bytes()), as_attachment=True, download_name=f.name,
                          mimetype="application/zip" if f.suffix == ".zip" else "application/octet-stream")
+
+    @app.route("/impostazioni/condividi", methods=["POST"])
+    def strumenti_condividi():
+        """Salva il file da condividere in una cartella e la apre in Esplora file:
+        da li' si trascina in WhatsApp o in una email (il browser non puo' condividere file .db/.zip)."""
+        import os
+        import subprocess
+        import sys
+        con_file = request.form.get("con_file") == "1" and archivio is not None
+        cartella = _cartella_dati().resolve().parent / "output" / "da_condividere" \
+            if app.config["DB"] != ":memory:" else _cartella_dati() / "da_condividere"
+        f = adb.esporta(db(), cartella, con_file=archivio if con_file else None)
+        if sys.platform.startswith("win") and not app.config.get("TESTING"):
+            try:
+                subprocess.Popen(["explorer", "/select,", str(f)])
+            except OSError:
+                os.startfile(str(cartella))  # type: ignore[attr-defined]
+        flash(f"File pronto: {f.name}. Si è aperta la cartella {cartella}: trascina il file nella chat di "
+              "WhatsApp (WhatsApp Web o l'app) oppure allegalo alla email.", "ok")
+        return redirect(url_for("strumenti", sezione="backup"))
 
     @app.route("/impostazioni/copie/<nome>")
     def strumenti_copia(nome):
@@ -1100,6 +1135,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             flash("Importazione annullata: il database non è cambiato.", "ok")
             return redirect(url_for("strumenti"))
         db_file = next(iter(sorted(cartella.rglob("*.db")) + sorted(cartella.rglob("*.sqlite"))), None)
+        n_file = sum(1 for x in (cartella / "archivio_file").rglob("*") if x.is_file()) \
+            if (cartella / "archivio_file").exists() else 0
         try:
             backup = adb.ripristina(db(), db_file, _cartella_dati() / "copie_sicurezza",
                                     file_archivio=(cartella / "archivio_file") if (cartella / "archivio_file").exists() else None,
@@ -1115,7 +1152,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             pass
         else:
             connetti(app.config["DB"]).close()
-        flash(f"Database importato. Quello di prima è salvato come copia di sicurezza: {backup.name}.", "ok")
+        msg = f"Database importato. Quello di prima è salvato come copia di sicurezza: {backup.name}."
+        if n_file:
+            msg += f" Ripristinati anche {n_file} file originali (PDF, XML)."
+        flash(msg, "ok")
         return redirect(url_for("strumenti"))
 
     def _excel(righe, nome, titolo):

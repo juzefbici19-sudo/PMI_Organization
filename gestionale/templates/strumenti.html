@@ -43,12 +43,13 @@
 <div class="card">
   <h2>Esporta</h2>
   <p class="muto">Crea una copia completa di tutti i dati del gestionale: articoli, prezzi, magazzino, commesse, fatture, Bilancio e dipendenti. Puoi tenerla come backup o mandarla a un altro PC.</p>
-  <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" id="con_file"> Includi anche i file originali caricati (PDF e XML delle fatture, distinte). Il file sarà più grande.</label></p>
+  <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" id="con_file"> Includi anche i file originali caricati (PDF e XML delle fatture, distinte): crea uno ZIP, che importato su un altro PC rimette a posto anche quei file.</label></p>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <a class="bottone" id="scarica" href="{{ url_for('strumenti_esporta') }}">Scarica il file</a>
-    <button type="button" class="secondario" id="condividi">Condividi (WhatsApp, email…)</button>
+    <form method="post" action="{{ url_for('strumenti_condividi') }}" style="display:inline"><input type="hidden" name="con_file" id="con_file_c" value="">
+      <button class="secondario">Prepara per WhatsApp / email</button></form>
   </div>
-  <p class="muto" id="nota_condividi" style="margin-bottom:0">Con <b>Condividi</b> si apre la finestra di condivisione di Windows, da cui scegli WhatsApp, Outlook o un'altra app. Se il tuo computer non la ha, scarica il file e allegalo a mano.</p>
+  <p class="muto" style="margin-bottom:0">Con <b>Prepara per WhatsApp / email</b> il file viene salvato nella cartella <code>output\da_condividere</code> del gestionale e la cartella si apre da sola: trascina il file nella chat di WhatsApp o allegalo alla email.</p>
   <div class="msg avviso" style="margin:12px 0 0">Il file contiene dati riservati, come stipendi, fatture e prezzi. Mandalo solo a persone di fiducia.</div>
 </div>
 <div class="card">
@@ -73,26 +74,9 @@
 </div>
 {% if sezione == 'backup' %}<script>
 (function(){
-  var base = "{{ url_for('strumenti_esporta') }}";
-  var cf = document.getElementById('con_file'), a = document.getElementById('scarica'), b = document.getElementById('condividi');
-  function url(){ return base + (cf.checked ? '?con_file=1' : ''); }
-  cf.onchange = function(){ a.href = url(); };
-  b.onclick = async function(){
-    b.disabled = true; b.textContent = 'Preparo il file…';
-    try {
-      var r = await fetch(url());
-      var nome = (r.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)/);
-      nome = nome ? nome[1] : 'gestionale.db';
-      var file = new File([await r.blob()], nome, {type: r.headers.get('Content-Type') || 'application/octet-stream'});
-      if (navigator.canShare && navigator.canShare({files: [file]})) {
-        await navigator.share({files: [file], title: 'Database gestionale', text: 'Backup del gestionale'});
-      } else {
-        var l = document.createElement('a'); l.href = URL.createObjectURL(file); l.download = nome; l.click();
-        document.getElementById('nota_condividi').innerHTML = '<b>Questo browser non permette di condividere direttamente:</b> il file è stato scaricato nella cartella Download. Allegalo in WhatsApp o nella email.';
-      }
-    } catch (e) { if (e.name !== 'AbortError') alert('Condivisione non riuscita: ' + e.message); }
-    b.disabled = false; b.textContent = 'Condividi (WhatsApp, email…)';
-  };
+  var base = "{{ url_for('strumenti_esporta') }}", cf = document.getElementById('con_file');
+  cf.onchange = function(){ document.getElementById('scarica').href = base + (cf.checked ? '?con_file=1' : '');
+                            document.getElementById('con_file_c').value = cf.checked ? '1' : ''; };
 })();
 </script>{% endif %}
 {% endblock %}
