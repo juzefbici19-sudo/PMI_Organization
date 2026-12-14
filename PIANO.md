@@ -18,6 +18,7 @@ Stato aggiornato al 14/12/2026.
 - **Documenti nel pannello laterale**: PDF e fatture XML (vista leggibile) a destra, linguetta Estendi, apertura in nuova scheda.
 - **Solidità**: percorsi relativi alla cartella del programma, pagina d'errore con registro, copia di sicurezza giornaliera, niente file doppi, database pronto per la sincronizzazione (uid e data di modifica su ogni riga, registro delle eliminazioni), eseguibile GestionalePMI.exe.
 - **Filtri automatici** ovunque: alla scelta si aggiornano solo i risultati, senza pulsante e senza ricaricare la pagina; periodi rapidi Questo mese, Trimestre, Anno precedente/corrente/successivo, Tutto.
+- **Logo BCI PMI** nella barra in alto, cambiabile da Impostazioni › Dati della ditta (sfondo tolto e versione chiara in automatico).
 - **Gruppi da assegnare**: pagina con gruppo consigliato e assegnazione multipla con conferma.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
 
@@ -31,6 +32,7 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 | V2 | **IVA 10% e 22% insieme** sui serramenti (regola dei beni significativi) | 14/12/2026 | Utile solo se capita spesso: il preventivo dividerebbe l'importo tra la parte al 10% e quella al 22% secondo la regola. Da confermare col commercialista prima di farlo. | da decidere |
 | V3 | **Più PC con database online** e funzionamento anche senza connessione | 14/12/2026 | Fattibile: database locale su ogni PC più uno online che si sincronizzano. Il database è già pronto (codice unico e data di modifica su ogni riga). | più avanti |
 | V4 | **Password d'accesso e più aziende** | 14/12/2026 | Da fare insieme alla V3. | più avanti |
+| V6 | **Account e personalizzazione per cliente**: il master (tu) crea i clienti; ogni cliente è moderatore e crea gli utenti per i suoi operai; logo e colori presi dal sito del cliente quando viene aggiunto | 14/12/2026 | Va fatto insieme a V3 e V4 (password, più aziende, database online). I colori dal sito li proporrei in automatico, ma con anteprima e conferma, perché non tutti i colori di un sito sono leggibili su un gestionale. Ruoli: master > moderatore (cliente) > utente (operaio), con permessi per sezione (per esempio l'operaio vede commesse e ore, non il bilancio). | più avanti |
 | V5 | **Storico delle modifiche** (chi ha cambiato cosa e quando) | 14/12/2026 | Confermato nella fase 6 (Report). | fase 6 |
 
 ## Da fare

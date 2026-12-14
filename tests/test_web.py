@@ -147,3 +147,23 @@ def test_impostazioni_solo_configurazione_e_sistema(tmp_path):
     assert "Cartelle del gestionale" in h and "copie_sicurezza" in h and ">Fornitori</a>" not in h.split("menu-lat")[1][:2500]
     h = cl.post("/impostazioni/sistema", data={"copie_automatiche": "30"}, follow_redirects=True).get_data(as_text=True)
     assert "ultime 30 copie" in h
+
+
+def test_logo_predefinito_e_personale(tmp_path):
+    from PIL import Image
+    cl = crea_app(tmp_path / "dati" / "g.db").test_client()
+    r = cl.get("/logo")
+    assert r.status_code == 200 and r.data[:4] == b"\x89PNG"
+    img = Image.new("RGB", (200, 80), "white")
+    for x in range(40, 160):
+        for y in range(30, 50):
+            img.putpixel((x, y), (20, 20, 20))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    h = cl.post("/fatture/ditta", data={"torna": "/impostazioni/ditta", "logo": (io.BytesIO(buf.getvalue()), "l.png")},
+                content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "Logo aggiornato" in h
+    nuovo = Image.open(tmp_path / "dati" / "logo.png")
+    assert nuovo.size == (120, 20) and nuovo.getpixel((5, 5))[:3] == (255, 255, 255)   # ritagliato e chiaro
+    cl.post("/fatture/ditta", data={"torna": "/", "logo_predefinito": "1"})
+    assert not (tmp_path / "dati" / "logo.png").exists()

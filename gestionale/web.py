@@ -1326,8 +1326,34 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         for k, _ in fa.CAMPI_DITTA:
             if k in request.form:
                 fa.imposta(c, k, request.form.get(k, "").strip())
-        flash("Dati della ditta salvati.", "ok")
+        msg = "Dati della ditta salvati."
+        f = request.files.get("logo")
+        if request.form.get("logo_predefinito") and _logo_file() and _logo_file().exists():
+            _logo_file().unlink()
+            msg += " Logo predefinito ripristinato."
+        elif f and f.filename:
+            from . import logo as lg
+            try:
+                dati = lg.prepara(f.read())
+            except Exception:
+                flash("Il logo non è un'immagine leggibile (usa PNG o JPG).", "errore")
+                return redirect(request.form.get("torna") or url_for("fatture"))
+            _logo_file().parent.mkdir(parents=True, exist_ok=True)
+            _logo_file().write_bytes(dati)
+            msg += " Logo aggiornato."
+        flash(msg, "ok")
         return redirect(request.form.get("torna") or url_for("fatture"))
+
+    def _logo_file() -> Path | None:
+        return (archivio.parent / "logo.png") if archivio is not None else None
+
+    @app.route("/logo")
+    def logo():
+        """Logo della barra in alto: quello caricato in Impostazioni, altrimenti quello predefinito."""
+        p = _logo_file()
+        if p is not None and p.exists():
+            return send_file(p.resolve(), mimetype="image/png", max_age=0)
+        return send_file(Path(app.root_path) / "static" / "logo_bci_pmi.png", mimetype="image/png", max_age=0)
 
     @app.route("/fatture/importa", methods=["POST"])
     def fatture_importa():
@@ -1555,6 +1581,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
                                aliquote_iva=pv.aliquote(c, tutte=True),
                                n_copie=fa.impostazione(c, "copie_automatiche", "14"),
+                               logo_personale=bool(_logo_file() and _logo_file().exists()),
                                cartelle=_cartelle_sistema(),
                                uso_aliquote={r[0]: r[1] for r in c.execute(
                                    "SELECT aliquota_id, COUNT(*) FROM preventivi GROUP BY aliquota_id")},

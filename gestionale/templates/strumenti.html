@@ -20,8 +20,14 @@
 <div class="card">
   <h2>Dati della ditta</h2>
   <p class="muto">Servono a capire da sola se una fattura importata è d'acquisto (tu sei il cliente) o di vendita (tu sei il fornitore). Si compilano da soli alla prima fattura salvata.</p>
-  <form method="post" action="{{ url_for('fatture_ditta') }}">
+  <form method="post" action="{{ url_for('fatture_ditta') }}" enctype="multipart/form-data">
     <input type="hidden" name="torna" value="{{ url_for('strumenti', sezione='ditta') }}">
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+      <div style="background:#1f4e79;padding:12px 18px;border-radius:8px"><img src="{{ url_for('logo') }}" alt="Logo attuale" style="height:30px;display:block"></div>
+      <label style="flex:1;min-width:240px">Logo nella barra in alto (PNG o JPG su sfondo chiaro)<input type="file" name="logo" accept="image/png,image/jpeg"></label>
+      {% if logo_personale %}<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="logo_predefinito" value="1" style="width:auto"> torna al logo predefinito</label>{% endif %}
+    </div>
+    <p class="muto" style="margin-top:-4px;font-size:13px">Il gestionale ritaglia i margini, toglie lo sfondo e schiarisce le parti scure, così il logo si legge sulla barra blu.</p>
     {% for k, etichetta, valore in ditta %}<p><label>{{ etichetta }}<input name="{{ k }}" value="{{ valore }}"></label></p>{% endfor %}
     <button>Salva</button>
   </form>

@@ -3,7 +3,8 @@ from PyInstaller.utils.hooks import collect_submodules
 
 a = Analysis(
     ["avvia.py"],
-    datas=[("gestionale/templates", "gestionale/templates"), ("gestionale/schema.sql", "gestionale")],
+    datas=[("gestionale/templates", "gestionale/templates"), ("gestionale/schema.sql", "gestionale"),
+           ("gestionale/static", "gestionale/static")],
     hiddenimports=collect_submodules("gestionale"),
     excludes=["pytest", "tkinter"],
 )
