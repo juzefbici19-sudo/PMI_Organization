@@ -1,47 +1,147 @@
 {% extends "base.html" %}{% block titolo %}Commessa {{ co.numero }}{% endblock %}
 {% block corpo %}
+<style>
+  .stato-co { display:inline-block; padding:2px 10px; border-radius:999px; font-size:13px; background:#e8f0fa; color:#1d4f86; white-space:nowrap; vertical-align:middle; }
+  .stato-co.st-fatturata { background:#fff4e0; color:#8a5a00; }
+  .stato-co.st-chiusa { background:#e5f5ea; color:#1e6b35; }
+  .stato-co.st-annullata { background:#f1f3f5; color:#8a939b; text-decoration:line-through; }
+  .passi { display:flex; gap:0; margin:4px 0 14px; overflow-x:auto; }
+  .passi button { flex:1; min-width:96px; background:#f1f3f5; color:#46515c; border-radius:0; padding:10px 6px; font-size:13px; border-right:2px solid #fff; position:relative; }
+  .passi button:first-child { border-radius:8px 0 0 8px; } .passi button:last-child { border-radius:0 8px 8px 0; border-right:0; }
+  .passi button.fatto { background:#d6e6f8; color:#1d4f86; }
+  .passi button.ora { background:var(--blu); color:#fff; font-weight:600; }
+  .passi button:hover:not(.ora) { background:#c3d8f2; }
+  .ce td.n, .ce th.n { min-width:130px; }
+  .ce tr.tot td { font-weight:600; border-top:2px solid #d5dde5; }
+</style>
 <p><a href="{{ url_for('commesse') }}">← Commesse</a></p>
-<h1>Commessa {{ co.numero }} <span class="muto">{{ co.cliente or '' }}</span></h1>
-<div class="griglia">
-  <div class="card kpi"><div class="val">{{ totale|euro }}</div><div class="lab">Costo materiali (prezzi al {{ data|data }})</div></div>
-  {% for f, v in per_fam.items() %}<div class="card kpi"><div class="val" style="font-size:20px">{{ v|euro }}</div><div class="lab">{{ f }}</div></div>{% endfor %}
-</div>
+<h1>Commessa {{ co.numero }} <span class="muto">{{ co.cliente or '' }}</span> {% with st=co.stato %}{% include "_stato_commessa.html" %}{% endwith %}</h1>
+{% if co.descrizione or co.indirizzo %}<p class="muto" style="margin-top:-8px">{{ co.descrizione or '' }}{% if co.descrizione and co.indirizzo %} · {% endif %}{{ co.indirizzo or '' }}</p>{% endif %}
+
 <div class="card">
+  <h2>Avanzamento</h2>
+  {% set idx = (STATI|map(attribute=0)|list).index(co.stato) if co.stato in STATI|map(attribute=0)|list else -1 %}
+  <form method="post" id="form-stato">
+    <input type="hidden" name="azione" value="stato">
+    <div class="passi">
+      {% for k, nome in STATI %}<button type="button" data-stato="{{ k }}" class="{{ 'ora' if loop.index0 == idx else 'fatto' if loop.index0 < idx }}" title="Passa a: {{ nome }}">{{ nome }}</button>{% endfor %}
+    </div>
+    <div class="riga" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label>Nuovo stato<select name="stato" id="sel-stato">{% for k, nome in STATI + [ANNULLATA] %}<option value="{{ k }}" {{ 'selected' if k == co.stato }}>{{ nome }}</option>{% endfor %}</select></label>
+      <label>Dal giorno<input type="date" name="data" value="{{ oggi }}"></label>
+      <label style="flex:1;min-width:200px">Nota (facoltativa)<input name="nota" placeholder="es. preventivo n. 12 inviato via email"></label>
+      <button id="btn-stato" disabled>Aggiorna stato</button>
+    </div>
+  </form>
+  {% if storico %}<details style="margin-top:12px"><summary class="muto">Storico ({{ storico|length }})</summary>
+    <table style="margin-top:6px"><tbody>{% for h in storico %}<tr><td style="width:110px">{{ h.data|data }}</td><td>{% with st=h.stato %}{% include "_stato_commessa.html" %}{% endwith %}</td><td class="muto">{{ h.nota or '' }}</td></tr>{% endfor %}</tbody></table>
+  </details>{% endif %}
+</div>
+
+{% set p, k = ce.previsto, ce.consuntivo %}
+<div class="griglia">
+  <div class="card kpi"><div class="val">{{ p.ricavi|euro if p.ricavi else '–' }}</div><div class="lab">Valore previsto</div></div>
+  <div class="card kpi"><div class="val pos">{{ k.ricavi|euro }}</div><div class="lab">Fatturato{% if ce.da_fatturare %} · mancano {{ ce.da_fatturare|euro }}{% endif %}</div></div>
+  <div class="card kpi"><div class="val neg">{{ k.costi|euro }}</div><div class="lab">Costi a oggi</div></div>
+  <div class="card kpi"><div class="val {{ 'pos' if (k.margine or 0) >= 0 else 'neg' }}">{{ k.margine|euro if k.margine is not none else '–' }}</div><div class="lab">Margine a oggi{% if k.margine_pct is not none %} · {{ k.margine_pct|num(1) }}%{% endif %}</div></div>
+</div>
+
+<div class="card">
+  <h2>Conto economico della commessa</h2>
+  <p class="muto">Importi senza IVA. <b>Previsto</b>: valore della commessa e costo dei materiali dalla distinta (o quello che scrivi tu). <b>A oggi</b>: fatture e voci del Bilancio collegate a questa commessa. La manodopera sono le ore segnate dai dipendenti.</p>
+  <table class="ce"><thead><tr><th></th><th class="n">Previsto</th><th class="n">A oggi</th><th class="n">Differenza</th></tr></thead><tbody>
+    {% macro riga(nome, a, b, costo=false) %}<tr><td>{{ nome }}</td><td class="n">{{ a|euro if a is not none else '–' }}</td><td class="n">{{ b|euro }}</td>
+      <td class="n {% if a is not none and b != a %}{{ ('neg' if b > a else 'pos') if costo else ('pos' if b > a else 'neg') }}{% endif %}">{{ (b - a)|euro if a is not none and b != a else '' }}</td></tr>{% endmacro %}
+    {{ riga('Ricavi', p.ricavi, k.ricavi) }}
+    {{ riga('Materiali e acquisti' ~ (' (da ' ~ p.materiali_da ~ ')' if p.materiali_da else ''), p.materiali, k.materiali, true) }}
+    {{ riga('Manodopera', p.manodopera, k.manodopera, true) }}
+    <tr class="tot"><td>Margine</td><td class="n">{{ p.margine|euro if p.margine is not none else '–' }}{% if p.margine_pct is not none %} <span class="muto">({{ p.margine_pct|num(1) }}%)</span>{% endif %}</td>
+      <td class="n {{ 'pos' if (k.margine or 0) >= 0 else 'neg' }}">{{ k.margine|euro if k.margine is not none else '–' }}{% if k.margine_pct is not none %} <span class="muto">({{ k.margine_pct|num(1) }}%)</span>{% endif %}</td><td></td></tr>
+  </tbody></table>
+  {% if p.materiali_da == 'distinta' and senza_prezzo %}<p class="msg avviso" style="margin-top:8px">Il costo previsto dei materiali è parziale: {{ senza_prezzo }} righe della distinta non hanno prezzo. Scrivi il costo previsto in Dati commessa o aggiungi i prezzi.</p>{% endif %}
+  {% if ce.acquisti %}<p class="muto" style="margin-top:8px">Acquisti per categoria: {% for nome, v in ce.acquisti %}{{ nome }} {{ v|euro }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+  <p class="muto">Incassato {{ ce.incassato|euro }} · da incassare {{ ce.da_incassare|euro }} (con IVA).</p>
+</div>
+
+<div class="card">
+  <h2>Fatture e voci collegate</h2>
+  {% if ce.voci %}
+  <table><thead><tr><th>Data</th><th>Voce</th><th>Categoria</th><th class="n">Imponibile</th><th>Stato</th></tr></thead><tbody>
+  {% for r in ce.voci %}<tr>
+    <td>{{ r.data|data }}</td>
+    <td>{% if r.fattura_id %}<a href="{{ url_for('fattura', fid=r.fattura_id) }}">Fattura {{ r.fattura_numero }}</a> · {% endif %}{{ r.controparte or r.descrizione or '' }}</td>
+    <td>{{ r.categoria }}</td>
+    <td class="n {{ 'pos' if r.tipo == 'entrata' else 'neg' }}">{{ (r.imponibile if r.imponibile is not none else r.importo)|euro }}</td>
+    <td>{{ ('incassata' if r.tipo == 'entrata' else 'pagata') if r.pagato else 'da ' ~ ('incassare' if r.tipo == 'entrata' else 'pagare') }}</td>
+  </tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muto">Ancora nulla. Per collegare una spesa o un incasso scegli questa commessa quando importi la fattura o quando inserisci la voce nel Bilancio.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Manodopera</h2>
+  {% if manodopera %}
+  <table><thead><tr><th>Dipendente</th><th class="n">Ore</th><th class="n">Costo orario</th><th class="n">Costo</th></tr></thead><tbody>
+  {% for m in manodopera %}<tr><td>{{ m.nome }}</td><td class="n">{{ m.ore|num }}</td><td class="n">{{ m.costo_orario|euro }}</td><td class="n">{{ m.costo|euro }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="3">Totale manodopera</td><td class="n">{{ totale_manodopera|euro }}</td></tr></tfoot></table>
+  {% else %}<p class="muto">Nessuna ora registrata. Le ore si inseriscono dalla scheda di ogni dipendente.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Materiali della distinta</h2>
+  {% if versioni %}
+  <div class="griglia" style="margin-bottom:10px">
+    <div class="card kpi"><div class="val">{{ totale|euro }}</div><div class="lab">Costo materiali (prezzi al {{ data|data }})</div></div>
+    {% for f, v in per_fam.items() %}<div class="card kpi"><div class="val" style="font-size:20px">{{ v|euro }}</div><div class="lab">{{ f }}</div></div>{% endfor %}
+  </div>
   <form class="riga" method="get">
     <label>Prezzi validi alla data<input type="date" name="data" value="{{ data }}"></label>
     <button>Ricalcola</button>
     <a class="bottone secondario" href="{{ url_for('commessa_excel', cid=co.id, data=data) }}">Scarica Excel</a>
   </form>
   {% if senza_prezzo %}<p class="msg avviso">{{ senza_prezzo }} righe senza prezzo: il totale è parziale. Aggiungi i prezzi in Articoli o importa un listino.</p>{% endif %}
-  <table style="margin-top:12px"><thead><tr><th>Codice</th><th>Descrizione</th><th>Famiglia</th><th class="n">Quantità</th><th>UM</th><th class="n">Prezzo</th><th class="n">Costo</th></tr></thead><tbody>
+  <details style="margin-top:10px"><summary>Righe della distinta ({{ righe|length }})</summary>
+  <table style="margin-top:8px"><thead><tr><th>Codice</th><th>Descrizione</th><th>Famiglia</th><th class="n">Quantità</th><th>UM</th><th class="n">Prezzo</th><th class="n">Costo</th></tr></thead><tbody>
   {% for r in righe %}<tr><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td><span class="etichetta">{{ r.famiglia }}</span></td><td class="n">{{ r.quantita|num(3) }}</td><td>{{ r.um }}</td>
     <td class="n">{% if r.prezzo is not none %}{{ r.prezzo|euro }}/{{ r.um_prezzo }}{% else %}<span class="muto">manca</span>{% endif %}</td><td class="n">{{ r.valore|euro }}</td></tr>{% endfor %}
   </tbody><tfoot><tr><td colspan="6">Totale</td><td class="n">{{ totale|euro }}</td></tr></tfoot></table>
-</div>
-<div class="card">
-  <h2>Manodopera</h2>
-  {% if manodopera %}
-  <table><thead><tr><th>Dipendente</th><th class="n">Ore</th><th class="n">Costo orario</th><th class="n">Costo</th></tr></thead><tbody>
-  {% for m in manodopera %}<tr><td>{{ m.nome }}</td><td class="n">{{ m.ore|num }}</td><td class="n">{{ m.costo_orario|euro }}</td><td class="n">{{ m.costo|euro }}</td></tr>{% endfor %}
-  </tbody><tfoot><tr><td colspan="3">Totale manodopera</td><td class="n">{{ totale_manodopera|euro }}</td></tr>
-  <tr><td colspan="3">Materiali + manodopera</td><td class="n">{{ (totale + totale_manodopera)|euro }}</td></tr></tfoot></table>
-  {% else %}<p class="muto">Nessuna ora registrata. Le ore si inseriscono dalla scheda di ogni dipendente.</p>{% endif %}
-</div>
-<div class="due">
-<div class="card">
-  <h2>Versioni della distinta</h2>
+  <h3 style="margin-top:14px">Versioni</h3>
   <table><thead><tr><th>Data documento</th><th>File</th><th>Caricato il</th></tr></thead><tbody>
   {% for v in versioni %}<tr><td>{{ v.data_documento|data }}{% if loop.first %} <span class="etichetta">corrente</span>{% endif %}</td><td>{{ v.file_nome or '–' }}</td><td class="muto">{{ v.caricato_il }}</td></tr>{% endfor %}
   </tbody></table>
+  </details>
+  {% else %}<p class="muto">Nessuna distinta caricata. Puoi importarla da Impostazioni › Importa file, oppure scrivere il costo previsto dei materiali qui sotto.</p>{% endif %}
 </div>
+
 <div class="card">
   <h2>Dati commessa</h2>
   <form method="post">
-    <p><label>Cliente<input name="cliente" value="{{ co.cliente or '' }}"></label></p>
-    <p><label>Gruppo di lavoro{% with gsel=co.gruppo_lavoro_id %}{% include "_select_gruppo.html" %}{% endwith %}</label></p>
+    <datalist id="elenco-clienti">{% for x in clienti %}<option value="{{ x.nome }}">{% endfor %}</datalist>
+    <div class="riga" style="display:flex;gap:12px;flex-wrap:wrap">
+      <label style="flex:1;min-width:220px">Cliente<input name="cliente" list="elenco-clienti" value="{{ co.cliente or '' }}"></label>
+      <label style="flex:2;min-width:260px">Lavoro<input name="descrizione" value="{{ co.descrizione or '' }}"></label>
+    </div>
+    <div class="riga" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <label style="flex:2;min-width:260px">Indirizzo del cantiere<input name="indirizzo" value="{{ co.indirizzo or '' }}"></label>
+      <label>Consegna prevista<input type="date" name="consegna_prevista" value="{{ co.consegna_prevista or '' }}"></label>
+      <label>Gruppo di lavoro{% with gsel=co.gruppo_lavoro_id %}{% include "_select_gruppo.html" %}{% endwith %}</label>
+    </div>
+    <div class="riga" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <label>Valore previsto (€, senza IVA)<input name="valore_previsto" inputmode="decimal" value="{{ co.valore_previsto|num(2) if co.valore_previsto is not none else '' }}"></label>
+      <label>Costo materiali previsto (€)<input name="costo_previsto" inputmode="decimal" placeholder="{{ 'dalla distinta: ' ~ (totale|num(2)) if versioni else '' }}" value="{{ co.costo_previsto|num(2) if co.costo_previsto is not none else '' }}"></label>
+    </div>
     <p><label>Note<textarea name="note" rows="3">{{ co.note or '' }}</textarea></label></p>
     <button>Salva</button>
   </form>
 </div>
-</div>
+<script>
+(function () {
+  var sel = document.getElementById('sel-stato'), btn = document.getElementById('btn-stato'), attuale = '{{ co.stato }}';
+  function agg() { btn.disabled = sel.value === attuale; }
+  sel.addEventListener('change', agg);
+  document.querySelectorAll('.passi button').forEach(function (b) {
+    b.addEventListener('click', function () { sel.value = b.dataset.stato; agg(); sel.focus(); });
+  });
+})();
+</script>
 {% endblock %}

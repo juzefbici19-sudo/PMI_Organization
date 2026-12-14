@@ -1,10 +1,69 @@
 {% extends "base.html" %}{% block titolo %}Commesse{% endblock %}
 {% block corpo %}
+<style>
+  .stato-co { display:inline-block; padding:2px 10px; border-radius:999px; font-size:13px; background:#e8f0fa; color:#1d4f86; white-space:nowrap; }
+  .stato-co.st-richiesta, .stato-co.st-sopralluogo, .stato-co.st-preventivo { background:#f1f3f5; color:#46515c; }
+  .stato-co.st-fatturata { background:#fff4e0; color:#8a5a00; }
+  .stato-co.st-chiusa { background:#e5f5ea; color:#1e6b35; }
+  .stato-co.st-annullata { background:#f1f3f5; color:#8a939b; text-decoration:line-through; }
+  .flusso { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .flusso a { text-decoration:none; border:1px solid #d5dde5; border-radius:8px; padding:6px 10px; color:inherit; background:#fff; }
+  .flusso a.attivo { border-color:var(--blu); box-shadow:0 0 0 1px var(--blu) inset; }
+  .flusso a b { display:block; font-size:18px; }
+  .flusso .freccia { color:#9aa4ad; }
+</style>
 <h1>Commesse</h1>
 <div class="card">
-  <table><thead><tr><th>Numero</th><th>Cliente</th><th>Gruppo di lavoro</th><th class="n">Versioni distinta</th><th>Ultima distinta</th></tr></thead><tbody>
-  {% for c in righe %}<tr><td><a href="{{ url_for('commessa', cid=c.id) }}">{{ c.numero }}</a></td><td>{{ c.cliente or '–' }}</td><td>{{ c.gruppo_lavoro or '' }}</td><td class="n">{{ c.versioni }}</td><td>{{ c.ultima|data }}</td></tr>
-  {% else %}<tr><td colspan="5" class="muto">Nessuna commessa. Importa una distinta da <a href="{{ url_for('importa') }}">Importa file</a>.</td></tr>{% endfor %}
-  </tbody></table>
+  <div class="flusso">
+    <a href="{{ url_for('commesse', stato='aperte') }}" class="{{ 'attivo' if stato=='aperte' }}"><b>{{ n_aperte }}</b>Aperte</a>
+    <span class="freccia">|</span>
+    {% for k, nome in STATI %}<a href="{{ url_for('commesse', stato=k) }}" class="{{ 'attivo' if stato==k }}"><b>{{ conteggi.get(k, 0) }}</b>{{ nome }}</a>{% if not loop.last %}<span class="freccia">›</span>{% endif %}{% endfor %}
+    <span class="freccia">|</span>
+    <a href="{{ url_for('commesse', stato='annullata') }}" class="{{ 'attivo' if stato=='annullata' }}"><b>{{ conteggi.get('annullata', 0) }}</b>Annullate</a>
+    <a href="{{ url_for('commesse', stato='tutte') }}" class="{{ 'attivo' if stato=='tutte' }}"><b>{{ conteggi.values()|sum }}</b>Tutte</a>
+  </div>
 </div>
+<div class="card">
+  <form class="riga" method="get">
+    <input type="hidden" name="stato" value="{{ stato }}">
+    <label>Cerca<input name="q" value="{{ q }}" placeholder="numero, cliente, descrizione"></label>
+    <button>Cerca</button>
+    <span style="flex:1"></span>
+    <button type="button" onclick="document.getElementById('nuova').showModal()">+ Nuova commessa</button>
+  </form>
+  <table style="margin-top:12px"><thead><tr><th>Numero</th><th>Cliente e lavoro</th><th>Stato</th><th>Gruppo</th><th class="n">Valore previsto</th><th class="n">Fatturato</th><th class="n">Costi</th><th class="n">Margine</th></tr></thead><tbody>
+  {% for c in righe %}<tr>
+    <td><a href="{{ url_for('commessa', cid=c.id) }}"><b>{{ c.numero }}</b></a></td>
+    <td>{{ c.cliente or '–' }}{% if c.descrizione %}<div class="muto">{{ c.descrizione }}</div>{% endif %}</td>
+    <td>{% with st=c.stato %}{% include "_stato_commessa.html" %}{% endwith %}{% if c.data_stato %}<div class="muto" style="font-size:12px">dal {{ c.data_stato|data }}</div>{% endif %}</td>
+    <td>{{ c.gruppo_lavoro or '' }}</td>
+    <td class="n">{{ c.valore_previsto|euro if c.valore_previsto else '' }}</td>
+    <td class="n">{{ c.ricavi|euro if c.ricavi else '' }}</td>
+    <td class="n">{{ c.costi|euro if c.costi else '' }}</td>
+    <td class="n {{ 'pos' if c.margine and c.margine > 0 else 'neg' if c.margine and c.margine < 0 }}">{{ c.margine|euro if c.margine is not none else '' }}</td>
+  </tr>{% else %}<tr><td colspan="8" class="muto">Nessuna commessa{{ ' in questo stato' if stato != 'tutte' }}. Creane una con "+ Nuova commessa" o importa una distinta.</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="muto" style="margin-top:8px">Importi senza IVA. Fatturato e costi sono quelli già registrati (fatture e voci del Bilancio collegate alla commessa, più le ore dei dipendenti).</p>
+</div>
+<dialog id="nuova" style="border:0;border-radius:12px;padding:22px;max-width:560px;width:92%">
+  <h2 style="margin-top:0">Nuova commessa</h2>
+  <form method="post">
+    <div class="riga" style="display:flex;gap:10px;flex-wrap:wrap">
+      <label>Numero<input name="numero" value="{{ prossimo }}" required style="width:120px"></label>
+      <label style="flex:1">Cliente<input name="cliente" list="elenco-clienti" autocomplete="off"></label>
+    </div>
+    <datalist id="elenco-clienti">{% for x in clienti %}<option value="{{ x.nome }}">{% endfor %}</datalist>
+    <p><label>Lavoro<input name="descrizione" placeholder="es. 6 finestre PVC + 2 zanzariere"></label></p>
+    <p><label>Indirizzo del cantiere<input name="indirizzo"></label></p>
+    <div class="riga" style="display:flex;gap:10px;flex-wrap:wrap">
+      <label>Gruppo di lavoro{% with gsel=0 %}{% include "_select_gruppo.html" %}{% endwith %}</label>
+      <label>Valore previsto (€, senza IVA)<input name="valore_previsto" inputmode="decimal" style="width:140px"></label>
+      <label>Stato iniziale<select name="stato">{% for k, nome in STATI[:4] %}<option value="{{ k }}">{{ nome }}</option>{% endfor %}</select></label>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+      <button>Crea commessa</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}

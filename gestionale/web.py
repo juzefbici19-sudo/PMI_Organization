@@ -16,6 +16,7 @@ from flask import (Flask, flash, g, redirect, render_template, request, send_fil
 from . import bilancio as b
 from . import dipendenti as dp
 from . import archivio_db as adb
+from . import commesse as cm
 from . import fatture as fa
 from . import gestione as ge
 from . import materiali as m
@@ -492,14 +493,29 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return _excel(righe, f"inventario_{data}.xlsx", "Inventario")
 
     # -------------------------------------------------------------- commesse
-    @app.route("/commesse")
+    @app.route("/commesse", methods=["GET", "POST"])
     def commesse():
-        righe = db().execute(
-            "SELECT c.*, COUNT(d.id) AS versioni, MAX(d.data_documento) AS ultima, g.nome AS gruppo_lavoro "
-            "FROM commesse c LEFT JOIN distinte d ON d.commessa_id = c.id "
-            "LEFT JOIN gruppi_lavoro g ON g.id = c.gruppo_lavoro_id "
-            "GROUP BY c.id ORDER BY c.id DESC").fetchall()
-        return render_template("commesse.html", righe=righe)
+        c = db()
+        if request.method == "POST":
+            f = request.form
+            try:
+                cid = cm.crea(c, f.get("numero", ""), cliente=f.get("cliente", "").strip() or None,
+                              descrizione=f.get("descrizione", "").strip() or None,
+                              gruppo_lavoro_id=int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None,
+                              valore_previsto=_float(f["valore_previsto"]) if f.get("valore_previsto") else None,
+                              stato=f.get("stato") or "richiesta", indirizzo=f.get("indirizzo", "").strip() or None)
+            except ValueError as e:
+                flash(str(e), "errore")
+                return redirect(url_for("commesse"))
+            flash("Commessa creata.", "ok")
+            return redirect(url_for("commessa", cid=cid))
+        stato = request.args.get("stato", "aperte")
+        q = request.args.get("q", "").strip()
+        return render_template("commesse.html", righe=cm.elenco(c, None if stato == "tutte" else stato, q),
+                               stato=stato, q=q, STATI=cm.STATI, ANNULLATA=cm.ANNULLATA, NOMI_STATI=cm.NOMI_STATI,
+                               conteggi=cm.conteggio_stati(c),
+                               n_aperte=sum(n for k, n in cm.conteggio_stati(c).items() if k in cm.APERTI), prossimo=cm.prossimo_numero(c),
+                               clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
 
     @app.route("/commesse/<int:cid>", methods=["GET", "POST"])
     def commessa(cid):
@@ -507,29 +523,47 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         co = c.execute("SELECT * FROM commesse WHERE id = ?", (cid,)).fetchone()
         if co is None:
             return redirect(url_for("commesse"))
+        f = request.form
+        if request.method == "POST" and f.get("azione") == "stato":
+            try:
+                cm.cambia_stato(c, cid, f.get("stato", ""), f.get("data") or None, f.get("nota", "").strip())
+                flash(f"Stato: {cm.NOMI_STATI[f['stato']]}.", "ok")
+            except (ValueError, KeyError) as e:
+                flash(str(e), "errore")
+            return redirect(url_for("commessa", cid=cid))
         if request.method == "POST":
-            c.execute("UPDATE commesse SET cliente = ?, note = ?, gruppo_lavoro_id = ? WHERE id = ?",
-                      (request.form.get("cliente"), request.form.get("note"),
-                       int(request.form["gruppo_lavoro_id"]) if request.form.get("gruppo_lavoro_id") else None, cid))
-            c.commit()
-            flash("Commessa aggiornata.", "ok")
+            try:
+                cm.aggiorna(c, cid, {
+                    "cliente": f.get("cliente", "").strip() or None, "descrizione": f.get("descrizione", "").strip() or None,
+                    "indirizzo": f.get("indirizzo", "").strip() or None, "note": f.get("note") or None,
+                    "gruppo_lavoro_id": int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None,
+                    "valore_previsto": _float(f["valore_previsto"]) if f.get("valore_previsto") else None,
+                    "costo_previsto": _float(f["costo_previsto"]) if f.get("costo_previsto") else None,
+                    "consegna_prevista": f.get("consegna_prevista") or None})
+                flash("Commessa aggiornata.", "ok")
+            except ValueError:
+                flash("Importo non valido.", "errore")
             return redirect(url_for("commessa", cid=cid))
         data = request.args.get("data") or date.today().isoformat()
         versioni = c.execute(
             "SELECT d.*, k.file_nome, k.caricato_il FROM distinte d "
             "JOIN caricamenti k ON k.id = d.caricamento_id WHERE d.commessa_id = ? "
             "ORDER BY d.data_documento DESC, d.id DESC", (cid,)).fetchall()
-        righe = s.distinta_valorizzata(c, co["numero"], data) if versioni else []
+        ce = cm.conto_economico(c, cid, data)
         per_fam: dict[str, float] = {}
-        for r in righe:
+        for r in ce["distinta"]:
             per_fam[r["famiglia"]] = per_fam.get(r["famiglia"], 0) + (r["valore"] or 0)
-        manodopera = dp.manodopera_commessa(c, cid)
-        return render_template("commessa.html", co=co, righe=righe, versioni=versioni,
-                               manodopera=manodopera,
-                               totale_manodopera=sum(m["costo"] for m in manodopera),
-                               data=data, per_fam=per_fam,
-                               totale=sum(r["valore"] or 0 for r in righe),
-                               senza_prezzo=sum(1 for r in righe if r["valore"] is None))
+        return render_template("commessa.html", co=co, ce=ce, righe=ce["distinta"], versioni=versioni,
+                               manodopera=ce["manodopera"],
+                               totale_manodopera=ce["consuntivo"]["manodopera"],
+                               data=data, per_fam=per_fam, totale=ce["costo_distinta"],
+                               senza_prezzo=ce["senza_prezzo"], STATI=cm.STATI, ANNULLATA=cm.ANNULLATA,
+                               NOMI_STATI=cm.NOMI_STATI, storico=cm.storico_stati(c, cid),
+                               fatture_commessa=c.execute("SELECT id, tipo, numero, data, controparte, totale "
+                                                          "FROM fatture WHERE commessa_id = ? ORDER BY data",
+                                                          (cid,)).fetchall(),
+                               clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall(),
+                               oggi=date.today().isoformat())
 
     @app.route("/commesse/<int:cid>/excel")
     def commessa_excel(cid):

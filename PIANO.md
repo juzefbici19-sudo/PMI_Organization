@@ -1,6 +1,6 @@
 # Piano del gestionale
 
-Stato aggiornato al 13/12/2026.
+Stato aggiornato al 14/12/2026.
 
 ## Fatto
 
@@ -13,6 +13,8 @@ Stato aggiornato al 13/12/2026.
 - **Fatture**: import di XML FatturaPA, XML firmati .p7m, PDF (copia della fattura elettronica) e ZIP; anteprima modificabile, fornitore o cliente consigliato o scelto a mano, popup con le differenze (anagrafica e prezzi) e scelta per riga: aggiorna, non aggiornare o prezzo a mano; scadenze nel Bilancio, carico in magazzino, commessa; inserimento a mano; Annulla in ogni passo.
 - **Impostazioni** (ingranaggio in alto a destra): dati della ditta, importa file, backup e condivisione del database (esporta, condividi con WhatsApp/email, importa con confronto, copia di sicurezza automatica e Annulla).
 - **Gruppi di lavoro e costi/ricavi unificati** (fase 1 ERP): gruppi e sottogruppi (Serramenti, Zanzariere, Tende, Ferro, Manutenzioni, Generali); ogni voce con gruppo, imponibile, IVA, totale, documento di origine, costo diretto/indiretto; margini per gruppo e periodo; controllo dei doppioni tra fatture e voci a mano.
+- **Commesse** (fase 3 ERP): stati dalla richiesta alla chiusura (sopralluogo, preventivo, accettata, produzione, posa, lavori finiti, fatturata, chiusa, annullata) con data, nota e storico; nuova commessa dall'app; conto economico previsto e a oggi (ricavi, materiali e acquisti, manodopera, margine); fatture e voci collegate.
+- **Gruppi da assegnare**: pagina con gruppo consigliato e assegnazione multipla con conferma.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
 
 ## Da fare
