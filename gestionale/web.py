@@ -21,6 +21,8 @@ from . import fatture as fa
 from . import gestione as ge
 from . import materiali as m
 from . import servizi as s
+from glob import escape as glob_escape
+
 from .db import DB_PREDEFINITO, connetti
 
 MESI = ["", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto",
@@ -33,8 +35,11 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     app = Flask(__name__)
     app.secret_key = "gestionale-locale"
     app.config["DB"] = str(percorso_db or DB_PREDEFINITO)
-    archivio = Path(app.config["DB"]).parent / "archivio_file" if app.config["DB"] != ":memory:" \
+    # I percorsi dei file si salvano relativi alla cartella del programma (quella che contiene dati\),
+    # cosi' restano validi se la cartella si sposta, su un altro PC o in un eseguibile.
+    archivio = Path(app.config["DB"]).resolve().parent / "archivio_file" if app.config["DB"] != ":memory:" \
         else None
+    base = archivio.parent.parent if archivio is not None else None
     condivisa = {}
 
     def db():
@@ -110,7 +115,72 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             cartella.mkdir(parents=True, exist_ok=True)
             dest = cartella / nome
         f.save(dest)
-        return dest
+        return _gia_archiviato(dest) or dest
+
+    def _gia_archiviato(nuovo: Path) -> Path | None:
+        """Se lo stesso file (stesso nome e contenuto) e' gia' nell'archivio, tiene quello e toglie la copia."""
+        if archivio is None:
+            return None
+        import hashlib
+        dati = nuovo.read_bytes()
+        impronta = hashlib.sha256(dati).digest()
+        for vecchio in sorted(archivio.glob(f"*/{glob_escape(nuovo.name)}")):
+            if vecchio == nuovo or vecchio.stat().st_size != len(dati):
+                continue
+            if hashlib.sha256(vecchio.read_bytes()).digest() == impronta:
+                nuovo.unlink()
+                try:
+                    nuovo.parent.rmdir()          # solo se vuota
+                except OSError:
+                    pass
+                return vecchio
+        return None
+
+    def _relativo(p: Path) -> str:
+        """Percorso da salvare nel database: relativo alla cartella del programma, con le /."""
+        p = Path(p).resolve()
+        if base is not None:
+            try:
+                return p.relative_to(base).as_posix()
+            except ValueError:
+                pass
+        return p.as_posix()
+
+    def _manutenzione_avvio() -> None:
+        """All'avvio: una copia di sicurezza automatica al giorno (tiene le ultime 14)
+        e pulizia delle anteprime di fatture mai confermate (piu' vecchie di 7 giorni)."""
+        import time
+        cartella = archivio.parent / "copie_sicurezza"
+        oggi = cartella / f"automatica_{date.today().isoformat()}.db"
+        if Path(app.config["DB"]).exists() and not oggi.exists():
+            adb.copia(db(), oggi)
+            for vecchia in sorted(cartella.glob("automatica_*.db"))[:-14]:
+                vecchia.unlink(missing_ok=True)
+        attesa = archivio / "fatture_in_attesa"
+        if attesa.exists():
+            limite = time.time() - 7 * 86400
+            for f in attesa.glob("*.json"):
+                if f.stat().st_mtime < limite:
+                    f.unlink(missing_ok=True)
+
+    def normalizza_percorsi() -> int:
+        """Porta i percorsi gia' salvati (assoluti, con le \\ o di un altro PC) alla forma relativa
+        dati/archivio_file/...: il file resta lo stesso, cambia solo come e' scritto."""
+        if archivio is None:
+            return 0
+        radice = _relativo(archivio)
+        c = db()
+        n = 0
+        for r in c.execute("SELECT id, file_percorso FROM fatture WHERE file_percorso IS NOT NULL").fetchall():
+            parti = r["file_percorso"].replace("\\", "/").split("/")
+            if "archivio_file" not in parti:
+                continue
+            nuovo = "/".join([radice] + parti[parti.index("archivio_file") + 1:])
+            if nuovo != r["file_percorso"]:
+                c.execute("UPDATE fatture SET file_percorso = ? WHERE id = ?", (nuovo, r["id"]))
+                n += 1
+        c.commit()
+        return n
 
     # ------------------------------------------------------------- riepilogo
     VOCI_RIEPILOGO = {
@@ -1073,7 +1143,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             percorso = salva_upload(f)
             try:
                 for dati in fa.leggi_file(f.filename, percorso.read_bytes()):
-                    dati["file_percorso"] = str(percorso)
+                    dati["file_percorso"] = _relativo(percorso)
                     coda.append({"fattura": dati, "stato": "da confermare"})
             except Exception as e:
                 flash(f"{f.filename}: non riesco a leggerlo ({e}).", "errore")
@@ -1215,13 +1285,16 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                file_ok=_file_archiviato(testa["file_percorso"]) is not None)
 
     def _file_archiviato(percorso: str | None) -> Path | None:
-        """Il file originale; se il database arriva da un altro PC lo cerca nell'archivio locale."""
+        """Il file originale: i percorsi relativi partono dalla cartella del programma; se il database
+        arriva da un altro PC (percorso vecchio o assoluto) lo cerca nell'archivio locale."""
         if not percorso:
             return None
-        p = Path(percorso.replace("\\", "/") if "\\" in percorso and not Path(percorso).exists() else percorso)
+        p = Path(percorso.replace("\\", "/"))
+        if not p.is_absolute() and base is not None:
+            p = base / p
         if p.exists():
-            return p.resolve()     # send_file leggerebbe i percorsi relativi dalla cartella del programma
-        parti = Path(percorso.replace("\\", "/")).parts
+            return p.resolve()
+        parti = p.parts
         if archivio is not None and "archivio_file" in parti:
             locale = archivio.joinpath(*parti[parti.index("archivio_file") + 1:])
             if locale.exists():
@@ -1380,6 +1453,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             pass
         else:
             connetti(app.config["DB"]).close()
+        normalizza_percorsi()
         msg = f"Database importato. Quello di prima è salvato come copia di sicurezza: {backup.name}."
         if n_file:
             msg += f" Ripristinati anche {n_file} file originali (PDF, XML)."
@@ -1392,6 +1466,37 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         s.esporta_excel(righe, tmp, titolo)
         return send_file(io.BytesIO(tmp.read_bytes()), as_attachment=True, download_name=nome)
 
+    @app.errorhandler(404)
+    def non_trovata(_e):
+        return render_template("errore.html", titolo="Pagina non trovata",
+                               testo="La pagina o il documento cercato non esiste (forse è stato eliminato)."), 404
+
+    @app.errorhandler(Exception)
+    def errore(e):
+        from werkzeug.exceptions import HTTPException
+        if isinstance(e, HTTPException):
+            return e
+        import traceback
+        dettaglio = traceback.format_exc()
+        registro = None
+        if archivio is not None:
+            registro = archivio.parent / "errori.log"
+            with open(registro, "a", encoding="utf-8") as fh:
+                fh.write(f"\n=== {datetime.now():%Y-%m-%d %H:%M:%S} {request.method} {request.full_path}\n{dettaglio}")
+        app.logger.error(dettaglio)
+        try:
+            g.pop("db", None)        # connessione nuova: annulla quel che l'operazione non ha confermato
+            return render_template("errore.html", titolo="Qualcosa è andato storto",
+                                   testo="L'operazione si è interrotta: controlla se il dato risulta salvato "
+                                         "prima di riprovare.",
+                                   errore=f"{type(e).__name__}: {e}", registro=registro), 500
+        except Exception:
+            return (f"<h1>Errore</h1><p>{type(e).__name__}: {e}</p><p>Registro: {registro}</p>", 500)
+
+    if archivio is not None:
+        with app.app_context():
+            normalizza_percorsi()
+            _manutenzione_avvio()
     return app
 
 

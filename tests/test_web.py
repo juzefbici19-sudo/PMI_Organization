@@ -104,15 +104,38 @@ def test_zip_con_file_e_condividi(tmp_path):
     assert r.status_code == 200 and r.data == XML
 
 
-def test_file_fattura_con_percorso_relativo(tmp_path, monkeypatch):
-    """Il percorso salvato e' relativo (dati\\archivio_file\\...): va aperto dalla cartella di lavoro."""
-    monkeypatch.chdir(tmp_path)
+def test_file_fattura_percorsi_relativi_alla_cartella_del_programma(tmp_path, monkeypatch):
+    """I percorsi si salvano relativi alla cartella del programma (dati/archivio_file/...), si aprono
+    da qualunque cartella di avvio, e quelli vecchi (assoluti, con le \\) vengono convertiti."""
     (tmp_path / "dati" / "archivio_file" / "x").mkdir(parents=True)
     (tmp_path / "dati" / "archivio_file" / "x" / "f.pdf").write_bytes(b"%PDF-1.4 prova")
-    app = crea_app(Path("dati") / "g.db")
-    c = connetti(Path("dati") / "g.db")
-    c.execute("INSERT INTO fatture (tipo, numero, data, file_nome, file_percorso) VALUES "
-              "('acquisto', '1', '2026-12-01', 'f.pdf', 'dati\\archivio_file\\x\\f.pdf')")
+    c = connetti(tmp_path / "dati" / "g.db")
+    for perc in ("dati\\archivio_file\\x\\f.pdf", "D:\\Vecchio PC\\dati\\archivio_file\\x\\f.pdf"):
+        c.execute("INSERT INTO fatture (tipo, numero, data, file_nome, file_percorso) VALUES "
+                  "('acquisto', ?, '2026-12-01', 'f.pdf', ?)", (perc[:5], perc))
     c.commit()
-    r = app.test_client().get("/fatture/1/file")
-    assert r.status_code == 200 and r.data.startswith(b"%PDF")
+    monkeypatch.chdir(tmp_path.parent)                  # avviato da un'altra cartella
+    cl = crea_app(tmp_path / "dati" / "g.db").test_client()
+    assert [r[0] for r in c.execute("SELECT file_percorso FROM fatture")] == ["dati/archivio_file/x/f.pdf"] * 2
+    for fid in (1, 2):
+        r = cl.get(f"/fatture/{fid}/file")
+        assert r.status_code == 200 and r.data.startswith(b"%PDF")
+
+
+def test_pagina_errore_registro_copia_automatica_e_file_doppio(tmp_path):
+    app = crea_app(tmp_path / "dati" / "g.db")
+    assert list((tmp_path / "dati" / "copie_sicurezza").glob("automatica_*.db"))
+
+    @app.route("/rotta-che-sbaglia")
+    def sbaglia():
+        raise RuntimeError("prova")
+    cl = app.test_client()
+    assert "non esiste" in cl.get("/pagina-che-non-c-e").get_data(as_text=True)
+    r = cl.get("/rotta-che-sbaglia")
+    assert r.status_code == 500 and "RuntimeError: prova" in r.get_data(as_text=True)
+    assert "RuntimeError" in (tmp_path / "dati" / "errori.log").read_text(encoding="utf-8")
+
+    from tests.test_fatture import XML
+    for _ in range(2):
+        cl.post("/fatture/importa", data={"file": (io.BytesIO(XML), "f.xml")}, content_type="multipart/form-data")
+    assert len(list((tmp_path / "dati" / "archivio_file").glob("*/f.xml"))) == 1

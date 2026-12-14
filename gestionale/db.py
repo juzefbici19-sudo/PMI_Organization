@@ -3,10 +3,25 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import sys
 from pathlib import Path
 
 SCHEMA = Path(__file__).with_name("schema.sql")
-DB_PREDEFINITO = Path(os.environ.get("GESTIONALE_DB", "dati/gestionale.db"))
+
+
+def cartella_programma() -> Path:
+    """La cartella del programma (dove sta AVVIA_GESTIONALE.bat, o l'eseguibile se impacchettato):
+    dati, archivio dei file e ditta.json stanno sotto di lei, qualunque sia la cartella di avvio."""
+    if os.environ.get("GESTIONALE_CARTELLA"):
+        return Path(os.environ["GESTIONALE_CARTELLA"]).resolve()
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+CARTELLA_PROGRAMMA = cartella_programma()
+DB_PREDEFINITO = Path(os.environ["GESTIONALE_DB"]) if os.environ.get("GESTIONALE_DB") \
+    else CARTELLA_PROGRAMMA / "dati" / "gestionale.db"
 
 
 def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:

@@ -567,8 +567,11 @@ CAMPI_DITTA = [("ditta_nome", "Ragione sociale"), ("ditta_piva", "Partita IVA"),
                ("ditta_sito", "Sito web")]
 
 
-def precompila_ditta(conn, file: Path = Path("ditta.json")) -> None:
+def precompila_ditta(conn, file: Path | None = None) -> None:
     """Se accanto al programma c'e' ditta.json, ne copia i dati nei campi della ditta ancora vuoti."""
+    if file is None:
+        from .db import CARTELLA_PROGRAMMA
+        file = CARTELLA_PROGRAMMA / "ditta.json"
     if not file.exists():
         return
     import json
