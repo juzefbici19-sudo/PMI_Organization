@@ -48,6 +48,11 @@
   dialog.popup .piede { padding:12px 20px; border-top:1px solid var(--bordo); display:flex; gap:10px; justify-content:flex-end; }
   .vecchio { color:#7a858f; text-decoration:line-through; } .nuovo { color:var(--verde); font-weight:600; }
   table.mini input { padding:4px 6px; font-size:13px; }
+  header .ingranaggio { margin-left:auto; color:#cfe0f1; text-decoration:none; display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:6px; }
+  header .ingranaggio:hover, header .ingranaggio.attivo { color:#fff; background:rgba(255,255,255,.12); }
+  .impostazioni { display:grid; grid-template-columns:220px 1fr; gap:18px; } @media (max-width:800px){ .impostazioni{grid-template-columns:1fr;} }
+  .menu-lat a { display:block; padding:9px 14px; border-radius:6px; text-decoration:none; color:var(--testo); margin-bottom:2px; }
+  .menu-lat a:hover { background:var(--blu2); } .menu-lat a.attivo { background:var(--blu); color:#fff; }
 </style>
 </head>
 <body>
@@ -59,12 +64,14 @@
     <a href="{{ url_for('bilancio') }}" class="{{ 'attivo' if p.startswith('bilancio') }}">Bilancio</a>
     <a href="{{ url_for('fatture') }}" class="{{ 'attivo' if p.startswith('fattur') or p=='clienti' }}">Fatture</a>
     <a href="{{ url_for('dipendenti') }}" class="{{ 'attivo' if p.startswith('dipendent') or p=='busta' }}">Dipendenti</a>
-    <a href="{{ url_for('importa') }}" class="{{ 'attivo' if p=='importa' }}">Importa file</a>
     <a href="{{ url_for('articoli') }}" class="{{ 'attivo' if p.startswith('articol') }}">Articoli e prezzi</a>
     <a href="{{ url_for('fornitori') }}" class="{{ 'attivo' if p.startswith('fornitor') }}">Fornitori</a>
     <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if p.startswith('magazzin') }}">Magazzino</a>
     <a href="{{ url_for('commesse') }}" class="{{ 'attivo' if p.startswith('commess') }}">Commesse</a>
   </nav>
+  <a href="{{ url_for('strumenti') }}" class="ingranaggio {{ 'attivo' if p.startswith('strumenti') or p=='importa' }}" title="Impostazioni" aria-label="Impostazioni">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Impostazioni</span></a>
 </header>
 <main>
   {% for cat, m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}

@@ -36,6 +36,45 @@
   {% else %}<tr><td colspan="9" class="muto">Nessuna fattura. Importa un file qui sopra o inseriscila a mano.</td></tr>{% endfor %}
   </tbody></table>
 </div>
+<p class="muto">La partita IVA della ditta, che serve a riconoscere acquisti e vendite, si cambia in <a href="{{ url_for('strumenti', sezione='ditta') }}">Impostazioni → Dati della ditta</a>{% if ditta_piva %} (ora {{ ditta_piva }}){% endif %}.</p>
+{% endblock %}
+{% block corpo %}
+<div style="display:flex;align-items:center;justify-content:space-between"><h1>Fatture</h1>
+  <div style="display:flex;gap:8px"><a class="bottone secondario" href="{{ url_for('fattura_nuova', tipo='acquisto') }}">+ Acquisto a mano</a><a class="bottone secondario" href="{{ url_for('fattura_nuova', tipo='vendita') }}">+ Vendita a mano</a><a class="bottone secondario" href="{{ url_for('clienti') }}">Clienti</a></div></div>
+<div class="card">
+  <h2>Importa fatture</h2>
+  <p class="muto">Formati: <b>XML</b> (FatturaPA), <b>XML firmato .p7m</b>, <b>PDF</b> (copia della fattura elettronica) e <b>ZIP</b> con più fatture. Puoi sceglierne tante insieme. Prima di salvare vedi sempre l'anteprima e un riepilogo di cosa cambia.</p>
+  <form class="riga" method="post" action="{{ url_for('fatture_importa') }}" enctype="multipart/form-data">
+    <label>File<input type="file" name="file" accept=".xml,.p7m,.pdf,.zip" multiple required></label>
+    <button>Leggi le fatture</button>
+  </form>
+</div>
+<div class="griglia">
+  <div class="card kpi"><div class="lab">Acquisti (fatture in elenco)</div><div class="val neg">{{ tot.acquisto|euro }}</div></div>
+  <div class="card kpi"><div class="lab">Vendite (fatture in elenco)</div><div class="val pos">{{ tot.vendita|euro }}</div></div>
+  <div class="card kpi"><div class="lab">Fatture</div><div class="val">{{ tot.n }}</div></div>
+</div>
+<div class="card">
+  <form class="riga" method="get" style="margin-bottom:12px">
+    <label>Tipo<select name="tipo"><option value="">Tutte</option><option value="acquisto" {{ 'selected' if a.tipo=='acquisto' }}>Acquisti</option><option value="vendita" {{ 'selected' if a.tipo=='vendita' }}>Vendite</option></select></label>
+    <label>Anno<select name="anno"><option value="">Tutti</option>{% for x in anni %}<option {{ 'selected' if a.anno == x|string }}>{{ x }}</option>{% endfor %}</select></label>
+    <label>Stato<select name="stato"><option value="">Tutti</option><option value="aperta" {{ 'selected' if a.stato=='aperta' }}>Da pagare / incassare</option><option value="pagata" {{ 'selected' if a.stato=='pagata' }}>Pagate</option></select></label>
+    <label>Cerca (numero, nome, P.IVA, articolo)<input name="q" value="{{ a.q or '' }}" size="24"></label>
+    <button>Filtra</button>
+    <a href="{{ url_for('fatture_excel', **a) }}" class="bottone secondario">Esporta Excel</a>
+  </form>
+  <table><thead><tr><th>Data</th><th>Numero</th><th>Tipo</th><th>Fornitore / cliente</th><th class="n">Imponibile</th><th class="n">Totale</th><th>Scadenza</th><th>Stato</th><th>Commessa</th></tr></thead><tbody>
+  {% for r in righe %}<tr>
+    <td>{{ r.data|data }}</td><td><a href="{{ url_for('fattura', fid=r.id) }}"><b>{{ r.numero }}</b></a></td>
+    <td>{{ 'Acquisto' if r.tipo=='acquisto' else 'Vendita' }}{% if r.tipo_documento != 'TD01' %}<div class="muto">{{ TIPI_DOC.get(r.tipo_documento, r.tipo_documento) }}</div>{% endif %}</td>
+    <td>{{ r.controparte }}<div class="muto">{{ r.controparte_piva or '' }}</div></td>
+    <td class="n">{{ (segno(r) * (r.imponibile or 0))|euro }}</td><td class="n"><b>{{ (segno(r) * (r.totale or 0))|euro }}</b></td>
+    <td>{{ r.scadenza|data }}</td>
+    <td>{% if r.stato == 'pagata' %}<span class="etichetta" style="background:#e6f4ea;color:var(--verde)">{{ 'pagata' if r.tipo=='acquisto' else 'incassata' }}</span>{% elif r.stato %}<span class="etichetta" style="background:#fff4d6;color:var(--giallo)">{{ r.stato if r.tipo=='acquisto' else r.stato|replace('da pagare','da incassare') }}</span>{% else %}<span class="muto">fuori Bilancio</span>{% endif %}</td>
+    <td>{{ r.commessa or '' }}</td></tr>
+  {% else %}<tr><td colspan="9" class="muto">Nessuna fattura. Importa un file qui sopra o inseriscila a mano.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
 <div class="card">
   <h2>La tua ditta</h2>
   <p class="muto">Con la partita IVA della ditta l'app capisce da sola se una fattura è d'acquisto (tu sei il cliente) o di vendita (tu sei il fornitore). Si compila da sola alla prima fattura salvata.</p>

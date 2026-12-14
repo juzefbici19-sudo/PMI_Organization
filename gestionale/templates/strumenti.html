@@ -1,0 +1,98 @@
+{% extends "base.html" %}{% block titolo %}Strumenti{% endblock %}
+{% block corpo %}
+<h1>Impostazioni</h1>
+<div class="impostazioni">
+<div class="card menu-lat" style="align-self:start;padding:10px">
+  <a href="{{ url_for('strumenti', sezione='ditta') }}" class="{{ 'attivo' if sezione=='ditta' }}">Dati della ditta</a>
+  <a href="{{ url_for('strumenti', sezione='file') }}" class="{{ 'attivo' if sezione=='file' }}">Importa file</a>
+  <a href="{{ url_for('strumenti', sezione='backup') }}" class="{{ 'attivo' if sezione=='backup' }}">Backup e condivisione</a>
+  <div class="muto" style="padding:10px 14px 4px">Altre impostazioni</div>
+  <a href="{{ url_for('bilancio_categorie') }}">Categorie del Bilancio</a>
+  <a href="{{ url_for('bilancio_fisse') }}">Spese ricorrenti</a>
+  <a href="{{ url_for('fornitori') }}">Fornitori</a>
+  <a href="{{ url_for('clienti') }}">Clienti</a>
+</div>
+<div>
+{% if sezione == 'ditta' %}
+<div class="card">
+  <h2>Dati della ditta</h2>
+  <p class="muto">Servono a capire da sola se una fattura importata è d'acquisto (tu sei il cliente) o di vendita (tu sei il fornitore). Si compilano da soli alla prima fattura salvata.</p>
+  <form method="post" action="{{ url_for('fatture_ditta') }}">
+    <input type="hidden" name="torna" value="{{ url_for('strumenti', sezione='ditta') }}">
+    <p><label>Ragione sociale<input name="nome" value="{{ ditta_nome }}"></label></p>
+    <p><label>Partita IVA<input name="piva" value="{{ ditta_piva }}"></label></p>
+    <p><label>Indirizzo<input name="indirizzo" value="{{ ditta_indirizzo }}"></label></p>
+    <button>Salva</button>
+  </form>
+</div>
+{% elif sezione == 'file' %}
+<div class="card">
+  <h2>Importa file</h2>
+  <p class="muto">Distinte materiale (PDF), listini prezzi e conteggi di inventario (Excel o CSV). Le fatture si importano dalla pagina <a href="{{ url_for('fatture') }}">Fatture</a>.</p>
+  <a class="bottone" href="{{ url_for('importa') }}">Vai a Importa file</a>
+</div>
+{% else %}
+<div class="card">
+  <h2>Cosa c'è nel database adesso</h2>
+  <table>{% for c in rie.conteggi if c.n %}<tr><td>{{ c.etichetta }}</td><td class="n">{{ c.n }}</td></tr>{% else %}<tr><td class="muto">Il database è vuoto.</td></tr>{% endfor %}</table>
+  {% if rie.ultimo %}<p class="muto" style="margin-bottom:0">Ultima modifica registrata: {{ rie.ultimo|data }}</p>{% endif %}
+</div>
+
+<h2 style="margin:6px 0 12px;font-size:19px">Backup e condivisione del database</h2>
+<div class="due">
+<div class="card">
+  <h2>Esporta</h2>
+  <p class="muto">Crea una copia completa di tutti i dati del gestionale: articoli, prezzi, magazzino, commesse, fatture, Bilancio e dipendenti. Puoi tenerla come backup o mandarla a un altro PC.</p>
+  <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" id="con_file"> Includi anche i file originali caricati (PDF e XML delle fatture, distinte). Il file sarà più grande.</label></p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <a class="bottone" id="scarica" href="{{ url_for('strumenti_esporta') }}">Scarica il file</a>
+    <button type="button" class="secondario" id="condividi">Condividi (WhatsApp, email…)</button>
+  </div>
+  <p class="muto" id="nota_condividi" style="margin-bottom:0">Con <b>Condividi</b> si apre la finestra di condivisione di Windows, da cui scegli WhatsApp, Outlook o un'altra app. Se il tuo computer non la ha, scarica il file e allegalo a mano.</p>
+  <div class="msg avviso" style="margin:12px 0 0">Il file contiene dati riservati, come stipendi, fatture e prezzi. Mandalo solo a persone di fiducia.</div>
+</div>
+<div class="card">
+  <h2>Importa</h2>
+  <p class="muto">Carica un database esportato da questo gestionale (file <b>.db</b> o <b>.zip</b>). Prima di sostituire i dati vedi il confronto con quelli attuali e devi confermare. Quelli attuali vengono salvati in una copia di sicurezza.</p>
+  <form method="post" action="{{ url_for('strumenti_importa') }}" enctype="multipart/form-data" class="riga">
+    <label>File<input type="file" name="file" accept=".db,.sqlite,.zip" required></label>
+    <button>Controlla il file</button>
+  </form>
+</div>
+</div>
+<div class="card">
+  <h2>Copie di sicurezza</h2>
+  <p class="muto">Create in automatico prima di ogni importazione.{% if percorso_db %} Il database in uso è <code>{{ percorso_db }}</code>.{% endif %} Per tornare a una copia, scaricala e importala.</p>
+  <table><thead><tr><th>File</th><th>Creata il</th><th class="n">Dimensione</th><th></th></tr></thead><tbody>
+  {% for c in copie %}<tr><td>{{ c.nome }}</td><td>{{ c.data.strftime('%d/%m/%Y %H:%M') }}</td><td class="n">{{ (c.dimensione / 1024)|num(0) }} KB</td><td><a href="{{ url_for('strumenti_copia', nome=c.nome) }}">scarica</a></td></tr>
+  {% else %}<tr><td colspan="4" class="muto">Nessuna copia per ora.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+</div>
+</div>
+{% if sezione == 'backup' %}<script>
+(function(){
+  var base = "{{ url_for('strumenti_esporta') }}";
+  var cf = document.getElementById('con_file'), a = document.getElementById('scarica'), b = document.getElementById('condividi');
+  function url(){ return base + (cf.checked ? '?con_file=1' : ''); }
+  cf.onchange = function(){ a.href = url(); };
+  b.onclick = async function(){
+    b.disabled = true; b.textContent = 'Preparo il file…';
+    try {
+      var r = await fetch(url());
+      var nome = (r.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)/);
+      nome = nome ? nome[1] : 'gestionale.db';
+      var file = new File([await r.blob()], nome, {type: r.headers.get('Content-Type') || 'application/octet-stream'});
+      if (navigator.canShare && navigator.canShare({files: [file]})) {
+        await navigator.share({files: [file], title: 'Database gestionale', text: 'Backup del gestionale'});
+      } else {
+        var l = document.createElement('a'); l.href = URL.createObjectURL(file); l.download = nome; l.click();
+        document.getElementById('nota_condividi').innerHTML = '<b>Questo browser non permette di condividere direttamente:</b> il file è stato scaricato nella cartella Download. Allegalo in WhatsApp o nella email.';
+      }
+    } catch (e) { if (e.name !== 'AbortError') alert('Condivisione non riuscita: ' + e.message); }
+    b.disabled = false; b.textContent = 'Condividi (WhatsApp, email…)';
+  };
+})();
+</script>{% endif %}
+{% endblock %}

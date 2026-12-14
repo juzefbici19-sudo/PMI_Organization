@@ -41,3 +41,35 @@ def test_flusso_completo(client):
     assert "Commessa 2421/2026" in testo and "1.048,98" in testo   # 107,039 kg * 9,80
     assert client.get("/commesse/1/excel").status_code == 200
     assert client.get("/articoli/1").status_code == 200
+
+
+def test_strumenti_esporta_e_importa_database(tmp_path):
+    import sqlite3
+    app = crea_app(tmp_path / "a" / "t.db")
+    cl = app.test_client()
+    cl.post("/magazzino/nuovo", data={"codice": "SEDE"})
+    assert "Backup e condivisione" in cl.get("/impostazioni").get_data(as_text=True)
+    r = cl.get("/impostazioni/esporta")
+    dati = r.data
+    assert r.status_code == 200 and dati.startswith(b"SQLite format 3")
+    assert cl.get("/impostazioni/esporta?con_file=1").data[:2] == b"PK"
+    # un altro PC: database vuoto, importa il file
+    app2 = crea_app(tmp_path / "b" / "t.db")
+    cl2 = app2.test_client()
+    r = cl2.post("/impostazioni/importa", data={"file": (io.BytesIO(b"non sono un db"), "x.db")},
+                 content_type="multipart/form-data", follow_redirects=True)
+    assert "non è un database" in r.get_data(as_text=True)
+    r = cl2.post("/impostazioni/importa", data={"file": (io.BytesIO(dati), "g.db")}, content_type="multipart/form-data")
+    h = r.get_data(as_text=True)
+    assert "Sostituire i dati" in h
+    import re
+    token = re.search(r"/impostazioni/importa/(tmp\w+)", h).group(1)
+    cl2.post(f"/impostazioni/importa/{token}", data={"azione": "annulla"})
+    c = sqlite3.connect(tmp_path / "b" / "t.db")
+    assert c.execute("SELECT COUNT(*) FROM magazzini").fetchone()[0] == 0
+    r = cl2.post("/impostazioni/importa", data={"file": (io.BytesIO(dati), "g.db")}, content_type="multipart/form-data")
+    token = re.search(r"/impostazioni/importa/(tmp\w+)", r.get_data(as_text=True)).group(1)
+    r = cl2.post(f"/impostazioni/importa/{token}", data={"azione": "conferma"}, follow_redirects=True)
+    assert "Database importato" in r.get_data(as_text=True)
+    assert c.execute("SELECT codice FROM magazzini").fetchone()[0] == "SEDE"
+    assert list((tmp_path / "b" / "copie_sicurezza").glob("*.db"))

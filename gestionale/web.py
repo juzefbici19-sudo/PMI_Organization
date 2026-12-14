@@ -15,6 +15,7 @@ from flask import (Flask, flash, g, redirect, render_template, request, send_fil
 
 from . import bilancio as b
 from . import dipendenti as dp
+from . import archivio_db as adb
 from . import fatture as fa
 from . import materiali as m
 from . import servizi as s
@@ -847,8 +848,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         c = db()
         fa.imposta(c, "ditta_piva", request.form.get("piva", "").strip())
         fa.imposta(c, "ditta_nome", request.form.get("nome", "").strip())
-        flash("Dati della ditta salvati: servono a capire se una fattura è d'acquisto o di vendita.", "ok")
-        return redirect(url_for("fatture"))
+        if "indirizzo" in request.form:
+            fa.imposta(c, "ditta_indirizzo", request.form.get("indirizzo", "").strip())
+        flash("Dati della ditta salvati.", "ok")
+        return redirect(request.form.get("torna") or url_for("fatture"))
 
     @app.route("/fatture/importa", methods=["POST"])
     def fatture_importa():
@@ -1017,6 +1020,103 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             "AS totale, MAX(f.data) AS ultima FROM clienti cl LEFT JOIN fatture f ON f.cliente_id = cl.id "
             "GROUP BY cl.id ORDER BY cl.nome").fetchall()
         return render_template("clienti.html", righe=righe)
+
+    # ------------------------------------------------- strumenti: database
+    def _cartella_dati() -> Path:
+        if app.config["DB"] == ":memory:":
+            if "tmp" not in condivisa:
+                import tempfile
+                condivisa["tmp"] = Path(tempfile.mkdtemp())
+            return condivisa["tmp"]
+        return Path(app.config["DB"]).parent
+
+    @app.route("/impostazioni")
+    @app.route("/impostazioni/<sezione>")
+    def strumenti(sezione="backup"):
+        c = db()
+        cart = _cartella_dati()
+        if sezione not in ("backup", "ditta", "file"):
+            sezione = "backup"
+        return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c),
+                               ditta_nome=fa.impostazione(c, "ditta_nome"),
+                               ditta_piva=fa.impostazione(c, "ditta_piva"),
+                               ditta_indirizzo=fa.impostazione(c, "ditta_indirizzo"),
+                               copie=adb.copie_sicurezza(cart / "copie_sicurezza"),
+                               percorso_db=str(Path(app.config["DB"]).resolve()) if app.config["DB"] != ":memory:" else "")
+
+    @app.route("/impostazioni/esporta")
+    def strumenti_esporta():
+        import tempfile
+        con_file = request.args.get("con_file") == "1" and archivio is not None
+        f = adb.esporta(db(), Path(tempfile.mkdtemp()), con_file=archivio if con_file else None)
+        return send_file(io.BytesIO(f.read_bytes()), as_attachment=True, download_name=f.name,
+                         mimetype="application/zip" if f.suffix == ".zip" else "application/octet-stream")
+
+    @app.route("/impostazioni/copie/<nome>")
+    def strumenti_copia(nome):
+        cart = _cartella_dati() / "copie_sicurezza"
+        f = cart / Path(nome).name
+        if not f.exists() or f.suffix != ".db":
+            return redirect(url_for("strumenti"))
+        return send_file(io.BytesIO(f.read_bytes()), as_attachment=True, download_name=f.name)
+
+    @app.route("/impostazioni/importa", methods=["POST"])
+    def strumenti_importa():
+        f = request.files.get("file")
+        if not f or not f.filename:
+            flash("Scegli il file del database da importare.", "errore")
+            return redirect(url_for("strumenti"))
+        cart = _cartella_dati() / "import_in_attesa"
+        try:
+            percorso, _ = adb.prepara_import(f.filename, f.read(), cart)
+        except Exception as e:
+            flash(f"{f.filename}: {e}", "errore")
+            return redirect(url_for("strumenti"))
+        token = percorso.parent.name
+        nuovo = __import__("sqlite3").connect(str(percorso))
+        try:
+            rie_nuovo = adb.riepilogo(nuovo)
+        finally:
+            nuovo.close()
+        return render_template("strumenti_importa.html", attuale=adb.riepilogo(db()), nuovo=rie_nuovo,
+                               token=token, nome=f.filename)
+
+    def _attesa_import(token: str):
+        import re as _re
+        if not _re.fullmatch(r"tmp[\w]+", token or ""):
+            return None
+        cartella = _cartella_dati() / "import_in_attesa" / token
+        return cartella if cartella.is_dir() else None
+
+    @app.route("/impostazioni/importa/<token>", methods=["POST"])
+    def strumenti_importa_conferma(token):
+        import shutil
+        cartella = _attesa_import(token)
+        if cartella is None:
+            flash("Importazione scaduta: carica di nuovo il file.", "avviso")
+            return redirect(url_for("strumenti"))
+        if request.form.get("azione") != "conferma":
+            shutil.rmtree(cartella, ignore_errors=True)
+            flash("Importazione annullata: il database non è cambiato.", "ok")
+            return redirect(url_for("strumenti"))
+        db_file = next(iter(sorted(cartella.rglob("*.db")) + sorted(cartella.rglob("*.sqlite"))), None)
+        try:
+            backup = adb.ripristina(db(), db_file, _cartella_dati() / "copie_sicurezza",
+                                    file_archivio=(cartella / "archivio_file") if (cartella / "archivio_file").exists() else None,
+                                    archivio=archivio)
+        except Exception as e:
+            flash(f"Errore durante l'importazione: {e}", "errore")
+            return redirect(url_for("strumenti"))
+        finally:
+            shutil.rmtree(cartella, ignore_errors=True)
+        # aggiorna la struttura se il database arriva da una versione precedente
+        g.pop("db", None)
+        if app.config["DB"] == ":memory:":
+            pass
+        else:
+            connetti(app.config["DB"]).close()
+        flash(f"Database importato. Quello di prima è salvato come copia di sicurezza: {backup.name}.", "ok")
+        return redirect(url_for("strumenti"))
 
     def _excel(righe, nome, titolo):
         import tempfile
