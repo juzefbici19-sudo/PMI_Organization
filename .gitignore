@@ -7,3 +7,8 @@ output/
 input/
 *.db
 ditta.json
+
+# eseguibile
+build/
+dist/
+*.exe

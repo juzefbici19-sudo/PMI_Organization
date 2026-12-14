@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% block titolo %}Preventivi{% endblock %}
+{% block corpo %}
+{% include "_stile_preventivi.html" %}
+<h1>Preventivi</h1>
+<div class="card">
+  <div class="flusso">
+    <a href="{{ url_for('preventivi') }}" class="{{ 'attivo' if not stato }}"><b>{{ conteggi.values()|sum }}</b>Tutti</a>
+    {% for k, nome in STATI %}<a href="{{ url_for('preventivi', stato=k) }}" class="{{ 'attivo' if stato==k }}"><b>{{ conteggi.get(k, 0) }}</b>{{ nome }}</a>{% endfor %}
+  </div>
+</div>
+<div class="card">
+  <form class="riga" method="get">
+    <input type="hidden" name="stato" value="{{ stato }}">
+    <label>Cerca<input name="q" value="{{ q }}" placeholder="numero, cliente, oggetto"></label>
+    <button>Cerca</button>
+    <span style="flex:1"></span>
+    <button type="button" onclick="document.getElementById('nuovo').showModal()">+ Nuovo preventivo</button>
+  </form>
+  <table style="margin-top:12px"><thead><tr><th>Numero</th><th>Data</th><th>Cliente e oggetto</th><th>Stato</th><th>Commessa</th><th class="n">Imponibile</th><th class="n">Totale con IVA</th><th class="n">Margine</th></tr></thead><tbody>
+  {% for p in righe %}<tr>
+    <td><a href="{{ url_for('preventivo', pid=p.id) }}"><b>{{ p.numero }}</b></a></td><td>{{ p.data|data }}</td>
+    <td>{{ p.cliente or '–' }}{% if p.oggetto %}<div class="muto">{{ p.oggetto }}</div>{% endif %}</td>
+    <td>{% with st=p.stato %}{% include "_stato_preventivo.html" %}{% endwith %}</td>
+    <td>{% if p.commessa_id %}<a href="{{ url_for('commessa', cid=p.commessa_id) }}">{{ p.commessa }}</a>{% endif %}</td>
+    <td class="n">{{ p.imponibile|euro }}</td><td class="n">{{ p.totale|euro }}</td>
+    <td class="n {{ 'pos' if (p.margine or 0) > 0 else 'neg' if (p.margine or 0) < 0 }}">{{ p.margine|euro }}{% if p.margine_pct is not none %} <span class="muto">({{ p.margine_pct|num(1) }}%)</span>{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="8" class="muto">Nessun preventivo{{ ' in questo stato' if stato }}. Creane uno con "+ Nuovo preventivo".</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="muto" style="margin-top:8px">Margine = imponibile − costo (materiali ai prezzi d'acquisto, lavorazioni e posa al costo interno).</p>
+</div>
+<dialog id="nuovo" style="border:0;border-radius:12px;padding:22px;max-width:600px;width:92%">
+  <h2 style="margin-top:0">Nuovo preventivo</h2>
+  <form method="post">
+    <datalist id="elenco-clienti">{% for x in clienti %}<option value="{{ x.nome }}">{% endfor %}</datalist>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <label>Numero<input name="numero" value="{{ prossimo }}" style="width:120px"></label>
+      <label style="flex:1">Cliente<input name="cliente" list="elenco-clienti" autocomplete="off" placeholder="vuoto = quello della commessa"></label>
+    </div>
+    <p><label>Oggetto<input name="oggetto" placeholder="es. fornitura e posa di 6 finestre in PVC"></label></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label style="flex:1">Commessa (facoltativa)<select name="commessa_id" id="sel-commessa"><option value="">– nessuna, la creo quando viene accettato –</option>
+        {% for co in commesse %}<option value="{{ co.id }}" data-distinta="{{ co.ha_distinta }}" {{ 'selected' if co.id == commessa_sel }}>{{ co.numero }}{{ ' · ' ~ co.cliente if co.cliente }}</option>{% endfor %}</select></label>
+      <label>IVA<select name="iva_pct">{% for a in ALIQUOTE %}<option value="{{ a }}">{{ a }}%</option>{% endfor %}</select></label>
+    </div>
+    <div id="box-distinta" style="display:none;margin-top:10px;background:#f4f8fd;border:1px solid #d6e4f5;border-radius:8px;padding:10px 12px">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="da_distinta" value="1" checked style="width:auto"> Parti dai materiali della distinta della commessa</label>
+      <label style="margin-top:6px">Ricarico sui materiali senza ricarico proprio (%)<input name="ricarico" value="30" inputmode="decimal" style="width:90px"></label>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+      <button>Crea preventivo</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function(){ var s = document.getElementById('sel-commessa'), b = document.getElementById('box-distinta');
+  function agg(){ var o = s.options[s.selectedIndex]; b.style.display = (o && o.dataset.distinta === '1') ? '' : 'none'; }
+  s.addEventListener('change', agg); agg();
+  {% if commessa_sel %}document.getElementById('nuovo').showModal();{% endif %}
+})();
+</script>
+{% endblock %}

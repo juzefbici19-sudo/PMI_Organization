@@ -14,6 +14,9 @@ Stato aggiornato al 14/12/2026.
 - **Impostazioni** (ingranaggio in alto a destra): dati della ditta, importa file, backup e condivisione del database (esporta, condividi con WhatsApp/email, importa con confronto, copia di sicurezza automatica e Annulla).
 - **Gruppi di lavoro e costi/ricavi unificati** (fase 1 ERP): gruppi e sottogruppi (Serramenti, Zanzariere, Tende, Ferro, Manutenzioni, Generali); ogni voce con gruppo, imponibile, IVA, totale, documento di origine, costo diretto/indiretto; margini per gruppo e periodo; controllo dei doppioni tra fatture e voci a mano.
 - **Commesse** (fase 3 ERP): stati dalla richiesta alla chiusura (sopralluogo, preventivo, accettata, produzione, posa, lavori finiti, fatturata, chiusa, annullata) con data, nota e storico; nuova commessa dall'app; conto economico previsto e a oggi (ricavi, materiali e acquisti, manodopera, margine); fatture e voci collegate.
+- **Preventivi** (fase 4 ERP): voci di materiali, lavorazioni, posa e altro con costo e prezzo, materiali dalla distinta, ricarico, sconto, IVA, margine, revisioni, stampa/PDF con i dati della ditta; accettato → commessa con i valori previsti per il confronto con il consuntivo.
+- **Documenti nel pannello laterale**: PDF e fatture XML (vista leggibile) a destra, linguetta Estendi, apertura in nuova scheda.
+- **Solidità**: percorsi relativi alla cartella del programma, pagina d'errore con registro, copia di sicurezza giornaliera, niente file doppi, database pronto per la sincronizzazione (uid e data di modifica su ogni riga, registro delle eliminazioni), eseguibile GestionalePMI.exe.
 - **Gruppi da assegnare**: pagina con gruppo consigliato e assegnazione multipla con conferma.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
 

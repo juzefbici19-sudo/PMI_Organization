@@ -17,6 +17,7 @@ from . import bilancio as b
 from . import dipendenti as dp
 from . import archivio_db as adb
 from . import commesse as cm
+from . import preventivi as pv
 from . import fatture as fa
 from . import gestione as ge
 from . import materiali as m
@@ -58,6 +59,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         c = g.pop("db", None)
         if c is not None and app.config["DB"] != ":memory:":
             c.close()
+
+    @app.template_test("match_pdf")
+    def t_pdf(nome):
+        return str(nome).lower().endswith(".pdf")
 
     @app.template_filter("num")
     def f_num(v, dec=2):
@@ -633,7 +638,148 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                                           "FROM fatture WHERE commessa_id = ? ORDER BY data",
                                                           (cid,)).fetchall(),
                                clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall(),
+                               preventivi_commessa=[x for x in pv.elenco(c) if x["commessa_id"] == cid],
                                oggi=date.today().isoformat())
+
+    # ------------------------------------------------------------ preventivi
+    def _num(v, predefinito=None):
+        v = (v or "").strip() if isinstance(v, str) else v
+        if v in (None, ""):
+            return predefinito
+        return _float(v)
+
+    @app.route("/preventivi", methods=["GET", "POST"])
+    def preventivi():
+        c = db()
+        if request.method == "POST":
+            f = request.form
+            try:
+                cid = int(f["commessa_id"]) if f.get("commessa_id") else None
+                pid = pv.crea(c, numero=f.get("numero"), cliente=f.get("cliente", "").strip() or None,
+                              oggetto=f.get("oggetto", "").strip() or None, commessa_id=cid,
+                              iva_pct=_num(f.get("iva_pct"), 22),
+                              condizioni=fa.impostazione(c, "condizioni_preventivo") or None)
+                n = 0
+                if cid and f.get("da_distinta") and c.execute("SELECT 1 FROM distinte WHERE commessa_id = ?",
+                                                              (cid,)).fetchone():
+                    n = pv.da_distinta(c, pid, cid, _num(f.get("ricarico"), 30))
+            except ValueError as e:
+                flash(str(e), "errore")
+                return redirect(url_for("preventivi"))
+            flash("Preventivo creato" + (f" con {n} materiali dalla distinta." if n else "."), "ok")
+            return redirect(url_for("preventivo", pid=pid))
+        stato = request.args.get("stato", "")
+        q = request.args.get("q", "").strip()
+        conteggi = {r[0]: r[1] for r in c.execute("SELECT stato, COUNT(*) FROM preventivi GROUP BY stato")}
+        return render_template("preventivi.html", righe=pv.elenco(c, stato or None, q), stato=stato, q=q,
+                               STATI=pv.STATI, NOMI_STATI=pv.NOMI_STATI, conteggi=conteggi,
+                               prossimo=pv.prossimo_numero(c), ALIQUOTE=pv.ALIQUOTE,
+                               commessa_sel=int(request.args.get("commessa") or 0),
+                               commesse=c.execute("SELECT c.id, c.numero, c.cliente, EXISTS(SELECT 1 FROM distinte d "
+                                                  "WHERE d.commessa_id = c.id) AS ha_distinta FROM commesse c "
+                                                  "ORDER BY c.id DESC").fetchall(),
+                               clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
+
+    @app.route("/preventivi/<int:pid>", methods=["GET", "POST"])
+    def preventivo(pid):
+        c = db()
+        p = pv.preventivo(c, pid)
+        if p is None:
+            flash("Preventivo non trovato.", "errore")
+            return redirect(url_for("preventivi"))
+        f = request.form
+        if request.method == "POST":
+            azione = f.get("azione", "salva")
+            try:
+                if azione in ("salva", "aggiungi", "ricarico", "distinta"):
+                    pv.aggiorna_testata(c, pid, {
+                        "cliente": f.get("cliente", "").strip() or None, "oggetto": f.get("oggetto", "").strip() or None,
+                        "indirizzo": f.get("indirizzo", "").strip() or None, "data": f.get("data") or p["data"],
+                        "validita_giorni": int(f.get("validita_giorni") or 30), "sconto_pct": _num(f.get("sconto_pct"), 0),
+                        "iva_pct": _num(f.get("iva_pct"), 22), "condizioni": f.get("condizioni") or None,
+                        "note": f.get("note") or None})
+                    ids = f.getlist("r_id")
+                    pv.salva_righe(c, pid, [{
+                        "id": int(rid), "ordine": i, "tipo": f.get(f"r_tipo_{rid}", "materiale"),
+                        "descrizione": f.get(f"r_desc_{rid}", ""), "quantita": _num(f.get(f"r_q_{rid}"), 0),
+                        "um": f.get(f"r_um_{rid}") or None, "costo": _num(f.get(f"r_costo_{rid}")),
+                        "prezzo": _num(f.get(f"r_prezzo_{rid}")), "elimina": f.get(f"r_del_{rid}")}
+                        for i, rid in enumerate(ids)])
+                if azione == "aggiungi":
+                    info = pv.costo_articolo(c, f["n_codice"]) if f.get("n_codice", "").strip() else None
+                    pv.aggiungi_riga(
+                        c, pid, tipo=f.get("n_tipo", "materiale"),
+                        descrizione=f.get("n_desc", "").strip() or (info["descrizione"] if info else ""),
+                        quantita=_num(f.get("n_q"), 1), um=f.get("n_um") or (info["um"] if info else None),
+                        costo_unitario=_num(f.get("n_costo"), info["costo"] if info else None),
+                        prezzo_unitario=_num(f.get("n_prezzo"), info["prezzo"] if info else None),
+                        codice=info["codice"] if info else (f.get("n_codice") or None),
+                        articolo_id=info["articolo_id"] if info else None)
+                    flash("Riga aggiunta.", "ok")
+                elif azione == "ricarico":
+                    n = pv.applica_ricarico(c, pid, _num(f.get("ricarico_pct"), 0), f.get("ricarico_tipo") or None)
+                    flash(f"Ricarico applicato a {n} righe.", "ok")
+                elif azione == "distinta" and p["commessa_id"]:
+                    n = pv.da_distinta(c, pid, p["commessa_id"], _num(f.get("ricarico_pct"), 30))
+                    flash(f"Aggiunti {n} materiali dalla distinta.", "ok")
+                elif azione == "salva":
+                    flash("Preventivo salvato.", "ok")
+                elif azione in ("inviato", "rifiutato", "scaduto", "bozza"):
+                    pv.cambia_stato(c, pid, azione)
+                    flash(f"Stato: {pv.NOMI_STATI[azione]}.", "ok")
+                elif azione == "duplica":
+                    nid = pv.duplica(c, pid)
+                    flash("Creata una nuova revisione: il preventivo di prima resta com'era.", "ok")
+                    return redirect(url_for("preventivo", pid=nid))
+                elif azione == "elimina":
+                    pv.elimina(c, pid)
+                    flash(f"Preventivo {p['numero']} eliminato.", "ok")
+                    return redirect(url_for("preventivi"))
+            except (ValueError, KeyError) as e:
+                flash(f"Non salvato: {e}", "errore")
+            return redirect(url_for("preventivo", pid=pid) + ("#righe" if azione in ("aggiungi", "ricarico", "distinta") else ""))
+        return render_template("preventivo.html", p=p, righe=pv.righe(c, pid), t=pv.totali(c, pid),
+                               STATI=pv.STATI, NOMI_STATI=pv.NOMI_STATI, TIPI=pv.TIPI, NOMI_TIPI=pv.NOMI_TIPI,
+                               ALIQUOTE=pv.ALIQUOTE,
+                               ha_distinta=bool(p["commessa_id"] and c.execute(
+                                   "SELECT 1 FROM distinte WHERE commessa_id = ?", (p["commessa_id"],)).fetchone()),
+                               revisioni=c.execute("SELECT id, numero, stato FROM preventivi WHERE id != ? AND "
+                                                   "(origine_id = ? OR id = ? OR (origine_id IS NOT NULL AND origine_id = ?))",
+                                                   (pid, pid, p["origine_id"] or 0, p["origine_id"] or 0)).fetchall(),
+                               articoli=c.execute("SELECT codice, descrizione FROM articoli ORDER BY codice").fetchall(),
+                               clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
+
+    @app.route("/preventivi/articolo")
+    def preventivo_articolo():
+        info = pv.costo_articolo(db(), request.args.get("codice", ""))
+        return info or {}, 200 if info else 404
+
+    @app.route("/preventivi/<int:pid>/accetta", methods=["GET", "POST"])
+    def preventivo_accetta(pid):
+        c = db()
+        p = pv.preventivo(c, pid)
+        if p is None:
+            return redirect(url_for("preventivi"))
+        if request.method == "POST":
+            if request.form.get("azione") != "conferma":
+                flash("Nessuna modifica: il preventivo è com'era.", "ok")
+                return redirect(url_for("preventivo", pid=pid))
+            cid = pv.accetta(c, pid)
+            flash(f"Preventivo accettato: valori previsti portati sulla commessa.", "ok")
+            return redirect(url_for("commessa", cid=cid))
+        return render_template("preventivo_accetta.html", p=p, a=pv.anteprima_accettazione(c, pid), t=pv.totali(c, pid))
+
+    @app.route("/preventivi/<int:pid>/stampa")
+    def preventivo_stampa(pid):
+        c = db()
+        p = pv.preventivo(c, pid)
+        if p is None:
+            return redirect(url_for("preventivi"))
+        ditta = {k: fa.impostazione(c, k) for k, _ in fa.CAMPI_DITTA}
+        rr = pv.righe(c, pid)
+        gruppi = [(k, [r for r in rr if r["tipo"] == k]) for k, _ in pv.TIPI]
+        return render_template("preventivo_stampa.html", p=p, gruppi=[x for x in gruppi if x[1]], t=pv.totali(c, pid),
+                               DITTA=ditta, NOMI_TIPI=pv.NOMI_TIPI, dettaglio=request.args.get("dettaglio", "1") == "1")
 
     @app.route("/commesse/<int:cid>/excel")
     def commessa_excel(cid):
@@ -1301,6 +1447,16 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 return locale.resolve()
         return None
 
+    @app.route("/fatture/<int:fid>/vista")
+    def fattura_vista(fid):
+        c = db()
+        testa, righe, scad = fa.dettaglio(c, fid)
+        if testa is None:
+            return redirect(url_for("fatture"))
+        ditta = {k: fa.impostazione(c, k) for k, _ in fa.CAMPI_DITTA}
+        return render_template("fattura_vista.html", fa=testa, righe=righe, scad=scad, TIPI_DOC=fa.TIPI_DOCUMENTO,
+                               DITTA=ditta)
+
     @app.route("/fatture/<int:fid>/file")
     def fattura_file(fid):
         r = db().execute("SELECT file_percorso, file_nome FROM fatture WHERE id = ?", (fid,)).fetchone()
@@ -1308,7 +1464,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         if not percorso:
             flash("File originale non disponibile.", "avviso")
             return redirect(url_for("fattura", fid=fid))
-        return send_file(percorso, as_attachment=False, download_name=r["file_nome"])
+        return send_file(percorso, as_attachment=bool(request.args.get("scarica")), download_name=r["file_nome"])
 
     @app.route("/fatture/excel")
     def fatture_excel():
@@ -1501,8 +1657,17 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
 
 def main():
-    app = crea_app()
+    import socket
     url = "http://127.0.0.1:8765"
+    with socket.socket() as prova:
+        occupata = prova.connect_ex(("127.0.0.1", 8765)) == 0
+    if occupata:       # gia' aperto (per esempio doppio clic due volte): apre solo il browser
+        print(f"Il gestionale e' gia' aperto: {url}\nSe hai appena aggiornato, chiudi l'altra finestra nera e riaprilo.")
+        webbrowser.open(url)
+        import time
+        time.sleep(4)
+        return
+    app = crea_app()
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     print(f"Gestionale avviato: {url}\nPer chiudere, chiudi questa finestra.")
     app.run(host="127.0.0.1", port=8765, debug=False)

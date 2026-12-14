@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titolo %}Accetta preventivo {{ p.numero }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('preventivo', pid=p.id) }}">← Preventivo {{ p.numero }}</a></p>
+<h1>Preventivo {{ p.numero }} accettato dal cliente</h1>
+<div class="card">
+  <h2>Controlla prima di confermare</h2>
+  {% if a.commessa %}
+  <p>I valori del preventivo diventano i <b>valori previsti</b> della commessa <a href="{{ url_for('commessa', cid=a.commessa.id) }}">{{ a.commessa.numero }}</a>, che servono a confrontare preventivo e consuntivo.</p>
+  {% else %}
+  <p>Il preventivo non ha una commessa: ne creo una nuova, <b>{{ a.numero_nuova }}</b>, per {{ a.cliente or 'il cliente' }}, con questi valori previsti.</p>
+  {% endif %}
+  <table><thead><tr><th></th><th class="n">Prima</th><th class="n">Dopo</th></tr></thead><tbody>
+    <tr><td>Valore previsto (imponibile)</td><td class="n muto">{{ a.prima.valore_previsto|euro if a.prima.valore_previsto is not none else '–' }}</td><td class="n"><b>{{ a.dopo.valore_previsto|euro }}</b></td></tr>
+    <tr><td>Costo materiali e altro previsto</td><td class="n muto">{{ a.prima.costo_previsto|euro if a.prima.costo_previsto is not none else '–' }}</td><td class="n"><b>{{ a.dopo.costo_previsto|euro }}</b></td></tr>
+    <tr><td>Manodopera e posa prevista</td><td class="n muto">{{ a.prima.manodopera_prevista|euro if a.prima.manodopera_prevista is not none else '–' }}</td><td class="n"><b>{{ a.dopo.manodopera_prevista|euro }}</b></td></tr>
+    <tr><td>Stato della commessa</td><td class="n muto">{{ a.prima.stato or '–' }}</td><td class="n"><b>Accettata</b></td></tr>
+  </tbody></table>
+  <p class="muto" style="margin-top:10px">Il preventivo passa ad "Accettato". Margine previsto: {{ t.margine|euro }}{% if t.margine_pct is not none %} ({{ t.margine_pct|num(1) }}%){% endif %}.</p>
+  <form method="post" style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">
+    <button name="azione" value="annulla" class="secondario">Annulla</button>
+    <button name="azione" value="conferma">Conferma</button>
+  </form>
+</div>
+{% endblock %}

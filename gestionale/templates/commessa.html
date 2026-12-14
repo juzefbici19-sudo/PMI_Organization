@@ -54,13 +54,24 @@
       <td class="n {% if a is not none and b != a %}{{ ('neg' if b > a else 'pos') if costo else ('pos' if b > a else 'neg') }}{% endif %}">{{ (b - a)|euro if a is not none and b != a else '' }}</td></tr>{% endmacro %}
     {{ riga('Ricavi', p.ricavi, k.ricavi) }}
     {{ riga('Materiali e acquisti' ~ (' (da ' ~ p.materiali_da ~ ')' if p.materiali_da else ''), p.materiali, k.materiali, true) }}
-    {{ riga('Manodopera', p.manodopera, k.manodopera, true) }}
+    {{ riga('Manodopera' ~ (' (da ' ~ p.manodopera_da ~ ')' if p.manodopera_da == 'preventivo' else ''), p.manodopera, k.manodopera, true) }}
     <tr class="tot"><td>Margine</td><td class="n">{{ p.margine|euro if p.margine is not none else '–' }}{% if p.margine_pct is not none %} <span class="muto">({{ p.margine_pct|num(1) }}%)</span>{% endif %}</td>
       <td class="n {{ 'pos' if (k.margine or 0) >= 0 else 'neg' }}">{{ k.margine|euro if k.margine is not none else '–' }}{% if k.margine_pct is not none %} <span class="muto">({{ k.margine_pct|num(1) }}%)</span>{% endif %}</td><td></td></tr>
   </tbody></table>
   {% if p.materiali_da == 'distinta' and senza_prezzo %}<p class="msg avviso" style="margin-top:8px">Il costo previsto dei materiali è parziale: {{ senza_prezzo }} righe della distinta non hanno prezzo. Scrivi il costo previsto in Dati commessa o aggiungi i prezzi.</p>{% endif %}
   {% if ce.acquisti %}<p class="muto" style="margin-top:8px">Acquisti per categoria: {% for nome, v in ce.acquisti %}{{ nome }} {{ v|euro }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
   <p class="muto">Incassato {{ ce.incassato|euro }} · da incassare {{ ce.da_incassare|euro }} (con IVA).</p>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>Preventivi</h2>
+    <a class="bottone secondario" href="{{ url_for('preventivi', commessa=co.id) }}">+ Nuovo preventivo</a></div>
+  {% if preventivi_commessa %}
+  <table><thead><tr><th>Numero</th><th>Data</th><th>Stato</th><th class="n">Imponibile</th><th class="n">Margine</th></tr></thead><tbody>
+  {% for x in preventivi_commessa %}<tr><td><a href="{{ url_for('preventivo', pid=x.id) }}">{{ x.numero }}</a></td><td>{{ x.data|data }}</td><td>{{ x.stato }}</td>
+    <td class="n">{{ x.imponibile|euro }}</td><td class="n">{{ x.margine|euro }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muto">Nessun preventivo. Con "+ Nuovo preventivo" puoi partire dai materiali della distinta.</p>{% endif %}
 </div>
 
 <div class="card">

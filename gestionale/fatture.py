@@ -581,7 +581,7 @@ def precompila_ditta(conn, file: Path | None = None) -> None:
         return
     for k, _ in CAMPI_DITTA:
         if dati.get(k) and not impostazione(conn, k):
-            conn.execute("INSERT OR REPLACE INTO impostazioni (chiave, valore) VALUES (?,?)", (k, dati[k]))
+            conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", (k, dati[k]))
     conn.commit()
 
 
@@ -923,9 +923,8 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
         if not impostazione(conn, "ditta_piva"):
             mia = f["cessionario"] if tipo == "acquisto" else f["cedente"]
             if mia.get("piva"):
-                conn.execute("INSERT OR REPLACE INTO impostazioni VALUES ('ditta_piva', ?)", (mia["piva"],))
-                conn.execute("INSERT OR REPLACE INTO impostazioni VALUES ('ditta_nome', ?)",
-                             (mia.get("nome") or "",))
+                conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", ("ditta_piva", mia["piva"]))
+                conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", ("ditta_nome", mia.get("nome") or ""))
         conn.commit()
     except Exception:
         conn.rollback()

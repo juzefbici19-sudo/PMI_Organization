@@ -148,7 +148,9 @@ def conto_economico(conn, cid: int, data_prezzi: str | None = None) -> dict:
 
     prev_ricavi = co["valore_previsto"]
     prev_materiali = co["costo_previsto"] if co["costo_previsto"] is not None else (costo_distinta or None)
-    prev_costi = (prev_materiali or 0) + costo_mano
+    prev_mano = co["manodopera_prevista"] if "manodopera_prevista" in co.keys() \
+        and co["manodopera_prevista"] is not None else costo_mano
+    prev_costi = (prev_materiali or 0) + prev_mano
     cons_costi = costi_acquisti + costo_mano
 
     def margine(ric, cos):
@@ -160,8 +162,9 @@ def conto_economico(conn, cid: int, data_prezzi: str | None = None) -> dict:
     cm, cp = margine(ricavi, cons_costi)
     return {
         "voci": righe, "acquisti": sorted(acquisti.items(), key=lambda x: -x[1]),
-        "previsto": {"ricavi": prev_ricavi, "materiali": prev_materiali, "manodopera": costo_mano,
+        "previsto": {"ricavi": prev_ricavi, "materiali": prev_materiali, "manodopera": prev_mano,
                      "costi": prev_costi, "margine": pm, "margine_pct": pp,
+                     "manodopera_da": "preventivo" if prev_mano is not costo_mano else "ore registrate",
                      "materiali_da": "costo previsto" if co["costo_previsto"] is not None else
                      ("distinta" if costo_distinta else None)},
         "consuntivo": {"ricavi": ricavi, "materiali": costi_acquisti, "manodopera": costo_mano,
