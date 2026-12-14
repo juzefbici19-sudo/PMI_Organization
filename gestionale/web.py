@@ -24,6 +24,7 @@ from . import materiali as m
 from . import servizi as s
 from glob import escape as glob_escape
 
+from . import VERSIONE
 from .db import DB_PREDEFINITO, connetti
 
 MESI = ["", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto",
@@ -107,7 +108,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         a = date.today().year
         return {"oggi": date.today().isoformat(), "FAMIGLIE": FAMIGLIE, "UM": UM,
                 "ANNI": list(range(a - 5, a + 6)), "GRUPPI_LAVORO": ge.gruppi(db()), "NATURE": ge.NATURE,
-                "SCADUTI": ge.scaduti(db()),
+                "SCADUTI": ge.scaduti(db()), "VERSIONE": VERSIONE,
+                "ASSISTENZA": {"email": fa.impostazione(db(), "assistenza_email"),
+                               "telefono": fa.impostazione(db(), "assistenza_telefono")},
                 "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall()}
 
     def salva_upload(f) -> Path:
@@ -774,8 +777,43 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 ("Copie di sicurezza", str(dati / "copie_sicurezza"), "automatiche e prima di ogni importazione"),
                 ("Registro errori", str(dati / "errori.log"), "da mandarmi se qualcosa non va")]
 
+    @app.route("/assistenza", methods=["POST"])
+    def assistenza():
+        """Segnalazione o richiesta: salvata in dati/segnalazioni e, se c'e' l'email dell'assistenza,
+        pronta da inviare con il programma di posta."""
+        f = request.form
+        testo = f.get("messaggio", "").strip()
+        if not testo:
+            return {"ok": False, "errore": "Scrivi due righe su cosa ti serve."}, 400
+        righe = [f"Tipo: {f.get('tipo', 'Domanda')}", f"Data: {datetime.now():%d/%m/%Y %H:%M}",
+                 f"Versione: {VERSIONE}", f"Pagina: {f.get('pagina', '')}", "", testo]
+        registro = (archivio.parent / "errori.log") if archivio is not None else None
+        if f.get("con_registro") and registro and registro.exists():
+            coda = registro.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
+            righe += ["", "--- ultime righe del registro errori ---"] + coda
+        contenuto = "\n".join(righe)
+        nome = None
+        if archivio is not None:
+            cart = archivio.parent / "segnalazioni"
+            cart.mkdir(parents=True, exist_ok=True)
+            nome = cart / f"{datetime.now():%Y-%m-%d_%H%M%S}.txt"
+            nome.write_text(contenuto, encoding="utf-8")
+        email = fa.impostazione(db(), "assistenza_email")
+        mailto = None
+        if email:
+            from urllib.parse import quote
+            corpo = contenuto if len(contenuto) < 1800 else contenuto[:1800] + "\n[…] il resto è nel file salvato"
+            mailto = f"mailto:{email}?subject={quote('BCI PMI - ' + f.get('tipo', 'Domanda'))}&body={quote(corpo)}"
+        return {"ok": True, "file": str(nome) if nome else None, "mailto": mailto}
+
     @app.route("/impostazioni/sistema", methods=["POST"])
     def impostazioni_sistema():
+        f = request.form
+        if "assistenza_email" in f:
+            fa.imposta(db(), "assistenza_email", f.get("assistenza_email", "").strip())
+            fa.imposta(db(), "assistenza_telefono", f.get("assistenza_telefono", "").strip())
+            flash("Contatti dell'assistenza salvati.", "ok")
+            return redirect(url_for("strumenti", sezione="sistema"))
         try:
             n = int(request.form.get("copie_automatiche", "14"))
             if not 1 <= n <= 365:

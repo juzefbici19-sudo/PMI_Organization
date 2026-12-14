@@ -19,6 +19,7 @@ Stato aggiornato al 14/12/2026.
 - **Solidità**: percorsi relativi alla cartella del programma, pagina d'errore con registro, copia di sicurezza giornaliera, niente file doppi, database pronto per la sincronizzazione (uid e data di modifica su ogni riga, registro delle eliminazioni), eseguibile GestionalePMI.exe.
 - **Filtri automatici** ovunque: alla scelta si aggiornano solo i risultati, senza pulsante e senza ricaricare la pagina; periodi rapidi Questo mese, Trimestre, Anno precedente/corrente/successivo, Tutto.
 - **Logo BCI PMI** nella barra in alto, cambiabile da Impostazioni › Dati della ditta (sfondo tolto e versione chiara in automatico).
+- **Assistenza**: pulsante "?" in basso a sinistra su ogni pagina e link in Impostazioni (con il marchio BCI PMI e la versione); la segnalazione si salva in dati/segnalazioni e si invia per email se è impostato l'indirizzo dell'assistenza.
 - **Gruppi da assegnare**: pagina con gruppo consigliato e assegnazione multipla con conferma.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
 

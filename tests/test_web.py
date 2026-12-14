@@ -167,3 +167,15 @@ def test_logo_predefinito_e_personale(tmp_path):
     assert nuovo.size == (120, 20) and nuovo.getpixel((5, 5))[:3] == (255, 255, 255)   # ritagliato e chiaro
     cl.post("/fatture/ditta", data={"torna": "/", "logo_predefinito": "1"})
     assert not (tmp_path / "dati" / "logo.png").exists()
+
+
+def test_assistenza_salva_segnalazione_e_mailto(tmp_path):
+    cl = crea_app(tmp_path / "dati" / "g.db").test_client()
+    assert cl.post("/assistenza", data={"messaggio": ""}).status_code == 400
+    j = cl.post("/assistenza", data={"tipo": "Problema", "messaggio": "Non si apre", "pagina": "/fatture"}).get_json()
+    assert j["ok"] and j["mailto"] is None and "Pagina: /fatture" in open(j["file"], encoding="utf-8").read()
+    cl.post("/impostazioni/sistema", data={"assistenza_email": "aiuto@example.com", "assistenza_telefono": "123"})
+    j = cl.post("/assistenza", data={"messaggio": "ciao"}).get_json()
+    assert j["mailto"].startswith("mailto:aiuto@example.com?subject=")
+    h = cl.get("/impostazioni/sistema").get_data(as_text=True)
+    assert "Contattaci · segnala un problema" in h and "aiuto@example.com" in h

@@ -2,7 +2,8 @@
 {% block corpo %}
 <h1>Impostazioni</h1>
 <div class="impostazioni">
-<div class="card menu-lat" style="align-self:start;padding:10px">
+<div style="align-self:start">
+<div class="card menu-lat" style="padding:10px">
   <div class="muto voce-gruppo">Azienda</div>
   <a href="{{ url_for('strumenti', sezione='ditta') }}" class="{{ 'attivo' if sezione=='ditta' }}">Dati della ditta</a>
   <div class="muto voce-gruppo">Contabilità</div>
@@ -13,7 +14,13 @@
   <a href="{{ url_for('strumenti', sezione='file') }}" class="{{ 'attivo' if sezione=='file' }}">Importa file</a>
   <a href="{{ url_for('strumenti', sezione='backup') }}" class="{{ 'attivo' if sezione=='backup' }}">Backup e condivisione</a>
   <div class="muto voce-gruppo">Sistema</div>
-  <a href="{{ url_for('strumenti', sezione='sistema') }}" class="{{ 'attivo' if sezione=='sistema' }}">Cartelle e copie automatiche</a>
+  <a href="{{ url_for('strumenti', sezione='sistema') }}" class="{{ 'attivo' if sezione=='sistema' }}">Cartelle, copie e assistenza</a>
+</div>
+<div class="firma-bci">
+  <img src="{{ url_for('static', filename='logo_bci_pmi_scuro.png') }}" alt="BCI PMI">
+  <div>versione {{ VERSIONE }}</div>
+  <a href="#" data-apri="contatti">Contattaci · segnala un problema</a>
+</div>
 </div>
 <div>
 {% if sezione == 'ditta' %}
@@ -85,6 +92,15 @@
   <table><tbody>
     {% for nome, percorso, nota in cartelle %}<tr><td style="width:220px"><b>{{ nome }}</b></td><td><code>{{ percorso }}</code></td><td class="muto">{{ nota }}</td></tr>{% endfor %}
   </tbody></table>
+</div>
+<div class="card">
+  <h2>Assistenza</h2>
+  <p class="muto">Dove arrivano le richieste del pulsante "?" in basso a sinistra. Le segnalazioni vengono comunque salvate in <code>dati\segnalazioni</code>.</p>
+  <form method="post" action="{{ url_for('impostazioni_sistema') }}" class="riga" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <label style="flex:1;min-width:220px">Email dell'assistenza<input name="assistenza_email" type="email" value="{{ ASSISTENZA.email }}"></label>
+    <label>Telefono<input name="assistenza_telefono" value="{{ ASSISTENZA.telefono }}"></label>
+    <button>Salva</button>
+  </form>
 </div>
 <div class="card">
   <h2>Copie di sicurezza automatiche</h2>

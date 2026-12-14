@@ -6,7 +6,7 @@ import io
 from PIL import Image
 
 
-def prepara(dati: bytes, max_altezza: int = 96) -> bytes:
+def prepara(dati: bytes, max_altezza: int = 96, per_fondo_scuro: bool = True) -> bytes:
     """Da un'immagine con sfondo chiaro: ritaglia i margini, toglie lo sfondo e rende chiari i tratti scuri
     (cosi' si legge sulla barra blu); i colori accesi restano colorati, un po' schiariti."""
     img = Image.open(io.BytesIO(dati)).convert("RGBA")
@@ -22,7 +22,9 @@ def prepara(dati: bytes, max_altezza: int = 96) -> bytes:
             if alfa < 8:
                 continue
             satur = max(r, g, b) - min(r, g, b)
-            if satur > 60:                    # colore (es. il blu): schiarito per il fondo scuro
+            if not per_fondo_scuro:           # colori originali, solo sfondo tolto
+                po[x, y] = (r, g, b, alfa)
+            elif satur > 60:                    # colore (es. il blu): schiarito per il fondo scuro
                 po[x, y] = (min(255, r + 70), min(255, g + 90), min(255, b + 40), alfa)
             else:                             # nero/grigio -> bianco
                 po[x, y] = (255, 255, 255, alfa)

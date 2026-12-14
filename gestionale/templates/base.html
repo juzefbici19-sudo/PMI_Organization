@@ -78,6 +78,14 @@
   .drawer { position:fixed; top:0; right:0; bottom:0; width:min(460px, 94vw); background:#fff; box-shadow:-8px 0 30px rgba(0,0,0,.18);
     transform:translateX(100%); transition:transform .22s ease; z-index:51; display:flex; flex-direction:column; }
   [hidden] { display:none !important; }
+  .firma-bci { margin-top:14px; padding:0 14px; font-size:11px; color:#8a939b; line-height:1.5; }
+  .firma-bci img { height:18px; width:auto; display:block; margin-bottom:4px; opacity:.75; }
+  .firma-bci a { color:#8a939b; }
+  .aiuto-fisso { position:fixed; left:14px; bottom:14px; z-index:40; width:34px; height:34px; border-radius:50%; padding:0;
+    background:#fff; color:var(--blu); border:1px solid var(--bordo); box-shadow:0 2px 8px rgba(0,0,0,.12); font-size:16px; font-weight:700; opacity:.75; }
+  .aiuto-fisso:hover, .aiuto-fisso:focus-visible { opacity:1; }
+  @media print { .aiuto-fisso { display:none; } }
+
   body.aggiornando [data-zona] { opacity:.5; transition:opacity .15s; }
   .indicatore-agg { display:none; font-size:13px; color:var(--blu); align-self:center; }
   body.aggiornando .indicatore-agg { display:inline-block; }
@@ -172,13 +180,45 @@
     <iframe id="doc-frame" title="Anteprima del documento"></iframe>
   </div>
 </aside>
+<aside class="drawer" id="drawer-contatti" aria-hidden="true" aria-label="Assistenza">
+  <div class="testa"><h2>Contattaci</h2><button type="button" class="chiudi" data-chiudi aria-label="Chiudi">×</button></div>
+  <div class="corpo">
+    {% if ASSISTENZA.email or ASSISTENZA.telefono %}<div class="recap" style="grid-template-columns:1fr">
+      <div>{% if ASSISTENZA.telefono %}Telefono <b style="font-size:16px">{{ ASSISTENZA.telefono }}</b>{% endif %}{% if ASSISTENZA.email %}Email <b style="font-size:16px"><a href="mailto:{{ ASSISTENZA.email }}">{{ ASSISTENZA.email }}</a></b>{% endif %}</div>
+    </div>{% endif %}
+    <form id="form-assistenza">
+      <p><label>Di cosa si tratta<select name="tipo"><option>Domanda</option><option>Problema</option><option>Suggerimento</option></select></label></p>
+      <p><label>Messaggio<textarea name="messaggio" rows="6" placeholder="Cosa stavi facendo, cosa ti aspettavi e cosa è successo"></textarea></label></p>
+      <label style="display:flex;flex-direction:row;gap:6px;align-items:center;font-size:13px"><input type="checkbox" name="con_registro" value="1" checked style="width:auto"> allega le ultime righe del registro errori</label>
+      <input type="hidden" name="pagina" id="assistenza-pagina">
+      <p class="muto" style="font-size:12px">Aggiungo da solo la versione ({{ VERSIONE }}) e la pagina in cui sei.</p>
+      <button>Invia</button>
+    </form>
+    <div id="assistenza-esito" class="msg ok" style="display:none;margin-top:12px"></div>
+    <div class="firma-bci" style="padding:18px 0 0"><img src="{{ url_for('static', filename='logo_bci_pmi_scuro.png') }}" alt="BCI PMI"><div>versione {{ VERSIONE }}</div></div>
+  </div>
+</aside>
+<button type="button" class="aiuto-fisso" data-apri="contatti" title="Contattaci o segnala un problema" aria-label="Contattaci o segnala un problema">?</button>
 <script>
 (function(){
   function mostra(id){ document.body.classList.add('drawer-aperto'); var d = document.getElementById(id); d.classList.add('aperto'); d.setAttribute('aria-hidden','false'); }
-  function apri(e){ e.preventDefault(); mostra('drawer-scaduti'); }
+  function apri(e){ e.preventDefault(); mostra('drawer-' + e.currentTarget.dataset.apri);
+    if (e.currentTarget.dataset.apri === 'contatti') document.getElementById('assistenza-pagina').value = location.pathname + location.search; }
   function chiudi(){ document.body.classList.remove('drawer-aperto');
     document.querySelectorAll('.drawer.aperto').forEach(function(d){ d.classList.remove('aperto'); d.setAttribute('aria-hidden','true'); }); }
-  document.querySelectorAll('[data-apri="scaduti"]').forEach(function(el){ el.addEventListener('click', apri); });
+  document.querySelectorAll('[data-apri="scaduti"], [data-apri="contatti"]').forEach(function(el){ el.addEventListener('click', apri); });
+  var fa = document.getElementById('form-assistenza');
+  fa.addEventListener('submit', function(e){
+    e.preventDefault();
+    var esito = document.getElementById('assistenza-esito');
+    fetch('{{ url_for("assistenza") }}', {method:'POST', body:new FormData(fa)}).then(function(r){ return r.json(); }).then(function(j){
+      esito.style.display = ''; esito.className = 'msg ' + (j.ok ? 'ok' : 'errore');
+      if (!j.ok) { esito.textContent = j.errore; return; }
+      esito.innerHTML = 'Segnalazione salvata' + (j.file ? ' in <code>' + j.file.replace(/</g,'') + '</code>' : '') + '.' +
+        (j.mailto ? ' <a href="' + j.mailto + '">Inviala con la posta →</a>' : ' Per inviarla in automatico, metti l\'email dell\'assistenza in Impostazioni › Sistema.');
+      fa.reset();
+    });
+  });
   // documenti (PDF) nel pannello laterale, con apertura in una nuova scheda
   document.querySelectorAll('[data-apri-doc]').forEach(function(el){ el.addEventListener('click', function(e){
     e.preventDefault();
