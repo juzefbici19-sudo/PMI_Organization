@@ -18,10 +18,10 @@
 </div>
 <div class="card">
   <h2>Buste paga del mese</h2>
-  <form class="riga" method="get">
+  <form class="riga" method="get" data-auto-invia>
     <label>Mese<select name="mese">{% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==mese }}>{{ MESI[m] }}</option>{% endfor %}</select></label>
     <label>Anno<select name="anno">{% for a in ANNI %}<option {{ 'selected' if a==anno }}>{{ a }}</option>{% endfor %}</select></label>
-    <button>Mostra</button>
+    <button class="applica">Mostra</button>
   </form>
   <form method="post" action="{{ url_for('dipendenti_prepara') }}" style="margin-top:12px">
     <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">

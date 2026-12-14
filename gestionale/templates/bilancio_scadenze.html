@@ -31,8 +31,8 @@
   {% endif %}
 </div>
 <div class="card">
-  <form class="riga" method="get">
-    <label>Mostra<select name="mesi" onchange="this.form.submit()">{% for n in [1,3,6,12,24,36] %}<option value="{{ n }}" {{ 'selected' if n==mesi }}>prossimi {{ n }} mesi</option>{% endfor %}</select></label>
+  <form class="riga" method="get" data-auto-invia>
+    <label>Mostra<select name="mesi">{% for n in [1,3,6,12,24,36] %}<option value="{{ n }}" {{ 'selected' if n==mesi }}>prossimi {{ n }} mesi</option>{% endfor %}</select></label>
   </form>
   {% for g in gruppi %}
     <h2 style="margin-top:18px;display:flex;justify-content:space-between" class="{{ 'neg' if g.titolo=='Scadute' }}">{{ g.titolo }}

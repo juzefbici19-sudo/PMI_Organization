@@ -32,9 +32,9 @@
   {% endif %}
 </div>
 <div class="card">
-  <form class="riga" method="get">
+  <form class="riga" method="get" data-auto-invia>
     <h2 style="margin:0 12px 8px 0">Prodotti e prezzi</h2>
-    <label>Gruppo<select name="gruppo" onchange="this.form.submit()"><option value="">Tutti</option>{% for g in gruppi %}<option {{ 'selected' if g==gruppo }}>{{ g }}</option>{% endfor %}</select></label>
+    <label>Gruppo<select name="gruppo"><option value="">Tutti</option>{% for g in gruppi %}<option {{ 'selected' if g==gruppo }}>{{ g }}</option>{% endfor %}</select></label>
   </form>
   <table style="margin-top:10px"><thead><tr><th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Prezzo oggi</th><th>Dal</th><th class="n">Prezzo futuro</th><th></th></tr></thead><tbody>
   {% for p in prodotti %}<tr><td><a href="{{ url_for('articolo', aid=p.a.id) }}">{{ p.a.codice }}</a></td><td>{{ p.a.descrizione }}</td><td>{% if p.a.gruppo %}<span class="etichetta">{{ p.a.gruppo }}</span>{% endif %}</td>

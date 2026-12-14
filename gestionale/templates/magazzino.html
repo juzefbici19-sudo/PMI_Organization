@@ -19,10 +19,10 @@
   </form>
 </div>
 <div class="card">
-  <form class="riga" method="get">
+  <form class="riga" method="get" data-auto-invia>
     <label>Inventario alla data<input type="date" name="data" value="{{ data }}"></label>
     <label>Magazzino<select name="magazzino"><option value="">Tutti</option>{% for m in magazzini %}<option {{ 'selected' if m.codice==mag }}>{{ m.codice }}</option>{% endfor %}</select></label>
-    <button>Mostra</button>
+    <button class="applica">Mostra</button>
     <a class="bottone secondario" href="{{ url_for('magazzino_excel', data=data, magazzino=mag) }}">Scarica Excel</a>
     <a class="bottone secondario" href="{{ url_for('magazzino_modello', magazzino=mag) }}">Modello per conteggio</a>
     <a href="{{ url_for('importa') }}">Carica un nuovo inventario →</a>

@@ -1,10 +1,10 @@
 {% extends "base.html" %}{% block titolo %}{{ titolo }}{% endblock %}
 {% block corpo %}
-<p><a href="{{ url_for('riepilogo', **args_filtri) }}">← Riepilogo</a></p>
-<div style="display:flex;justify-content:space-between;align-items:baseline"><h1>{{ titolo }}</h1><span class="muto">{{ dal|data }} – {{ al|data }}</span></div>
-<div class="sottonav">{% for k, (nome, _) in VOCI.items() %}<a class="{{ 'attivo' if k == voce }}" href="{{ url_for('riepilogo_voci', **(args_filtri | combine_args(voce=k))) }}">{{ nome.split(' (')[0] }}</a>{% endfor %}</div>
+<p data-zona="indietro"><a href="{{ url_for('riepilogo', **args_filtri) }}">← Riepilogo</a></p>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h1>{{ titolo }}</h1><span class="muto" data-zona="periodo">{{ dal|data }} – {{ al|data }}</span></div>
+<div class="sottonav" data-zona="sottonav">{% for k, (nome, _) in VOCI.items() %}<a class="{{ 'attivo' if k == voce }}" href="{{ url_for('riepilogo_voci', **(args_filtri | combine_args(voce=k))) }}">{{ nome.split(' (')[0] }}</a>{% endfor %}</div>
 {% include "_filtri.html" %}
-<div class="card">
+<div class="card" data-zona="risultati">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
     <span class="muto">{{ righe|length }} voci</span>
     <a class="bottone secondario" href="{{ url_for('riepilogo_voci', **(args_filtri | combine_args(voce=voce, excel=1))) }}">Scarica Excel</a></div>

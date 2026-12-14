@@ -224,12 +224,15 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         trim = (oggi_d.month - 1) // 3 * 3 + 1
         fine_trim = date(oggi_d.year + (trim + 3 > 12), (trim + 2) % 12 + 1, 1) - timedelta(days=1)
         import calendar as _cal
+        primo, ultimo = c.execute("SELECT MIN(data), MAX(data) FROM movimenti_bilancio").fetchone()
         preset = [
             ("Questo mese", oggi_d.replace(day=1).isoformat(),
              oggi_d.replace(day=_cal.monthrange(oggi_d.year, oggi_d.month)[1]).isoformat()),
             ("Trimestre", date(oggi_d.year, trim, 1).isoformat(), fine_trim.isoformat()),
-            (f"Anno {a}", f"{a}-01-01", f"{a}-12-31"),
-            (f"Anno {a - 1}", f"{a - 1}-01-01", f"{a - 1}-12-31"),
+            (f"Anno precedente ({a - 1})", f"{a - 1}-01-01", f"{a - 1}-12-31"),
+            (f"Anno corrente ({a})", f"{a}-01-01", f"{a}-12-31"),
+            (f"Anno successivo ({a + 1})", f"{a + 1}-01-01", f"{a + 1}-12-31"),
+            ("Tutto", min(primo or f"{a}-01-01", f"{a}-01-01"), max(ultimo or f"{a}-12-31", f"{a}-12-31")),
         ]
         soggetti = [r[0] for r in c.execute(
             "SELECT nome FROM fornitori UNION SELECT nome FROM clienti UNION "

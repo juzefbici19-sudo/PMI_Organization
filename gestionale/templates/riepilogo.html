@@ -31,9 +31,10 @@
 </style>
 <div class="viz">
 <div style="display:flex;justify-content:space-between;align-items:baseline"><h1>Riepilogo</h1>
-  <span class="muto">{{ dal|data }} – {{ al|data }}{% if n_filtri %} · {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }} attiv{{ 'o' if n_filtri == 1 else 'i' }}{% endif %}</span></div>
+  <span class="muto" data-zona="periodo">{{ dal|data }} – {{ al|data }}{% if n_filtri %} · {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }} attiv{{ 'o' if n_filtri == 1 else 'i' }}{% endif %}</span></div>
 {% include "_filtri.html" %}
 
+<div data-zona="risultati">
 {% set q = args_filtri %}
 <div class="kpi-grid">
   <a class="tile hero" href="{{ url_for('riepilogo_voci', voce='margine', **q) }}">
@@ -145,7 +146,6 @@
   </tbody></table>
   {% else %}<p class="muto">Nessun caricamento. Inizia da <a href="{{ url_for('importa') }}">Importa file</a>.</p>{% endif %}
 </div>
-</div>
 <script>
 (function(){
   var g = document.getElementById('g-mesi'); if (!g) return;
@@ -162,4 +162,6 @@
   });
 })();
 </script>
+</div>
+</div>
 {% endblock %}

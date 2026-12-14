@@ -10,20 +10,21 @@
     <button>Leggi le fatture</button>
   </form>
 </div>
-<div class="griglia">
+<div class="griglia" data-zona="kpi">
   <div class="card kpi"><div class="lab">Acquisti (fatture in elenco)</div><div class="val neg">{{ tot.acquisto|euro }}</div></div>
   <div class="card kpi"><div class="lab">Vendite (fatture in elenco)</div><div class="val pos">{{ tot.vendita|euro }}</div></div>
   <div class="card kpi"><div class="lab">Fatture</div><div class="val">{{ tot.n }}</div></div>
 </div>
 <div class="card">
-  <form class="riga" method="get" style="margin-bottom:12px">
+  <form class="riga" method="get" style="margin-bottom:12px" data-auto>
     <label>Tipo<select name="tipo"><option value="">Tutte</option><option value="acquisto" {{ 'selected' if a.tipo=='acquisto' }}>Acquisti</option><option value="vendita" {{ 'selected' if a.tipo=='vendita' }}>Vendite</option></select></label>
     <label>Anno<select name="anno"><option value="">Tutti</option>{% for x in anni %}<option {{ 'selected' if a.anno == x|string }}>{{ x }}</option>{% endfor %}</select></label>
     <label>Stato<select name="stato"><option value="">Tutti</option><option value="aperta" {{ 'selected' if a.stato=='aperta' }}>Da pagare / incassare</option><option value="pagata" {{ 'selected' if a.stato=='pagata' }}>Pagate</option></select></label>
     <label>Cerca (numero, nome, P.IVA, articolo)<input name="q" value="{{ a.q or '' }}" size="24"></label>
-    <button>Filtra</button>
-    <a href="{{ url_for('fatture_excel', **a) }}" class="bottone secondario">Esporta Excel</a>
+    <button class="applica">Filtra</button>
+    <span class="filtri-azioni" data-zona="excel"><a href="{{ url_for('fatture_excel', **a) }}" class="bottone secondario">Esporta Excel</a></span>
   </form>
+  <div data-zona="elenco">
   <table><thead><tr><th>Data</th><th>Numero</th><th>Tipo</th><th>Fornitore / cliente</th><th class="n">Imponibile</th><th class="n">Totale</th><th>Scadenza</th><th>Stato</th><th>Commessa</th></tr></thead><tbody>
   {% for r in righe %}<tr>
     <td>{{ r.data|data }}</td><td><a href="{{ url_for('fattura', fid=r.id) }}"><b>{{ r.numero }}</b></a></td>
@@ -35,6 +36,7 @@
     <td>{{ r.commessa or '' }}</td></tr>
   {% else %}<tr><td colspan="9" class="muto">Nessuna fattura. Importa un file qui sopra o inseriscila a mano.</td></tr>{% endfor %}
   </tbody></table>
+  </div>
 </div>
 <p class="muto">La partita IVA della ditta, che serve a riconoscere acquisti e vendite, si cambia in <a href="{{ url_for('strumenti', sezione='ditta') }}">Impostazioni → Dati della ditta</a>{% if ditta_piva %} (ora {{ ditta_piva }}){% endif %}.</p>
 {% endblock %}

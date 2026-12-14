@@ -105,9 +105,9 @@
     <div class="card kpi"><div class="val">{{ totale|euro }}</div><div class="lab">Costo materiali (prezzi al {{ data|data }})</div></div>
     {% for f, v in per_fam.items() %}<div class="card kpi"><div class="val" style="font-size:20px">{{ v|euro }}</div><div class="lab">{{ f }}</div></div>{% endfor %}
   </div>
-  <form class="riga" method="get">
+  <form class="riga" method="get" data-auto-invia>
     <label>Prezzi validi alla data<input type="date" name="data" value="{{ data }}"></label>
-    <button>Ricalcola</button>
+    <button class="applica">Ricalcola</button>
     <a class="bottone secondario" href="{{ url_for('commessa_excel', cid=co.id, data=data) }}">Scarica Excel</a>
   </form>
   {% if senza_prezzo %}<p class="msg avviso">{{ senza_prezzo }} righe senza prezzo: il totale è parziale. Aggiungi i prezzi in Articoli o importa un listino.</p>{% endif %}

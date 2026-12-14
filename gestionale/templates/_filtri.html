@@ -1,10 +1,10 @@
 {# Barra dei filtri comune a Riepilogo e dettaglio. Richiede: dal, al, flt, preset, soggetti, categorie, commesse #}
-<form class="card filtri" method="get" action="{{ azione_filtri or request.path }}">
+<form class="card filtri" method="get" action="{{ azione_filtri or request.path }}" data-auto>
   {% if voce %}<input type="hidden" name="voce" value="{{ voce }}">{% endif %}
   <div class="filtri-periodo">
     <label>Dal<input type="date" name="dal" value="{{ dal }}"></label>
     <label>Al<input type="date" name="al" value="{{ al }}"></label>
-    <div class="chips">{% for nome, d1, d2 in preset %}<a class="chip {{ 'attivo' if d1 == dal and d2 == al }}" href="{{ url_for(request.endpoint, **(args_filtri | combine_args(dal=d1, al=d2, voce=voce))) }}">{{ nome }}</a>{% endfor %}</div>
+    <div class="chips" data-zona="chips">{% for nome, d1, d2 in preset %}<a class="chip {{ 'attivo' if d1 == dal and d2 == al }}" href="{{ url_for(request.endpoint, **(args_filtri | combine_args(dal=d1, al=d2, voce=voce))) }}">{{ nome }}</a>{% endfor %}</div>
   </div>
   <div class="filtri-campi">
     <label>Gruppo di lavoro{% with gsel=flt.gruppo_id or 0, nome_campo='gruppo', vuoto='Tutti', con_da_assegnare=true %}{% include "_select_gruppo.html" %}{% endwith %}</label>
@@ -15,6 +15,6 @@
     <label>Commessa<select name="commessa"><option value="">Tutte</option>{% for co in commesse %}<option value="{{ co.id }}" {{ 'selected' if co.id == flt.commessa_id }}>{{ co.numero }}</option>{% endfor %}</select></label>
     <label>Pagamento<select name="stato"><option value="">Tutti</option><option value="pagato" {{ 'selected' if flt.stato=='pagato' }}>Pagati / incassati</option><option value="aperto" {{ 'selected' if flt.stato=='aperto' }}>Da pagare / incassare</option><option value="scaduto" {{ 'selected' if flt.stato=='scaduto' }}>Scaduti</option></select></label>
     <label>Articolo (nelle fatture)<input name="articolo" value="{{ flt.articolo or '' }}" size="12" placeholder="codice o nome"></label>
-    <div class="filtri-azioni"><button>Applica</button>{% if n_filtri %}<a class="link-reset" href="{{ request.path }}?dal={{ dal }}&al={{ al }}{{ '&voce=' ~ voce if voce }}">Togli {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }}</a>{% endif %}</div>
+    <div class="filtri-azioni" data-zona="filtri-azioni"><button class="applica">Applica</button>{% if n_filtri %}<a class="link-reset" href="{{ request.path }}?dal={{ dal }}&al={{ al }}{{ '&voce=' ~ voce if voce }}">Togli {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }}</a>{% endif %}</div>
   </div>
 </form>

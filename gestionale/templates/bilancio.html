@@ -4,10 +4,10 @@
 {% include "_bilancio_nav.html" %}
 {% set torna = request.full_path %}
 <div class="card">
-  <form class="riga" method="get">
+  <form class="riga" method="get" data-auto-invia>
     <label>Mese<select name="mese"><option value="0" {{ 'selected' if mese==0 }}>Tutto l'anno</option>{% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==mese }}>{{ MESI[m] }}</option>{% endfor %}</select></label>
     <label>Anno<select name="anno">{% for a in ANNI %}<option {{ 'selected' if a==anno }}>{{ a }}</option>{% endfor %}</select></label>
-    <button>Mostra</button>
+    <button class="applica">Mostra</button>
     <a class="bottone secondario" href="{{ url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
   </form>
 </div>
@@ -82,7 +82,7 @@
 </div>
 
 <div class="card" id="elenco">
-  <form class="riga" method="get" action="{{ url_for('bilancio') }}#elenco">
+  <form class="riga" method="get" action="{{ url_for('bilancio') }}#elenco" data-auto>
     <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">
     <label>Tipo<select name="tipo"><option value="">Tutti</option><option value="entrata" {{ 'selected' if tipo=='entrata' }}>Entrate</option><option value="uscita" {{ 'selected' if tipo=='uscita' }}>Uscite</option></select></label>
     <label>Categoria{% with sel=cat, facoltativa=true %}{% include "_select_categoria.html" %}{% endwith %}</label>
@@ -90,8 +90,9 @@
     <label>Costo<select name="natura"><option value="">Tutti</option>{% for k, v in [('ricavo','Ricavi'),('diretto','Costi diretti'),('indiretto','Costi indiretti'),('escluso','Non costi (IVA…)')] %}<option value="{{ k }}" {{ 'selected' if natura==k }}>{{ v }}</option>{% endfor %}</select></label>
     <label>Origine<select name="origine"><option value="">Tutte</option>{% for k in ['manuale','fattura','ricorrente','busta paga'] %}<option {{ 'selected' if origine==k }}>{{ k }}</option>{% endfor %}</select></label>
     <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="da_pagare" value="1" {{ 'checked' if da_pagare }}> solo da pagare / incassare</label>
-    <button>Filtra</button>
+    <button class="applica">Filtra</button>
   </form>
+  <div data-zona="elenco-tabella">
   <table style="margin-top:12px"><thead><tr><th>Data</th><th>Gruppo · categoria</th><th>Descrizione</th><th>Fornitore / cliente</th><th>Documento</th><th class="n">Imponibile</th><th class="n">IVA</th><th class="n">Totale</th><th>Stato</th><th></th></tr></thead><tbody>
   {% for r in righe %}<tr id="mov-{{ r.id }}">
     <td>{{ r.data|data }}</td><td><form method="post" action="{{ url_for('bilancio_gruppo', mid=r.id) }}" style="margin:0"><input type="hidden" name="torna" value="{{ torna }}">
@@ -109,5 +110,6 @@
     </td></tr>
   {% else %}<tr><td colspan="10" class="muto">Nessun movimento.</td></tr>{% endfor %}
   </tbody></table>
+  </div>
 </div>
 {% endblock %}

@@ -24,13 +24,15 @@
   </div>
 </div>
 <div class="card">
-  <form class="riga" method="get">
+  <form class="riga" method="get" data-auto>
     <input type="hidden" name="stato" value="{{ stato }}">
     <label>Cerca<input name="q" value="{{ q }}" placeholder="numero, cliente, descrizione"></label>
-    <button>Cerca</button>
+    <button class="applica">Cerca</button>
+    <span class="filtri-azioni"></span>
     <span style="flex:1"></span>
     <button type="button" onclick="document.getElementById('nuova').showModal()">+ Nuova commessa</button>
   </form>
+  <div data-zona="elenco">
   <table style="margin-top:12px"><thead><tr><th>Numero</th><th>Cliente e lavoro</th><th>Stato</th><th>Gruppo</th><th class="n">Valore previsto</th><th class="n">Fatturato</th><th class="n">Costi</th><th class="n">Margine</th></tr></thead><tbody>
   {% for c in righe %}<tr>
     <td><a href="{{ url_for('commessa', cid=c.id) }}"><b>{{ c.numero }}</b></a></td>
@@ -43,6 +45,7 @@
     <td class="n {{ 'pos' if c.margine and c.margine > 0 else 'neg' if c.margine and c.margine < 0 }}">{{ c.margine|euro if c.margine is not none else '' }}</td>
   </tr>{% else %}<tr><td colspan="8" class="muto">Nessuna commessa{{ ' in questo stato' if stato != 'tutte' }}. Creane una con "+ Nuova commessa" o importa una distinta.</td></tr>{% endfor %}
   </tbody></table>
+  </div>
   <p class="muto" style="margin-top:8px">Importi senza IVA. Fatturato e costi sono quelli già registrati (fatture e voci del Bilancio collegate alla commessa, più le ore dei dipendenti).</p>
 </div>
 <dialog id="nuova" style="border:0;border-radius:12px;padding:22px;max-width:560px;width:92%">

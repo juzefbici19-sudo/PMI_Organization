@@ -9,13 +9,15 @@
   </div>
 </div>
 <div class="card">
-  <form class="riga" method="get">
+  <form class="riga" method="get" data-auto>
     <input type="hidden" name="stato" value="{{ stato }}">
     <label>Cerca<input name="q" value="{{ q }}" placeholder="numero, cliente, oggetto"></label>
-    <button>Cerca</button>
+    <button class="applica">Cerca</button>
+    <span class="filtri-azioni"></span>
     <span style="flex:1"></span>
     <button type="button" onclick="document.getElementById('nuovo').showModal()">+ Nuovo preventivo</button>
   </form>
+  <div data-zona="elenco">
   <table style="margin-top:12px"><thead><tr><th>Numero</th><th>Data</th><th>Cliente e oggetto</th><th>Stato</th><th>Commessa</th><th class="n">Imponibile</th><th class="n">Totale con IVA</th><th class="n">Margine</th></tr></thead><tbody>
   {% for p in righe %}<tr>
     <td><a href="{{ url_for('preventivo', pid=p.id) }}"><b>{{ p.numero }}</b></a></td><td>{{ p.data|data }}</td>
@@ -26,6 +28,7 @@
     <td class="n {{ 'pos' if (p.margine or 0) > 0 else 'neg' if (p.margine or 0) < 0 }}">{{ p.margine|euro }}{% if p.margine_pct is not none %} <span class="muto">({{ p.margine_pct|num(1) }}%)</span>{% endif %}</td>
   </tr>{% else %}<tr><td colspan="8" class="muto">Nessun preventivo{{ ' in questo stato' if stato }}. Creane uno con "+ Nuovo preventivo".</td></tr>{% endfor %}
   </tbody></table>
+  </div>
   <p class="muto" style="margin-top:8px">Margine = imponibile − costo (materiali ai prezzi d'acquisto, lavorazioni e posa al costo interno).</p>
 </div>
 <dialog id="nuovo" style="border:0;border-radius:12px;padding:22px;max-width:600px;width:92%">

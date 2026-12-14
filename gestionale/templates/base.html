@@ -75,6 +75,12 @@
   .drawer-velo { position:fixed; inset:0; background:rgba(20,30,40,.35); opacity:0; pointer-events:none; transition:opacity .2s; z-index:50; }
   .drawer { position:fixed; top:0; right:0; bottom:0; width:min(460px, 94vw); background:#fff; box-shadow:-8px 0 30px rgba(0,0,0,.18);
     transform:translateX(100%); transition:transform .22s ease; z-index:51; display:flex; flex-direction:column; }
+  [hidden] { display:none !important; }
+  body.aggiornando [data-zona] { opacity:.5; transition:opacity .15s; }
+  .indicatore-agg { display:none; font-size:13px; color:var(--blu); align-self:center; }
+  body.aggiornando .indicatore-agg { display:inline-block; }
+  .indicatore-agg::before { content:""; display:inline-block; width:11px; height:11px; margin-right:6px; vertical-align:-1px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:giro .7s linear infinite; }
+  @keyframes giro { to { transform:rotate(360deg); } }
   .drawer.aperto { transform:none; } body.drawer-aperto .drawer-velo { opacity:1; pointer-events:auto; }
   .drawer.documento.esteso { width:min(1100px, 96vw); }
   .drawer .linguetta { position:absolute; left:-30px; top:50%; transform:translateY(-50%); width:30px; padding:14px 0; background:var(--blu); color:#fff; border:0; border-radius:8px 0 0 8px; writing-mode:vertical-rl; rotate:180deg; font-size:13px; cursor:ew-resize; box-shadow:-3px 0 10px rgba(0,0,0,.15); }
@@ -201,6 +207,60 @@
   })();
   document.querySelectorAll('[data-chiudi]').forEach(function(el){ el.addEventListener('click', chiudi); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') chiudi(); });
+})();
+</script>
+<script>
+// Filtri automatici: alla scelta si aggiornano solo i risultati (zone data-zona), senza ricaricare la pagina.
+(function(){
+  var testo = 'input:not([type]), input[type=text], input[type=search]';
+  function esegui(el){ el.querySelectorAll('script').forEach(function(s){ var n = document.createElement('script'); n.textContent = s.textContent; s.replaceWith(n); }); }
+  document.querySelectorAll('form[data-auto]').forEach(function(f){
+    var timer, ctrl;
+    f.querySelectorAll('.applica').forEach(function(b){ b.hidden = true; });
+    var ind = document.createElement('span'); ind.className = 'indicatore-agg'; ind.textContent = 'Aggiorno…';
+    (f.querySelector('.filtri-azioni') || f).appendChild(ind);
+    function indirizzo(){
+      var u = new URL(f.getAttribute('action') || location.pathname, location.href); u.hash = ''; u.search = '';
+      new FormData(f).forEach(function(v, k){ if (v !== '') u.searchParams.append(k, v); });
+      return u;
+    }
+    function carica(u, nuovaVoce){
+      if (ctrl) ctrl.abort();
+      ctrl = new AbortController();
+      document.body.classList.add('aggiornando');
+      fetch(u, {signal: ctrl.signal}).then(function(r){ return r.text(); }).then(function(html){
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        doc.querySelectorAll('[data-zona]').forEach(function(nuovo){
+          var vecchio = document.querySelector('[data-zona="' + nuovo.dataset.zona + '"]');
+          if (vecchio) { var imp = document.importNode(nuovo, true); vecchio.replaceWith(imp); esegui(imp); }
+        });
+        var nf = doc.querySelector('form[data-auto]');
+        if (nf) f.querySelectorAll('input[type=date]').forEach(function(i){
+          var n = nf.querySelector('[name="' + i.name + '"]'); if (n && document.activeElement !== i) i.value = n.value; });
+        f.querySelectorAll('.applica').forEach(function(b){ b.hidden = true; });
+        var az = f.querySelector('.filtri-azioni') || f; if (!az.contains(ind)) az.appendChild(ind);
+        var dest = u.pathname + u.search + location.hash;
+        if (nuovaVoce) history.pushState({filtri: true}, '', dest); else history.replaceState({filtri: true}, '', dest);
+        document.body.classList.remove('aggiornando');
+      }).catch(function(e){ if (e.name !== 'AbortError') { document.body.classList.remove('aggiornando'); location.href = u; } });
+    }
+    f.addEventListener('change', function(e){ if (e.target.matches(testo)) return; clearTimeout(timer);
+      if (e.target.type === 'date') timer = setTimeout(function(){ carica(indirizzo(), true); }, 600);   // mentre si scrive la data
+      else carica(indirizzo(), true); });
+    f.addEventListener('input', function(e){ if (!e.target.matches(testo)) return; clearTimeout(timer);
+      timer = setTimeout(function(){ carica(indirizzo(), false); }, 300); });
+    f.addEventListener('submit', function(e){ e.preventDefault(); clearTimeout(timer); carica(indirizzo(), true); });
+    f.addEventListener('click', function(e){ var a = e.target.closest('a.chip, a.link-reset'); if (!a) return;
+      e.preventDefault(); clearTimeout(timer); carica(new URL(a.href, location.href), true); });
+  });
+  // periodo che cambia tutta la pagina: si ricarica da solo alla scelta
+  document.querySelectorAll('form[data-auto-invia]').forEach(function(f){
+    f.querySelectorAll('.applica').forEach(function(b){ b.hidden = true; });
+    var t;
+    f.addEventListener('change', function(e){ clearTimeout(t);
+      t = setTimeout(function(){ f.submit(); }, e.target.type === 'date' ? 800 : 0); });
+  });
+  window.addEventListener('popstate', function(e){ if (document.querySelector('form[data-auto]')) location.reload(); });
 })();
 </script>
 </body>
