@@ -105,6 +105,6 @@ def test_riepilogo_kpi_e_filtri(tmp_path):
     h = cl.get("/?dal=2026-01-01&al=2026-12-31").get_data(as_text=True)
     assert "1.100,00" in h and "Ricavi e costi per mese" in h
     h = cl.get(f"/riepilogo/voci?voce=crediti&dal=2026-01-01&al=2026-12-31&gruppo={serr}").get_data(as_text=True)
-    assert "Rossi" in h and "Bianchi" not in h
+    assert "<td>Rossi" in h and "<td>Bianchi" not in h
     r = cl.get("/riepilogo/voci?voce=ricavi&dal=2026-01-01&al=2026-12-31&excel=1")
     assert r.data[:2] == b"PK"
