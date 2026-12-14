@@ -19,9 +19,7 @@
   <p class="muto">Servono a capire da sola se una fattura importata è d'acquisto (tu sei il cliente) o di vendita (tu sei il fornitore). Si compilano da soli alla prima fattura salvata.</p>
   <form method="post" action="{{ url_for('fatture_ditta') }}">
     <input type="hidden" name="torna" value="{{ url_for('strumenti', sezione='ditta') }}">
-    <p><label>Ragione sociale<input name="nome" value="{{ ditta_nome }}"></label></p>
-    <p><label>Partita IVA<input name="piva" value="{{ ditta_piva }}"></label></p>
-    <p><label>Indirizzo<input name="indirizzo" value="{{ ditta_indirizzo }}"></label></p>
+    {% for k, etichetta, valore in ditta %}<p><label>{{ etichetta }}<input name="{{ k }}" value="{{ valore }}"></label></p>{% endfor %}
     <button>Salva</button>
   </form>
 </div>

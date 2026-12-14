@@ -557,6 +557,28 @@ def migra(conn: sqlite3.Connection) -> None:
     if "cf" not in {r[1] for r in conn.execute("PRAGMA table_info(fornitori)")}:
         conn.execute("ALTER TABLE fornitori ADD COLUMN cf TEXT")
     conn.commit()
+    precompila_ditta(conn)
+
+
+CAMPI_DITTA = [("ditta_nome", "Ragione sociale"), ("ditta_piva", "Partita IVA"), ("ditta_cf", "Codice fiscale"),
+               ("ditta_indirizzo", "Sede legale"), ("ditta_sede_operativa", "Sede operativa"),
+               ("ditta_telefono", "Telefono"), ("ditta_email", "Email"), ("ditta_pec", "PEC"),
+               ("ditta_sito", "Sito web")]
+
+
+def precompila_ditta(conn, file: Path = Path("ditta.json")) -> None:
+    """Se accanto al programma c'e' ditta.json, ne copia i dati nei campi della ditta ancora vuoti."""
+    if not file.exists():
+        return
+    import json
+    try:
+        dati = json.loads(file.read_text(encoding="utf-8"))
+    except ValueError:
+        return
+    for k, _ in CAMPI_DITTA:
+        if dati.get(k) and not impostazione(conn, k):
+            conn.execute("INSERT OR REPLACE INTO impostazioni (chiave, valore) VALUES (?,?)", (k, dati[k]))
+    conn.commit()
 
 
 def impostazione(conn, chiave: str, predefinito: str = "") -> str:
@@ -753,14 +775,25 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
           registra_bilancio: bool = True, aggiorna_prezzi: bool = True,
           crea_articoli: bool = True, carico_magazzino: str | None = None,
           aggiorna_anagrafica: bool = False, soggetto_id: int | None = None,
-          file_percorso: str | None = None, note: str | None = None) -> dict:
+          file_percorso: str | None = None, note: str | None = None,
+          sostituisci_id: int | None = None) -> dict:
     """Salva la fattura e la collega a Bilancio, prezzi fornitore, magazzino e commessa.
-    Ogni riga con 'aggiorna' = True aggiorna il prezzo (e crea l'articolo se manca)."""
+    Ogni riga con 'aggiorna' = True aggiorna il prezzo (e crea l'articolo se manca).
+    Con sostituisci_id la fattura gia' in archivio viene aggiornata con questi dati:
+    i pagamenti gia' fatti restano segnati sulle scadenze con la stessa data."""
     if tipo not in ("acquisto", "vendita"):
         raise ValueError("Tipo fattura non valido")
     if not f.get("numero") or not f.get("data"):
         raise ValueError("Numero e data della fattura sono obbligatori.")
+    pagati: dict[str, str] = {}
+    if sostituisci_id:
+        for sc in conn.execute("SELECT sf.data, m.data_pagamento FROM scadenze_fattura sf JOIN "
+                               "movimenti_bilancio m ON m.id = sf.movimento_id WHERE sf.fattura_id = ? "
+                               "AND m.pagato = 1", (sostituisci_id,)):
+            pagati[sc["data"]] = sc["data_pagamento"]
+        _togli(conn, sostituisci_id, anche_pagati=True)
     if (dup := duplicata(conn, f, tipo)) is not None:
+        conn.rollback()
         raise FatturaDuplicata(f"La fattura {dup['numero']} del {dup['data']} di {dup['controparte']} "
                                "e' gia' in archivio.")
     contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
@@ -852,15 +885,20 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
                                    (categoria_id,)).fetchone()
                 mid = conn.execute(
                     "INSERT INTO movimenti_bilancio (data, tipo, categoria_id, descrizione, importo, "
-                    "controparte, commessa_id, metodo, pagato, note) VALUES (?,?,?,?,?,?,?,?,0,?)",
+                    "controparte, commessa_id, metodo, pagato, data_pagamento, note) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     (sc["data"], cat["tipo"], categoria_id, f"{etichetta} {f['numero']} del "
                      f"{datetime.fromisoformat(f['data']).strftime('%d/%m/%Y')}", abs(sc["importo"]),
                      contro.get("nome"), commessa_id, sc.get("modalita") or None,
+                     1 if sc["data"] in pagati else 0, pagati.pop(sc["data"], None),
                      f"fattura:{fid}")).lastrowid
             conn.execute("INSERT INTO scadenze_fattura (fattura_id, data, importo, modalita, iban, "
                          "movimento_id) VALUES (?,?,?,?,?,?)",
                          (fid, sc["data"], sc["importo"], sc.get("modalita"), sc.get("iban"), mid))
             esito["scadenze"] += 1
+        if pagati:
+            esito["avvisi"].append("Alcuni pagamenti già registrati avevano una scadenza che non c'è più: "
+                                   "controlla le scadenze di questa fattura nel Bilancio.")
         # la prima fattura d'acquisto insegna la partita IVA della ditta
         if not impostazione(conn, "ditta_piva"):
             mia = f["cessionario"] if tipo == "acquisto" else f["cedente"]
@@ -879,12 +917,18 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
 def elimina(conn, fid: int) -> None:
     """Toglie la fattura con i suoi prezzi, carichi di magazzino e movimenti di Bilancio
     ancora da pagare (quelli gia' pagati restano nel Bilancio)."""
+    _togli(conn, fid, anche_pagati=False)
+    conn.commit()
+
+
+def _togli(conn, fid: int, anche_pagati: bool) -> None:
     fa = conn.execute("SELECT * FROM fatture WHERE id = ?", (fid,)).fetchone()
     if fa is None:
         return
-    for sc in conn.execute("SELECT movimento_id FROM scadenze_fattura WHERE fattura_id = ?", (fid,)):
+    for sc in conn.execute("SELECT movimento_id FROM scadenze_fattura WHERE fattura_id = ?", (fid,)).fetchall():
         if sc["movimento_id"]:
-            conn.execute("DELETE FROM movimenti_bilancio WHERE id = ? AND pagato = 0", (sc["movimento_id"],))
+            conn.execute("DELETE FROM movimenti_bilancio WHERE id = ?" + ("" if anche_pagati else " AND pagato = 0"),
+                         (sc["movimento_id"],))
     if fa["caricamento_id"]:
         conn.execute("DELETE FROM prezzi WHERE caricamento_id = ?", (fa["caricamento_id"],))
         conn.execute("DELETE FROM movimenti WHERE caricamento_id = ?", (fa["caricamento_id"],))
@@ -893,7 +937,6 @@ def elimina(conn, fid: int) -> None:
     conn.execute("DELETE FROM fatture WHERE id = ?", (fid,))
     if fa["caricamento_id"]:
         conn.execute("DELETE FROM caricamenti WHERE id = ?", (fa["caricamento_id"],))
-    conn.commit()
 
 
 # ===================================================================== consultazione

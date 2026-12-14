@@ -6,7 +6,7 @@
 <h1>Controlla la fattura{% if coda|length > 1 %} <span class="muto">({{ i + 1 }} di {{ coda|length }})</span>{% endif %}</h1>
 {% if coda|length > 1 %}<div class="sottonav">{% for v in coda %}<a class="{{ 'attivo' if loop.index0 == i }}" href="{{ url_for('fattura_anteprima', token=token, i=loop.index0) }}">{{ v.fattura.numero or ('#' ~ loop.index) }}{% if v.stato == 'salvata' %} ✓{% elif v.stato == 'saltata' %} (saltata){% endif %}</a>{% endfor %}</div>{% endif %}
 {% if coda[i].stato == 'salvata' %}<div class="msg ok">Questa fattura è già stata salvata. <a href="{{ url_for('fattura', fid=coda[i].id) }}">Aprila</a></div>{% endif %}
-{% if an.duplicata %}<div class="msg errore">Questa fattura è già in archivio: <a href="{{ url_for('fattura', fid=an.duplicata.id) }}">{{ an.duplicata.numero }} del {{ an.duplicata.data|data }}</a>. Non verrà salvata una seconda volta.</div>{% endif %}
+{% if an.duplicata %}<div class="msg avviso">Questa fattura è già in archivio: <a href="{{ url_for('fattura', fid=an.duplicata.id) }}" target="_blank">{{ an.duplicata.numero }} del {{ an.duplicata.data|data }}</a>. Per andare avanti e aggiornarla con i dati qui sotto spunta <b>Aggiorna la fattura già presente</b> in fondo alla pagina.</div>{% endif %}
 {% for a in f.avvisi or [] %}<div class="msg avviso">{{ a }}</div>{% endfor %}
 <p class="muto">Letta da: <b>{{ f.file_nome or 'inserimento a mano' }}</b>{% if f.formato %} · formato {{ f.formato }}{% endif %}. Niente è ancora salvato: correggi quello che serve, poi premi <b>OK, avanti</b>. Con <b>Annulla</b> non viene salvato nulla.</p>
 
@@ -106,8 +106,10 @@
 </div>
 </div>
 
-<div style="display:flex;gap:10px;margin-bottom:30px">
-  <button {{ 'disabled' if an.duplicata or coda[i].stato == 'salvata' }}>OK, avanti</button>
+<div style="display:flex;gap:10px;margin-bottom:30px;align-items:center">
+  {% if an.duplicata %}<label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo);margin-right:12px"><input type="checkbox" name="aggiorna_esistente" value="1" id="aggiorna_esistente" {{ 'checked' if aggiorna_esistente }}
+      onchange="document.getElementById('avanti').disabled = !this.checked"> Aggiorna la fattura già presente</label>{% endif %}
+  <button id="avanti" {{ 'disabled' if (an.duplicata and not aggiorna_esistente) or coda[i].stato == 'salvata' }}>OK, avanti</button>
   {% if coda|length > 1 %}<button class="secondario" onclick="document.getElementById('azione').value='salta'">Salta questa</button>{% endif %}
   <button type="submit" form="annulla" class="secondario" style="color:var(--rosso);border-color:var(--rosso)">Annulla</button>
 </div>
@@ -117,7 +119,7 @@
 <dialog class="popup" id="popup">
   <div class="testa">Passo 2 · Controlla cosa cambia, poi OK per salvare</div>
   <div class="corpo">
-    {% if an.duplicata %}<div class="msg errore">Fattura già in archivio: non si può salvare.</div>{% endif %}
+    {% if an.duplicata %}<div class="msg avviso">Verrà <b>aggiornata</b> la fattura già in archivio {{ an.duplicata.numero }} del {{ an.duplicata.data|data }}: righe, prezzi, carichi e scadenze vengono sostituiti con questi. I pagamenti già segnati restano sulle scadenze con la stessa data.</div>{% endif %}
     <h2>{{ contro_nome|capitalize }}</h2>
     {% if an.anagrafica.nuovo %}
       <p>Verrà creato il <b>nuovo {{ contro_nome }} {{ an.anagrafica.nome }}</b>:</p>
@@ -166,7 +168,7 @@
   <div class="piede">
     <button type="submit" form="annulla" class="secondario" style="color:var(--rosso);border-color:var(--rosso);margin-right:auto">Annulla tutto</button>
     <button type="button" class="secondario" onclick="document.getElementById('popup').close()">Torna indietro</button>
-    {% if not an.duplicata %}<button onclick="document.getElementById('azione').value='salva'">OK, salva{{ ' e carica il magazzino' if tipo == 'acquisto' }}</button>{% endif %}
+    {% if not an.duplicata or aggiorna_esistente %}<button onclick="document.getElementById('azione').value='salva'">OK, {{ 'aggiorna' if an.duplicata else 'salva' }}{{ ' e carica il magazzino' if tipo == 'acquisto' }}</button>{% endif %}
   </div>
 </dialog>
 <script>

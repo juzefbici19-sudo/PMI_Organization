@@ -846,10 +846,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     @app.route("/fatture/ditta", methods=["POST"])
     def fatture_ditta():
         c = db()
-        fa.imposta(c, "ditta_piva", request.form.get("piva", "").strip())
-        fa.imposta(c, "ditta_nome", request.form.get("nome", "").strip())
-        if "indirizzo" in request.form:
-            fa.imposta(c, "ditta_indirizzo", request.form.get("indirizzo", "").strip())
+        for k, _ in fa.CAMPI_DITTA:
+            if k in request.form:
+                fa.imposta(c, k, request.form.get(k, "").strip())
         flash("Dati della ditta salvati.", "ok")
         return redirect(request.form.get("torna") or url_for("fatture"))
 
@@ -921,7 +920,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                   "errore")
                             return redirect(url_for("fattura_anteprima", token=token, i=i))
                 try:
+                    dup = fa.duplicata(c, dati, tipo)
                     esito = fa.salva(c, dati, aggiorna_anagrafica=bool(f.get("aggiorna_anagrafica")),
+                                     sostituisci_id=dup["id"] if dup is not None and f.get("aggiorna_esistente") else None,
                                      file_percorso=originale.get("file_percorso"), **opzioni)
                 except fa.FatturaDuplicata as e:
                     flash(str(e), "avviso")
@@ -933,7 +934,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     return redirect(url_for("fattura_anteprima", token=token, i=i))
                 voce["stato"], voce["id"] = "salvata", esito["id"]
                 _attesa_scrivi(token, attesa)
-                parti = [f"Fattura {dati['numero']} salvata"]
+                parti = [f"Fattura {dati['numero']} " + ("aggiornata" if f.get("aggiorna_esistente") and dup is not None
+                                                          else "salvata")]
                 if esito["scadenze"] and opzioni["registra_bilancio"]:
                     parti.append(f"{esito['scadenze']} scadenze nel Bilancio")
                 if esito["prezzi"]:
@@ -961,6 +963,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             if voce.get("tipo") and voce["tipo"] != tipo:
                 opzioni["soggetto_id"] = None      # cambiato il tipo: fornitore e cliente si scambiano
             voce["opzioni"] = {k: v for k, v in opzioni.items() if k != "tipo"}
+            voce["aggiorna_esistente"] = bool(f.get("aggiorna_esistente"))
             _attesa_scrivi(token, attesa)
             originale = voce["fattura"]
             verifica = f.get("azione") == "verifica"
@@ -975,6 +978,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         commesse_elenco = c.execute("SELECT numero FROM commesse ORDER BY id DESC").fetchall()
         return render_template("fattura_anteprima.html", f=originale, an=an, token=token, i=i,
                                coda=attesa["coda"], verifica=verifica, op=voce.get("opzioni") or {},
+                               aggiorna_esistente=voce.get("aggiorna_esistente", False),
                                categorie=b.categorie(c), commesse=commesse_elenco,
                                TIPI_DOC=fa.TIPI_DOCUMENTO, unita=fa.unita)
 
@@ -1053,9 +1057,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         if sezione not in ("backup", "ditta", "file"):
             sezione = "backup"
         return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c),
-                               ditta_nome=fa.impostazione(c, "ditta_nome"),
-                               ditta_piva=fa.impostazione(c, "ditta_piva"),
-                               ditta_indirizzo=fa.impostazione(c, "ditta_indirizzo"),
+                               ditta=[(k, e, fa.impostazione(c, k)) for k, e in fa.CAMPI_DITTA],
                                copie=adb.copie_sicurezza(cart / "copie_sicurezza"),
                                percorso_db=str(Path(app.config["DB"]).resolve()) if app.config["DB"] != ":memory:" else "")
 

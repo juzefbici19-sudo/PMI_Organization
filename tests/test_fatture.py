@@ -180,3 +180,43 @@ def test_web_flusso_con_popup_e_annulla(tmp_path):
     assert "A/99" not in cl.get("/fatture").get_data(as_text=True)
     for u in ("/fatture/1", "/clienti", "/fatture/excel", "/fatture/nuova?tipo=vendita"):
         assert cl.get(u).status_code in (200, 302), u
+
+
+def test_aggiorna_fattura_esistente(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+
+    def importa(xml):
+        r = cl.post("/fatture/importa", data={"file": (io.BytesIO(xml), "f.xml")}, content_type="multipart/form-data")
+        return r.location
+
+    url = importa(XML)
+    d = _campi(cl.get(url).get_data(as_text=True)); d["azione"] = "salva"
+    cl.post(url, data=d)
+    c = connetti(tmp_path / "t.db")
+    primo = c.execute("SELECT movimento_id FROM scadenze_fattura ORDER BY data").fetchone()[0]
+    c.execute("UPDATE movimenti_bilancio SET pagato = 1, data_pagamento = '2026-12-30' WHERE id = ?", (primo,))
+    c.commit()
+    url = importa(XML.replace(b"<Quantita>4.00</Quantita>", b"<Quantita>5.00</Quantita>"))
+    h = cl.get(url).get_data(as_text=True)
+    assert 'name="aggiorna_esistente"' in h and 'id="avanti" disabled' in h
+    d = _campi(h); d.update(azione="verifica", aggiorna_esistente="1")
+    h2 = cl.post(url, data=d).get_data(as_text=True)
+    assert "Verrà <b>aggiornata</b>" in h2 and "OK, aggiorna" in h2
+    d = _campi(h2); d.update(azione="salva", aggiorna_esistente="1")
+    r = cl.post(url, data=d, follow_redirects=True)
+    assert "aggiornata" in r.get_data(as_text=True)
+    assert c.execute("SELECT COUNT(*) FROM fatture").fetchone()[0] == 1
+    assert c.execute("SELECT quantita FROM righe_fattura WHERE codice = 'ACC-9'").fetchone()[0] == 5
+    assert [tuple(x) for x in c.execute("SELECT data, pagato FROM movimenti_bilancio ORDER BY data")] == \
+        [("2026-12-31", 1), ("2027-01-31", 0)]
+
+
+def test_precompila_ditta(tmp_path):
+    import json
+    c = connetti(":memory:")
+    f = tmp_path / "ditta.json"
+    f.write_text(json.dumps({"ditta_nome": "Ditta Srl", "ditta_telefono": "123"}), encoding="utf-8")
+    fa.imposta(c, "ditta_nome", "Gia' scritta")
+    fa.precompila_ditta(c, f)
+    assert fa.impostazione(c, "ditta_nome") == "Gia' scritta" and fa.impostazione(c, "ditta_telefono") == "123"
