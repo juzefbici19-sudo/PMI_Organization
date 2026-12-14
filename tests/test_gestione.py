@@ -108,3 +108,33 @@ def test_riepilogo_kpi_e_filtri(tmp_path):
     assert "<td>Rossi" in h and "<td>Bianchi" not in h
     r = cl.get("/riepilogo/voci?voce=ricavi&dal=2026-01-01&al=2026-12-31&excel=1")
     assert r.data[:2] == b"PK"
+
+
+def test_da_assegnare_consiglio_e_assegnazione_multipla(tmp_path):
+    c = connetti(tmp_path / "t.db")
+    serr, zanz = _gid(c, "Serramenti"), _gid(c, "Zanzariere")
+    lavori = b._cat_id(c, "Lavori e forniture (fatture emesse)", "entrata", "Ricavi")
+    profili = b._cat_id(c, "Profili", "uscita", "Materiali e produzione")
+    affitto = b._cat_id(c, "Affitto", "uscita", "Spese fisse sede")
+    iva = b._cat_id(c, "IVA da versare", "uscita", "Tasse e banca")
+    b.registra(c, data="2026-11-02", categoria_id=profili, importo=100, controparte="Alu Spa", gruppo_lavoro_id=serr)
+    a = b.registra(c, data="2026-12-02", categoria_id=profili, importo=200, controparte="alu spa ")
+    r = b.registra(c, data="2026-12-03", categoria_id=lavori, importo=500, controparte="Rossi")
+    b.registra(c, data="2026-12-04", categoria_id=affitto, importo=600)      # indiretto: non serve
+    b.registra(c, data="2026-12-05", categoria_id=iva, importo=300)          # escluso: non serve
+    voci = ge.da_assegnare(c, "2026-12-01", "2026-12-31")
+    assert [v["chiave"] for v in voci] == [f"m{a}", f"m{r}"]
+    assert voci[0]["consigliato"] == serr and voci[1]["consigliato"] is None
+    assert [x["id"] for x in b.movimenti(c, "2026-12-01", "2026-12-31", gruppo_id=-1)] == [a, r]
+
+    cl = crea_app(tmp_path / "t.db").test_client()
+    h = cl.get("/bilancio/da-assegnare?anno=2026&mese=12").get_data(as_text=True)
+    assert "<td>Rossi</td>" in h and "<td>Affitto</td>" not in h
+    assert "bilancio/da-assegnare" in cl.get("/bilancio/gruppi?anno=2026&mese=12").get_data(as_text=True)
+    dati = {"sel": [f"m{a}", f"m{r}"], f"g_m{a}": str(serr), f"g_m{r}": str(zanz)}
+    h = cl.post("/bilancio/da-assegnare?anno=2026&mese=12", data=dati | {"azione": "anteprima"}).get_data(as_text=True)
+    assert "Controlla prima di salvare: 2 voci" in h and "Zanzariere" in h
+    assert len(ge.da_assegnare(c)) == 2                                     # niente cambia senza conferma
+    h = cl.post("/bilancio/da-assegnare?anno=2026&mese=12", data=dati | {"azione": "conferma"},
+                follow_redirects=True).get_data(as_text=True)
+    assert "Gruppo assegnato a 2 voci" in h and ge.da_assegnare(c) == []

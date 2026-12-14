@@ -22,7 +22,7 @@
   <p class="muto">Importi senza IVA. Margine di contribuzione = ricavi − costi diretti del gruppo. I costi generali (affitto, utenze, commercialista…) si tolgono alla fine. Clicca un gruppo per vedere le voci.</p>
   <table><thead><tr><th>Gruppo</th><th class="n">Ricavi</th><th class="n">Costi diretti</th><th class="n">Margine di contribuzione</th><th class="n">%</th><th class="n">Costi indiretti</th></tr></thead><tbody>
   {% for g in m.gruppi %}<tr>
-    <td><a href="{{ url_for('bilancio', anno=anno, mese=mese, gruppo=g.id) }}"><b>{{ g.nome }}</b></a>
+    <td><a href="{{ url_for('bilancio_da_assegnare', anno=anno, mese=mese) if g.id == -1 else url_for('bilancio', anno=anno, mese=mese, gruppo=g.id, _anchor='elenco') }}"><b>{{ g.nome }}</b></a>
       {% for nome, s in g.sotto %}<div class="muto">› {{ nome }}: ricavi {{ s.ricavi|euro }}, costi {{ (s.diretti + s.indiretti)|euro }}</div>{% endfor %}</td>
     <td class="n">{{ g.ricavi|euro if g.ricavi else '' }}</td><td class="n">{{ g.diretti|euro if g.diretti else '' }}</td>
     <td class="n {{ 'pos' if g.margine > 0 else 'neg' if g.margine < 0 }}">{{ g.margine|euro if (g.ricavi or g.diretti) else '' }}</td>
@@ -33,6 +33,6 @@
     <tr><td>Totale</td><td class="n">{{ t.ricavi|euro }}</td><td class="n">{{ t.diretti|euro }}</td><td class="n">{{ t.contribuzione|euro }}</td><td></td><td class="n">{{ t.indiretti|euro }}</td></tr>
     <tr><td colspan="5">Margine gestionale (contribuzione − costi indiretti)</td><td class="n {{ 'pos' if t.margine >= 0 else 'neg' }}">{{ t.margine|euro }}</td></tr>
   </tfoot></table>
-  {% if m.gruppi|selectattr('id','equalto',-1)|list %}<p class="msg avviso" style="margin-top:12px">Alcune voci non hanno un gruppo di lavoro: <a href="{{ url_for('bilancio', anno=anno, mese=mese, gruppo=-1) }}">assegnale</a> dalla fattura, dalla commessa o dalla voce stessa.</p>{% endif %}
+  {% if m.gruppi|selectattr('id','equalto',-1)|list %}<p class="msg avviso" style="margin-top:12px">Alcune voci non hanno un gruppo di lavoro: <a href="{{ url_for('bilancio_da_assegnare', anno=anno, mese=mese) }}">assegnale qui, anche tutte insieme</a>.</p>{% endif %}
 </div>
 {% endblock %}

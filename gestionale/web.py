@@ -679,6 +679,35 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return render_template("bilancio_gruppi.html", anno=anno, mese=mese, MESI=MESI,
                                m=ge.margini_per_gruppo(c, dal, al))
 
+    @app.route("/bilancio/da-assegnare", methods=["GET", "POST"])
+    def bilancio_da_assegnare():
+        c = db()
+        anno, mese, dal, al = _periodo()
+        tutto = bool(request.values.get("tutto"))
+        if tutto:
+            dal = al = None
+        f = request.form
+        torna = url_for("bilancio_da_assegnare", anno=anno, mese=mese, tutto=1 if tutto else None)
+        if request.method == "POST":
+            scelte = {k: int(f.get("g_" + k) or 0) for k in f.getlist("sel")}
+            scelte = {k: v for k, v in scelte.items() if v and k[:1] in "fm" and k[1:].isdigit()}
+            if not scelte:
+                flash("Seleziona almeno una voce e scegli il gruppo.", "errore")
+                return redirect(torna)
+            if f.get("azione") == "conferma":
+                n = ge.assegna_gruppo_multiplo(c, scelte)
+                flash(f"Gruppo assegnato a {n} voci.", "ok")
+                return redirect(torna)
+            voci = {v["chiave"]: v for v in ge.da_assegnare(c)}
+            nomi = {g["id"]: g["nome"] for g in ge.gruppi(c, solo_attivi=False)}
+            modifiche = [dict(voci[k], gruppo=gid, gruppo_nome=nomi.get(gid, "?"))
+                         for k, gid in scelte.items() if k in voci]
+            return render_template("bilancio_da_assegnare_conferma.html", modifiche=modifiche, torna=torna,
+                                   anno=anno, mese=mese, tutto=tutto)
+        voci = ge.da_assegnare(c, dal, al)
+        return render_template("bilancio_da_assegnare.html", voci=voci, anno=anno, mese=mese, MESI=MESI,
+                               tutto=tutto, n_tutte=len(ge.da_assegnare(c)) if not tutto else len(voci))
+
     @app.route("/bilancio/excel-gruppi")
     def bilancio_gruppi_excel():
         anno, mese, dal, al = _periodo()

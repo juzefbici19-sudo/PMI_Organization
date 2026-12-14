@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block titolo %}Conferma gruppi{% endblock %}
+{% block corpo %}
+<h1>Bilancio</h1>
+{% include "_bilancio_nav.html" %}
+<div class="card">
+  <h2>Controlla prima di salvare: {{ modifiche|length }} voci</h2>
+  <p class="muto">Nulla è ancora cambiato. Con Conferma il gruppo viene scritto sulla fattura (vale per tutte le sue scadenze) o sulla singola voce.</p>
+  <form method="post" action="{{ torna }}">
+    <table><thead><tr><th>Data</th><th>Voce</th><th>Controparte</th><th class="n">Imponibile</th><th>Prima</th><th>Dopo</th></tr></thead><tbody>
+    {% for v in modifiche %}<tr>
+      <td>{{ v.data|data }}</td><td>{{ v.descrizione }}{% if v.voci > 1 %} <span class="muto">({{ v.voci }} scadenze)</span>{% endif %}</td>
+      <td>{{ v.controparte or '' }}</td><td class="n">{{ v.imponibile|euro }}</td>
+      <td class="muto">da assegnare</td><td><b>{{ v.gruppo_nome }}</b>
+        <input type="hidden" name="sel" value="{{ v.chiave }}"><input type="hidden" name="g_{{ v.chiave }}" value="{{ v.gruppo }}"></td>
+    </tr>{% endfor %}
+    </tbody></table>
+    <div class="riga" style="margin-top:14px;justify-content:flex-end">
+      <a class="bottone secondario" href="{{ torna }}">Annulla</a>
+      <button name="azione" value="conferma">Conferma</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

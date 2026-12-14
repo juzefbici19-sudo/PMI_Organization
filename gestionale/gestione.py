@@ -185,8 +185,8 @@ def movimenti(conn, dal: str, al: str, *, tipo: str | None = None, categoria_id:
         par.append(categoria_id)
     if solo_da_pagare:
         sql += "AND m.pagato = 0 "
-    if gruppo_id == -1:
-        sql += f"AND {GRUPPO_EFFETTIVO} IS NULL "
+    if gruppo_id == -1:                # come la riga "Da assegnare" dei margini
+        sql += f"AND {GRUPPO_EFFETTIVO} IS NULL AND ({NATURA}) IN ('ricavo', 'diretto') "
     elif gruppo_id:
         sql += f"AND ({GRUPPO_EFFETTIVO} = ? OR g.padre_id = ?) "
         par += [gruppo_id, gruppo_id]
@@ -326,6 +326,58 @@ def assegna_gruppo(conn, movimento_id: int, gruppo_id: int | None) -> None:
     else:
         conn.execute("UPDATE movimenti_bilancio SET gruppo_lavoro_id = ? WHERE id = ?", (gruppo_id, movimento_id))
     conn.commit()
+
+
+def da_assegnare(conn, dal: str | None = None, al: str | None = None) -> list[dict]:
+    """Ricavi e costi diretti senza gruppo di lavoro, una riga per fattura (tutte le sue scadenze)
+    o per voce manuale, con il gruppo consigliato in base alla stessa controparte."""
+    righe = movimenti(conn, dal or "0000-01-01", al or "9999-12-31", gruppo_id=-1)
+    consigli = {}
+    for r in conn.execute(
+            f"SELECT LOWER(TRIM(COALESCE(fa.controparte, m.controparte))) AS chi, {GRUPPO_EFFETTIVO} AS gid, "
+            "COUNT(*) AS n FROM movimenti_bilancio m LEFT JOIN fatture fa ON fa.id = m.fattura_id "
+            "LEFT JOIN voci_ricorrenti vr ON vr.id = m.ricorrente_id LEFT JOIN commesse co ON co.id = m.commessa_id "
+            f"WHERE {GRUPPO_EFFETTIVO} IS NOT NULL AND COALESCE(fa.controparte, m.controparte, '') <> '' "
+            "GROUP BY chi, gid ORDER BY n DESC"):
+        consigli.setdefault(r["chi"], r["gid"])
+    nomi = {g["id"]: g["nome"] for g in gruppi(conn, solo_attivi=False)}
+    out: dict[str, dict] = {}
+    for r in righe:
+        chiave = f"f{r['fattura_id']}" if r["fattura_id"] else f"m{r['id']}"
+        v = out.get(chiave)
+        if v is None:
+            chi = r["controparte"] or ""
+            if r["fattura_id"]:
+                fa = conn.execute("SELECT controparte FROM fatture WHERE id = ?", (r["fattura_id"],)).fetchone()
+                chi = (fa["controparte"] if fa else None) or chi
+            gid = consigli.get(chi.strip().lower()) if chi else None
+            v = out[chiave] = {
+                "chiave": chiave, "data": r["fattura_data"] or r["data"], "tipo": r["tipo"],
+                "descrizione": (f"Fattura {r['fattura_numero']}" if r["fattura_id"] else r["descrizione"]),
+                "controparte": chi, "categoria": r["categoria"], "natura": r["natura"], "origine": r["origine"],
+                "fattura_id": r["fattura_id"], "mov_id": r["id"], "importo": 0.0, "imponibile": 0.0, "voci": 0,
+                "consigliato": gid, "consigliato_nome": nomi.get(gid)}
+        v["importo"] += r["importo"]
+        v["imponibile"] += r["imponibile"] if r["imponibile"] is not None else r["importo"]
+        v["voci"] += 1
+    return sorted(out.values(), key=lambda x: (x["data"] or "", x["chiave"]))
+
+
+def assegna_gruppo_multiplo(conn, assegnazioni: dict[str, int]) -> int:
+    """{'f12': gruppo, 'm40': gruppo}: f = fattura (vale per tutte le sue scadenze), m = voce."""
+    n = 0
+    for chiave, gid in assegnazioni.items():
+        if not gid:
+            continue
+        num = int(chiave[1:])
+        if chiave[0] == "f":
+            conn.execute("UPDATE fatture SET gruppo_lavoro_id = ? WHERE id = ?", (gid, num))
+            conn.execute("UPDATE movimenti_bilancio SET gruppo_lavoro_id = NULL WHERE fattura_id = ?", (num,))
+        else:
+            conn.execute("UPDATE movimenti_bilancio SET gruppo_lavoro_id = ? WHERE id = ?", (gid, num))
+        n += 1
+    conn.commit()
+    return n
 
 
 # ================================================================ niente doppioni
