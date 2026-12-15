@@ -313,3 +313,27 @@ def test_xml_cita_fattura_e_propone_collegamento():
     assert [x["id"] for x in fa.catena(c, madre)] == [madre, figlia]
     assert c.execute("SELECT commessa_id FROM fatture WHERE id = ?", (figlia,)).fetchone()[0] == \
         c.execute("SELECT commessa_id FROM fatture WHERE id = ?", (madre,)).fetchone()[0]
+
+
+def test_pdf_con_colonna_sconto_percentuale():
+    testo = """FATTURA
+nr. 1658 del 31/08/2026
+PRODOTTI E SERVIZI
+NR DESCRIZIONE QUANTITA' PREZZO SC/MG IMPORTO IVA NATURA IVA
+1 BRACCIO EASY BLOCK LIMITAORE 2,0 paia 13,21320 € - 26,43 € 22 % -
+R40
+Cod.tipo: AswArtFor, Cod.valore: MSA1212, Tipo dato: AswTRiga, Riferimento testo: Normale #NO#, Tipo dato:
+AswConCont, Riferimento testo: 06010101001
+4 TAPPARELLA ALLUMINIO TERM. IN 19,6 m2 36,60000 € - 5,00 % 681,49 € 22 % -
+ALLUMINIO
+Cod.tipo: AswArtFor, Cod.valore: AS-55 ALL G2, Tipo dato: AswTRiga, Riferimento testo: Normale #NO#, Tipo dato:
+13 Riga ausiliaria contenente 0,00000 € - 0,00 € 22 % -
+RIEPILOGO IVA CALCOLO FATTURA
+Totale imponibile 707,92 €
+Totale documento 863,66 €"""
+    f = fa.leggi_testo_pdf([testo])
+    r1, r4 = f["righe"][0], f["righe"][1]
+    assert r1["codice"] == "MSA1212" and r1["um"] == "paia" and r1["descrizione"] == "BRACCIO EASY BLOCK LIMITAORE R40"
+    assert r4["codice"] == "AS-55 ALL G2" and r4["um"] == "m2" and r4["importo"] == 681.49
+    assert r4["prezzo_listino"] == 36.6 and abs(r4["prezzo"] - 34.7699) < 0.001 and r4["sconto"] == 35.87
+    assert round(sum(r["importo"] for r in f["righe"]), 2) == 707.92

@@ -138,6 +138,8 @@ def _unisci_sconti(righe: list[dict]) -> list[dict]:
         pu = r.get("prezzo")
         if q and imp is not None and (pu is None or abs(q * pu - imp) > 0.02):
             r["prezzo"] = round(imp / q, 5)     # prezzo netto di sconto
+            if pu is not None and r.get("sconto") is None and q * pu > imp:
+                r["sconto"] = round(q * pu - imp, 2)
     return out
 
 
@@ -310,10 +312,12 @@ def estrai_da_p7m(dati: bytes) -> bytes:
 
 _RIGA = re.compile(
     r"^(?P<nr>\d+)\s+(?P<descr>.+?)\s+"
-    r"(?:(?P<qta>-?[\d.]+,\d+)\s+(?P<um>[A-Za-zÀ-ú.]+)\s+|-\s+)?"
-    r"(?P<prezzo>-?[\d.]+,\d+)\s*€\s+(?P<importo>-?[\d.]+,\d+)\s*€\s+"
+    r"(?:(?P<qta>-?[\d.]+,\d+)\s+(?P<um>[A-Za-zÀ-ú][A-Za-zÀ-ú0-9.]*)\s+|-\s+)?"
+    r"(?P<prezzo>-?[\d.]+,\d+)\s*€\s+"
+    r"(?:-\s+(?=-?[\d.]+,\d+\s*[€%]))?(?:(?P<sc>[\d.]+,\d+)\s*%\s+)?"    # colonna SC/MG (sconto %)
+    r"(?P<importo>-?[\d.]+,\d+)\s*€\s+"
     r"(?P<iva>\d+(?:,\d+)?)\s*%(?P<resto>.*)$")
-_COD = re.compile(r"Cod\.?\s*valore:\s*(\S+)", re.I)
+_COD = re.compile(r"Cod\.?\s*valore:\s*([^,\n]+?)\s*(?:,|$)", re.I)
 _RATA = re.compile(r"^(?P<nr>\d+)\s+(?P<mod>\S+)\s+(?P<testo>.*?)(?P<data>\d{2}/\d{2}/\d{4})\s+"
                    r"(?P<importo>[\d.]+,\d+)\s*€")
 _IBAN = re.compile(r"\b([A-Z]{2}\d{2}[A-Z0-9]{11,30})\b")
@@ -407,10 +411,12 @@ def leggi_testo_pdf(pagine: list[str], colonne: tuple[list[str], list[str]] | No
                 "quantita": _num(m["qta"]), "um": m["um"] or "", "prezzo": _num(m["prezzo"]),
                 "importo": _num(m["importo"]), "iva_pct": _num(m["iva"]), "sconto": None})
             continue
+        if re.search(r"Tipo dato:|Riferimento testo:|Riferimento numero:|^Asw\w+,", r):
+            continue     # dati tecnici del gestionale del fornitore, non descrizione
         if f["righe"]:   # continuazione su una nuova riga (descrizione o unita' di misura)
             ultima = f["righe"][-1]
             um = ultima["um"]
-            if um and um.lower() not in UNITA and " " not in r and len(r) <= 12:
+            if um and um.lower() not in UNITA and r.isalpha() and r.islower() and len(r) <= 12:
                 ultima["um"] = um + r
             else:
                 ultima["descrizione"] = f"{ultima['descrizione']} {r}".strip()

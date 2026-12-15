@@ -15,6 +15,7 @@
     <button class="applica">Cerca</button>
     <span class="filtri-azioni"></span>
     <span style="flex:1"></span>
+    <button type="button" class="secondario" onclick="document.getElementById('carica_prev').click()">Carica da file</button>
     <button type="button" onclick="document.getElementById('nuovo').showModal()">+ Nuovo preventivo</button>
   </form>
   <div data-zona="elenco">
@@ -31,6 +32,8 @@
   </div>
   <p class="muto" style="margin-top:8px">Margine = imponibile − costo (materiali ai prezzi d'acquisto, lavorazioni e posa al costo interno).</p>
 </div>
+<form method="post" action="{{ url_for('preventivi_carica') }}" enctype="multipart/form-data" style="display:none">
+  <input type="file" id="carica_prev" name="file" accept=".pdf" multiple onchange="this.form.submit()"></form>
 <dialog id="nuovo" style="border:0;border-radius:12px;padding:22px;max-width:600px;width:92%">
   <h2 style="margin-top:0">Nuovo preventivo</h2>
   <form method="post">

@@ -18,6 +18,7 @@ from . import dipendenti as dp
 from . import archivio_db as adb
 from . import delta
 from . import rete
+from . import preventivi_import as pimp
 from . import commesse as cm
 from . import preventivi as pv
 from . import fatture as fa
@@ -891,6 +892,62 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                commesse=c.execute("SELECT c.id, c.numero, c.cliente, EXISTS(SELECT 1 FROM distinte d "
                                                   "WHERE d.commessa_id = c.id) AS ha_distinta FROM commesse c "
                                                   "ORDER BY c.id DESC").fetchall(),
+                               clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
+
+    @app.route("/preventivi/carica", methods=["POST"])
+    def preventivi_carica():
+        """Passo 1: legge i PDF e mostra l'anteprima modificabile. Passo 2 (salva): crea i preventivi."""
+        c = db()
+        f = request.form
+        if f.get("azione") == "salva":
+            creati, saltati = [], 0
+            for i in range(int(f.get("n", 0))):
+                k = f"p{i}_"
+                if not f.get(k + "carica"):
+                    saltati += 1
+                    continue
+                voci = []
+                for j in range(int(f.get(k + "nv", 0))):
+                    d = f.get(f"{k}v{j}_descr", "").strip()
+                    if d and not f.get(f"{k}v{j}_togli"):
+                        voci.append({"descrizione": d, "quantita": _num(f.get(f"{k}v{j}_q"), 1),
+                                     "prezzo": _num(f.get(f"{k}v{j}_prezzo"))})
+                letto = {"cliente": f.get(k + "cliente", "").strip(), "oggetto": f.get(k + "oggetto", "").strip(),
+                         "data": f.get(k + "data"), "voci": voci, "file": f.get(k + "file"),
+                         "condizioni": [x for x in f.get(k + "condizioni", "").splitlines() if x.strip()]}
+                try:
+                    pid = pimp.salva(c, letto, numero=f.get(k + "numero"), stato=f.get(k + "stato", "inviato"),
+                                     aliquota_id=int(f[k + "aliquota_id"]) if f.get(k + "aliquota_id") else None)
+                    creati.append(pid)
+                except ValueError as e:
+                    flash(f"{letto['file']}: {e}", "errore")
+            if creati:
+                flash(f"Caricati {len(creati)} preventivi." if len(creati) > 1 else "Preventivo caricato.", "ok")
+            if len(creati) == 1:
+                return redirect(url_for("preventivo", pid=creati[0]))
+            return redirect(url_for("preventivi"))
+        letti = []
+        for file in request.files.getlist("file"):
+            if not file or not file.filename:
+                continue
+            try:
+                if not file.filename.lower().endswith(".pdf"):
+                    raise ValueError("per ora leggo solo i PDF (dal Word: File › Salva come › PDF).")
+                letti.append(pimp.leggi_pdf(file.filename, file.read()))
+            except Exception as e:
+                flash(f"{file.filename}: {e}", "errore")
+        if not letti:
+            if not request.files.getlist("file") or not any(x.filename for x in request.files.getlist("file")):
+                flash("Scegli uno o più file.", "errore")
+            return redirect(url_for("preventivi"))
+        base = pv.prossimo_numero(c)
+        pre, anno = base[1:].split("/")
+        for i, x in enumerate(letti):
+            x["numero"] = f"P{int(pre) + i}/{anno}"
+            x["totale"] = round(sum(v["quantita"] * (v["prezzo"] or 0) for v in x["voci"]), 2)
+            x["doppio"] = c.execute("SELECT numero FROM preventivi WHERE LOWER(cliente) = LOWER(?) AND data = ?",
+                                    (x["cliente"], x["data"])).fetchone()
+        return render_template("preventivi_carica.html", letti=letti, STATI=pv.STATI, ALIQUOTE_IVA=pv.aliquote(c),
                                clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
 
     @app.route("/preventivi/<int:pid>", methods=["GET", "POST"])

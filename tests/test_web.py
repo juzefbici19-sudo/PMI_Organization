@@ -329,3 +329,37 @@ def test_accesso_dalla_rete_con_pin(tmp_path):
     assert altro.get("/fatture").status_code == 200
     locale.post("/impostazioni/sistema", data={"rete": "con_pin"})
     assert altro.get("/fatture").status_code == 302
+
+
+def test_carica_preventivo_da_pdf(tmp_path):
+    from gestionale import preventivi_import as pi
+    righe = [[{"top": 370, "sx": "DETTAGLI", "dx": "IMPORTO"},
+              {"top": 404, "sx": "Portone in alluminio argento", "dx": ""},
+              {"top": 416, "sx": "", "dx": "€1.800 +iva cad 2"},
+              {"top": 419, "sx": "spazzolato, con vetro", "dx": ""},
+              {"top": 434, "sx": "44.2/16gas caldo/33.1", "dx": ""},
+              {"top": 463, "sx": "Tapparelle in pvc", "dx": "650€ +iva"},
+              {"top": 493, "sx": "Riparazioni", "dx": ""},
+              {"top": 506, "sx": "Zanzariera laterale", "dx": "€90+iva cad 1"},
+              {"top": 540, "sx": "Tempi di consegna 2 mesi", "dx": ""},
+              {"top": 570, "sx": "Pagamento", "dx": ""},
+              {"top": 585, "sx": "Anticipo 40%", "dx": ""}]]
+    r = pi.leggi_testo(righe, "Preventivo per Mirco portone.pdf")
+    assert r["cliente"] == "Mirco" and r["oggetto"] == "portone"
+    assert [(v["quantita"], v["prezzo"]) for v in r["voci"]] == [(2, 1800), (1, 650), (1, 90)]
+    assert r["voci"][0]["descrizione"].startswith("Portone in alluminio argento spazzolato")
+    assert r["voci"][1]["descrizione"] == "Tapparelle in pvc"
+    assert r["voci"][2]["descrizione"] == "Riparazioni: Zanzariera laterale"
+    assert "Tempi di consegna 2 mesi" in r["condizioni"]
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    dati = {"azione": "salva", "n": "1", "p0_carica": "1", "p0_file": "x.pdf", "p0_numero": "P9/2026",
+            "p0_data": "2026-11-30", "p0_cliente": "Mirco", "p0_oggetto": "portone", "p0_stato": "inviato",
+            "p0_nv": "2", "p0_v0_descr": "Portone", "p0_v0_q": "2", "p0_v0_prezzo": "1.800,00",
+            "p0_v1_descr": "", "p0_condizioni": "Tempi di consegna 2 mesi"}
+    r = cl.post("/preventivi/carica", data=dati, follow_redirects=True).get_data(as_text=True)
+    assert "Preventivo caricato" in r
+    c = connetti(tmp_path / "t.db")
+    p = c.execute("SELECT * FROM preventivi").fetchone()
+    assert p["numero"] == "P9/2026" and p["stato"] == "inviato" and p["condizioni"] == "Tempi di consegna 2 mesi"
+    assert c.execute("SELECT quantita * prezzo_unitario FROM righe_preventivo").fetchone()[0] == 3600
