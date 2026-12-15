@@ -10,6 +10,7 @@
   body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; color:var(--testo); background:var(--grigio); font-size:15px; }
   header { background:var(--blu); color:#fff; display:flex; align-items:center; gap:28px; padding:0 24px; height:56px; }
   header .logo { display:flex; align-items:center; text-decoration:none; } header .logo img { height:30px; width:auto; display:block; }
+  header .logo .nome-ditta { color:#fff; font-weight:700; font-size:18px; letter-spacing:.3px; }
   nav a { color:#cfe0f1; text-decoration:none; padding:18px 4px; margin-right:14px; display:inline-block; border-bottom:3px solid transparent; }
   nav a:hover, nav a.attivo { color:#fff; border-bottom-color:#fff; }
   main { max-width:1200px; margin:24px auto; padding:0 24px; }
@@ -123,7 +124,7 @@
 </head>
 <body>
 <header>
-  <a class="logo" href="{{ url_for('riepilogo') }}" title="Riepilogo"><img src="{{ url_for('logo') }}" alt="BCI PMI" height="30"></a>
+  <a class="logo" href="{{ url_for('riepilogo') }}" title="Riepilogo">{% if MARCHIO.logo or not MARCHIO.nome %}<img src="{{ url_for('logo') }}" alt="{{ MARCHIO.nome or 'BCI PMI' }}" height="30">{% else %}<span class="nome-ditta">{{ MARCHIO.nome }}</span>{% endif %}</a>
   <nav>
     {% set ep_nav = request.endpoint or '' %}
     <a href="{{ url_for('riepilogo') }}" class="{{ 'attivo' if ep_nav=='riepilogo' }}">Riepilogo</a>

@@ -179,3 +179,10 @@ def test_assistenza_salva_segnalazione_e_mailto(tmp_path):
     assert j["mailto"].startswith("mailto:aiuto@example.com?subject=")
     h = cl.get("/impostazioni/sistema").get_data(as_text=True)
     assert "Contattaci · segnala un problema" in h and "aiuto@example.com" in h
+
+
+def test_nome_ditta_nella_barra(client):
+    assert b'alt="BCI PMI"' in client.get("/").data
+    client.post("/fatture/ditta", data={"ditta_nome_breve": "SBF Serramenti", "torna": "/strumenti"})
+    pagina = client.get("/").data.decode()
+    assert '<span class="nome-ditta">SBF Serramenti</span>' in pagina

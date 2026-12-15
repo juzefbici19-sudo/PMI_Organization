@@ -561,7 +561,7 @@ def migra(conn: sqlite3.Connection) -> None:
     precompila_ditta(conn)
 
 
-CAMPI_DITTA = [("ditta_nome", "Ragione sociale"), ("ditta_piva", "Partita IVA"), ("ditta_cf", "Codice fiscale"),
+CAMPI_DITTA = [("ditta_nome", "Ragione sociale"), ("ditta_nome_breve", "Nome nella barra in alto"), ("ditta_piva", "Partita IVA"), ("ditta_cf", "Codice fiscale"),
                ("ditta_indirizzo", "Sede legale"), ("ditta_sede_operativa", "Sede operativa"),
                ("ditta_telefono", "Telefono"), ("ditta_email", "Email"), ("ditta_pec", "PEC"),
                ("ditta_sito", "Sito web")]

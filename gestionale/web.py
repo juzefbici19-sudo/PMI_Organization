@@ -111,7 +111,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 "SCADUTI": ge.scaduti(db()), "VERSIONE": VERSIONE,
                 "ASSISTENZA": {"email": fa.impostazione(db(), "assistenza_email"),
                                "telefono": fa.impostazione(db(), "assistenza_telefono")},
-                "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall()}
+                "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall(),
+                "MARCHIO": {"logo": bool(_logo_file() and _logo_file().exists()),
+                            "nome": fa.impostazione(db(), "ditta_nome_breve")}}
 
     def salva_upload(f) -> Path:
         nome = Path(f.filename or "file").name
