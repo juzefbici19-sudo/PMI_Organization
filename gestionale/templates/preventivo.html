@@ -16,6 +16,7 @@
 <p><a href="{{ url_for('preventivi') }}">← Preventivi</a></p>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
   <h1 style="margin-bottom:4px">Preventivo {{ p.numero }} <span class="muto">{{ p.cliente or '' }}</span> {% with st=p.stato %}{% include "_stato_preventivo.html" %}{% endwith %}</h1>
+<p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='preventivi', riga=p.id) }}">Storico delle modifiche</a></p>
   <div class="azioni-pv">
     <a class="bottone secondario" href="{{ url_for('preventivo_stampa', pid=p.id) }}" target="_blank" rel="noopener" data-apri-doc data-titolo="Preventivo {{ p.numero }}" data-scarica="">Anteprima e stampa</a>
     {% if p.stato != 'accettato' %}<a class="bottone" href="{{ url_for('preventivo_accetta', pid=p.id) }}">Accettato dal cliente…</a>{% endif %}

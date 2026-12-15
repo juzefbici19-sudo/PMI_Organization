@@ -16,6 +16,7 @@
 </style>
 <p><a href="{{ url_for('commesse') }}">← Commesse</a></p>
 <h1>Commessa {{ co.numero }} <span class="muto">{{ co.cliente or '' }}</span> {% with st=co.stato %}{% include "_stato_commessa.html" %}{% endwith %}</h1>
+<p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='commesse', riga=co.id) }}">Storico delle modifiche</a></p>
 {% if co.descrizione or co.indirizzo %}<p class="muto" style="margin-top:-8px">{{ co.descrizione or '' }}{% if co.descrizione and co.indirizzo %} · {% endif %}{{ co.indirizzo or '' }}</p>{% endif %}
 
 <div class="card">

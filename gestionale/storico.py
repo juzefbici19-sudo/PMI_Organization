@@ -1,0 +1,141 @@
+"""Storico delle modifiche: ogni inserimento, modifica ed eliminazione sulle tabelle principali.
+
+Lo scrivono i trigger del database, quindi vale per qualunque parte del programma (anche gli import).
+Per ogni evento si salva la riga prima e dopo (JSON): le differenze si calcolano quando si mostrano.
+"Chi" resta vuoto finche' non ci saranno gli accessi con password (V4 del piano).
+I trigger si ricreano a ogni avvio, cosi' seguono le colonne aggiunte dalle migrazioni.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+
+# tabella -> (nome leggibile, colonne che descrivono la riga)
+TABELLE = {
+    "commesse": ("Commessa", ["numero", "cliente"]),
+    "preventivi": ("Preventivo", ["numero", "cliente"]),
+    "righe_preventivo": ("Riga di preventivo", ["descrizione"]),
+    "fatture": ("Fattura", ["numero", "controparte"]),
+    "scadenze_fattura": ("Scadenza di fattura", ["data", "importo"]),
+    "movimenti_bilancio": ("Voce del Bilancio", ["descrizione", "importo"]),
+    "voci_ricorrenti": ("Spesa ricorrente", ["descrizione"]),
+    "categorie_bilancio": ("Categoria", ["nome"]),
+    "gruppi_lavoro": ("Gruppo di lavoro", ["nome"]),
+    "movimenti": ("Movimento di magazzino", ["note", "quantita"]),
+    "articoli": ("Articolo", ["codice", "descrizione"]),
+    "fornitori": ("Fornitore", ["nome"]),
+    "clienti": ("Cliente", ["nome"]),
+    "magazzini": ("Magazzino", ["codice"]),
+    "dipendenti": ("Dipendente", ["nome"]),
+    "buste_paga": ("Busta paga", ["mese", "netto"]),
+    "ore_commesse": ("Ore su commessa", ["data", "ore"]),
+    "impostazioni": ("Impostazione", ["chiave"]),
+    "aliquote_iva": ("Aliquota IVA", ["pct", "descrizione"]),
+}
+AZIONI = {"I": "Inserito", "U": "Modificato", "D": "Eliminato"}
+IGNORA = {"uid", "modificato_il"}           # cambiano da sole: non sono modifiche dell'utente
+# pagina del gestionale per aprire la riga (se esiste)
+LINK = {"commesse": ("commessa", "cid"), "preventivi": ("preventivo", "pid"), "fatture": ("fattura", "fid"),
+        "articoli": ("articolo", "aid"), "fornitori": ("fornitore", "fid"), "dipendenti": ("dipendente", "did")}
+
+
+def migra(conn: sqlite3.Connection) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS storico (
+        id       INTEGER PRIMARY KEY,
+        il       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now','localtime')),
+        tabella  TEXT NOT NULL,
+        riga_id  INTEGER NOT NULL,
+        azione   TEXT NOT NULL CHECK (azione IN ('I','U','D')),
+        prima    TEXT,
+        dopo     TEXT,
+        utente   TEXT)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_storico_riga ON storico(tabella, riga_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_storico_il ON storico(il)")
+    esistenti = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    attuali = {r[0]: r[1] for r in conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+                                                "AND name LIKE 'storico_%'")}
+    for t in TABELLE:
+        if t not in esistenti:
+            continue
+        col = [r[1] for r in conn.execute(f'PRAGMA table_info("{t}")') if r[1] not in IGNORA]
+        nuovo = "json_object(" + ", ".join(f"'{c}', NEW.\"{c}\"" for c in col) + ")"
+        vecchio = "json_object(" + ", ".join(f"'{c}', OLD.\"{c}\"" for c in col) + ")"
+        voluti = {
+            f"storico_{t}_ins": f'''CREATE TRIGGER "storico_{t}_ins" AFTER INSERT ON "{t}" BEGIN
+            INSERT INTO storico (tabella, riga_id, azione, dopo) VALUES ('{t}', NEW.rowid, 'I', {nuovo}); END''',
+            f"storico_{t}_upd": f'''CREATE TRIGGER "storico_{t}_upd" AFTER UPDATE ON "{t}" WHEN {vecchio} IS NOT {nuovo} BEGIN
+            INSERT INTO storico (tabella, riga_id, azione, prima, dopo)
+            VALUES ('{t}', NEW.rowid, 'U', {vecchio}, {nuovo}); END''',
+            f"storico_{t}_del": f'''CREATE TRIGGER "storico_{t}_del" AFTER DELETE ON "{t}" BEGIN
+            INSERT INTO storico (tabella, riga_id, azione, prima) VALUES ('{t}', OLD.rowid, 'D', {vecchio}); END'''}
+        for nome, sql in voluti.items():      # si ricrea solo se le colonne della tabella sono cambiate
+            if attuali.get(nome) != sql:
+                conn.execute(f'DROP TRIGGER IF EXISTS "{nome}"')
+                conn.execute(sql)
+    conn.commit()
+
+
+def _campo(nome: str) -> str:
+    return nome.replace("_", " ").capitalize()
+
+
+def _valore(v) -> str:
+    if v is None or v == "":
+        return "–"
+    if isinstance(v, str) and len(v) == 10 and v[4] == "-" and v[7] == "-" and v[:4].isdigit():
+        return f"{v[8:10]}/{v[5:7]}/{v[:4]}"
+    if isinstance(v, float):
+        testo = f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return testo[:-3] if testo.endswith(",00") else testo
+    return str(v)
+
+
+def descrivi(r: sqlite3.Row) -> dict:
+    """Evento leggibile: cosa, quale riga, e le differenze campo per campo."""
+    nome, chiavi = TABELLE.get(r["tabella"], (r["tabella"], []))
+    prima = json.loads(r["prima"]) if r["prima"] else {}
+    dopo = json.loads(r["dopo"]) if r["dopo"] else {}
+    rif = dopo or prima
+    etichetta = " · ".join(_valore(rif.get(k)) for k in chiavi if rif.get(k) not in (None, ""))
+    mostra = lambda k: k != "id" and not k.endswith("_id")     # i collegamenti interni non dicono nulla
+    if r["azione"] == "U":
+        diff = [(_campo(k), _valore(prima.get(k)), _valore(v)) for k, v in dopo.items()
+                if prima.get(k) != v and mostra(k)]
+        if not diff:
+            diff = [("Collegamenti", "", "modificati (gruppo, cliente, commessa...)")]
+    elif r["azione"] == "I":
+        diff = [(_campo(k), "", _valore(v)) for k, v in dopo.items() if v not in (None, "") and mostra(k)]
+    else:
+        diff = [(_campo(k), _valore(v), "") for k, v in prima.items() if v not in (None, "") and mostra(k)]
+    link = LINK.get(r["tabella"]) if r["azione"] != "D" else None
+    return {"id": r["id"], "il": r["il"], "tabella": r["tabella"], "cosa": nome, "riga_id": r["riga_id"],
+            "azione": AZIONI[r["azione"]], "codice_azione": r["azione"], "etichetta": etichetta or f"n. {r['riga_id']}",
+            "diff": diff, "link": link, "utente": r["utente"]}
+
+
+def elenco(conn, *, tabella: str = "", riga_id: int | None = None, azione: str = "", q: str = "",
+           dal: str = "", al: str = "", limite: int = 200) -> list[dict]:
+    sql, par = "SELECT * FROM storico WHERE 1=1", []
+    if tabella:
+        sql += " AND tabella = ?"
+        par.append(tabella)
+    if riga_id is not None:
+        sql += " AND riga_id = ?"
+        par.append(riga_id)
+    if azione in AZIONI:
+        sql += " AND azione = ?"
+        par.append(azione)
+    if q:
+        sql += " AND (COALESCE(prima,'') || COALESCE(dopo,'')) LIKE ?"
+        par.append(f"%{q}%")
+    if dal:
+        sql += " AND il >= ?"
+        par.append(dal)
+    if al:
+        sql += " AND il < date(?, '+1 day')"
+        par.append(al)
+    return [descrivi(r) for r in conn.execute(sql + " ORDER BY id DESC LIMIT ?", par + [limite])]
+
+
+def conteggio(conn) -> int:
+    return conn.execute("SELECT COUNT(*) FROM storico").fetchone()[0]

@@ -179,18 +179,33 @@ def preleva(conn, cid: int, magazzino: str, quantita: dict[int, float], data: st
 
 # ------------------------------------------------------------------ resi
 
+def _movimento_con_causale(conn, codice, quantita, magazzino, causale, *, data=None, commessa=None,
+                           fornitore_id=None, note=None) -> int:
+    art = s.articolo(conn, codice)
+    cid = None
+    if commessa:
+        r = conn.execute("SELECT id FROM commesse WHERE numero = ?", (commessa,)).fetchone()
+        if r is None:
+            raise ValueError(f"La commessa {commessa} non esiste.")
+        cid = r["id"]
+    with conn:
+        return conn.execute(
+            "INSERT INTO movimenti (data, tipo, articolo_id, magazzino_id, quantita, commessa_id, causale, "
+            "fornitore_id, note) VALUES (?,?,?,?,?,?,?,?,?)",
+            (data or date.today().isoformat(), "carico" if quantita > 0 else "scarico", art["id"],
+             s.assicura_magazzino(conn, magazzino), quantita, cid, causale, fornitore_id, note)).lastrowid
+
+
 def reso_fornitore(conn, codice: str, quantita: float, magazzino: str, fornitore_id: int | None, *,
                    data: str | None = None, commessa: str | None = None, note: str | None = None) -> int:
     """Materiale che torna al fornitore: esce dal magazzino. La nota di credito arriva poi con le fatture."""
     if not fornitore_id:
         raise ValueError("Scegli il fornitore a cui torna il materiale.")
     _verifica_giacenza(conn, codice, quantita, magazzino)
-    mid = s.movimento(conn, "scarico", codice, -abs(quantita), magazzino, data=data, commessa=commessa,
-                      note=note or "Reso al fornitore")
-    with conn:
-        conn.execute("UPDATE movimenti SET causale = 'reso_fornitore', fornitore_id = ? WHERE id = ?",
-                     (fornitore_id, mid))
-    return mid
+    nome = conn.execute("SELECT nome FROM fornitori WHERE id = ?", (fornitore_id,)).fetchone()
+    return _movimento_con_causale(conn, codice, -abs(quantita), magazzino, "reso_fornitore", data=data,
+                                  commessa=commessa, fornitore_id=fornitore_id,
+                                  note=note or f"Reso al fornitore {nome['nome'] if nome else ''}".strip())
 
 
 def reso_cantiere(conn, codice: str, quantita: float, magazzino: str, commessa: str, *,
@@ -198,13 +213,9 @@ def reso_cantiere(conn, codice: str, quantita: float, magazzino: str, commessa: 
     """Materiale avanzato che torna dal cantiere: rientra in magazzino e non pesa piu' sulla commessa."""
     if not commessa:
         raise ValueError("Scrivi la commessa da cui torna il materiale.")
-    if not conn.execute("SELECT 1 FROM commesse WHERE numero = ?", (commessa,)).fetchone():
-        raise ValueError(f"La commessa {commessa} non esiste.")
-    mid = s.movimento(conn, "carico", codice, abs(quantita), magazzino, data=data, commessa=commessa,
-                      note=note or "Reso dal cantiere")
-    with conn:
-        conn.execute("UPDATE movimenti SET causale = 'reso_cantiere' WHERE id = ?", (mid,))
-    return mid
+    s.articolo(conn, codice)
+    return _movimento_con_causale(conn, codice, abs(quantita), magazzino, "reso_cantiere", data=data,
+                                  commessa=commessa, note=note or f"Reso dal cantiere {commessa}")
 
 
 def _verifica_giacenza(conn, codice: str, quantita: float, magazzino: str) -> None:

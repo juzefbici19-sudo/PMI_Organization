@@ -22,6 +22,8 @@ from . import fatture as fa
 from . import gestione as ge
 from . import materiali as m
 from . import magazzino as mg
+from . import storico as st
+from . import report as rp
 from . import servizi as s
 from glob import escape as glob_escape
 
@@ -275,6 +277,34 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return render_template("riepilogo.html", conteggi=conteggi, caricamenti=caricamenti, rie=rie, k=rie["kpi"],
                                valore=sum(r["valore"] or 0 for r in inv), margini=margini, max_mese=mx,
                                scadenze=scadenze, oggi_s=oggi_s, MESI=MESI, **_contesto_filtri(c, dal, al, filtri))
+
+    def _ditta(c):
+        return {k: fa.impostazione(c, k) for k, _ in fa.CAMPI_DITTA}
+
+    def _scarica(dati: bytes, nome: str):
+        return send_file(io.BytesIO(dati), as_attachment=True, download_name=nome,
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    @app.route("/riepilogo/report")
+    def riepilogo_report():
+        c = db()
+        dal, al, filtri = _filtri_globali()
+        dati = rp.periodo(c, dal, al, **filtri)
+        if request.args.get("excel"):
+            return _scarica(rp.periodo_excel(dati), f"report_{dal}_{al}.xlsx")
+        ctx = _contesto_filtri(c, dal, al, filtri)
+        descr = []
+        if filtri["gruppo_id"]:
+            descr.append("gruppo " + next((g["nome"] for g in ge.gruppi(c, solo_attivi=False) if g["id"] == filtri["gruppo_id"]), ""))
+        if filtri["commessa_id"]:
+            descr.append("commessa " + next((x["numero"] for x in ctx["commesse"] if x["id"] == filtri["commessa_id"]), ""))
+        if filtri["controparte"]:
+            descr.append(filtri["controparte"])
+        if filtri["tipo"]:
+            descr.append("solo entrate" if filtri["tipo"] == "entrata" else "solo uscite")
+        return render_template("report_periodo.html", d=dati, k=dati["kpi"], DITTA=_ditta(c),
+                               filtri_testo=", ".join(x for x in descr if x), MESI=MESI, NOMI_STATI=cm.NOMI_STATI,
+                               args=ctx["args_filtri"], generato=datetime.now())
 
     @app.route("/riepilogo/voci")
     def riepilogo_voci():
@@ -655,6 +685,20 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                conteggi=cm.conteggio_stati(c),
                                n_aperte=sum(n for k, n in cm.conteggio_stati(c).items() if k in cm.APERTI), prossimo=cm.prossimo_numero(c),
                                clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
+
+    @app.route("/commesse/report")
+    def commesse_report():
+        c = db()
+        stato = request.args.get("stato", "aperte")
+        q = request.args.get("q", "").strip()
+        righe = rp.commesse(c, stato, q)
+        if request.args.get("excel"):
+            return _scarica(rp.commesse_excel(righe), f"commesse_{date.today()}.xlsx")
+        tot = {k: sum((r[k] or 0) for r in righe) for k in ("valore_previsto", "costi_previsti", "margine_previsto",
+                                                          "ricavi", "costi", "da_fatturare")}
+        tot["margine"] = sum(r["margine"] for r in righe if r["margine"] is not None)
+        return render_template("report_commesse.html", righe=righe, tot=tot, DITTA=_ditta(c), stato=stato, q=q,
+                               NOMI_STATI=cm.NOMI_STATI, generato=datetime.now())
 
     @app.route("/commesse/<int:cid>", methods=["GET", "POST"])
     def commessa(cid):
@@ -1671,9 +1715,16 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         cart = _cartella_dati()
         if request.args.get("errore"):
             flash(request.args["errore"], "errore")
-        if sezione not in ("backup", "ditta", "file", "gruppi", "iva", "sistema"):
+        if sezione not in ("backup", "ditta", "file", "gruppi", "iva", "sistema", "storico"):
             sezione = "backup"
-        return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c),
+        extra = {}
+        if sezione == "storico":
+            a = request.args
+            fs = {k: a.get(k, "") for k in ("tabella", "azione", "q", "dal", "al")}
+            riga = int(a["riga"]) if a.get("riga", "").isdigit() else None
+            extra = {"eventi": st.elenco(c, riga_id=riga if fs["tabella"] else None, **fs), "fs": fs, "riga": riga,
+                     "TABELLE_STORICO": st.TABELLE, "AZIONI_STORICO": st.AZIONI, "n_storico": st.conteggio(c)}
+        return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c), **extra,
                                ditta=[(k, e, fa.impostazione(c, k)) for k, e in fa.CAMPI_DITTA],
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
                                aliquote_iva=pv.aliquote(c, tutte=True),

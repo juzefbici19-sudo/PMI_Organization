@@ -30,8 +30,10 @@
   details.tabella summary { cursor:pointer; color:var(--blu); font-size:13px; margin-top:8px; }
 </style>
 <div class="viz">
-<div style="display:flex;justify-content:space-between;align-items:baseline"><h1>Riepilogo</h1>
-  <span class="muto" data-zona="periodo">{{ dal|data }} – {{ al|data }}{% if n_filtri %} · {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }} attiv{{ 'o' if n_filtri == 1 else 'i' }}{% endif %}</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><h1>Riepilogo</h1>
+  <span data-zona="periodo" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muto">{{ dal|data }} – {{ al|data }}{% if n_filtri %} · {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }} attiv{{ 'o' if n_filtri == 1 else 'i' }}{% endif %}</span>
+    <a class="bottone secondario" style="padding:5px 12px;font-size:13px" href="{{ url_for('riepilogo_report', **args_filtri) }}" target="_blank">Report PDF</a>
+    <a class="bottone secondario" style="padding:5px 12px;font-size:13px" href="{{ url_for('riepilogo_report', excel=1, **args_filtri) }}">Excel</a></span></div>
 {% include "_filtri.html" %}
 
 <div data-zona="risultati">

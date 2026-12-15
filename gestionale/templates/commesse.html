@@ -30,8 +30,13 @@
     <button class="applica">Cerca</button>
     <span class="filtri-azioni"></span>
     <span style="flex:1"></span>
+    <a class="bottone secondario" href="{{ url_for('commesse_report', stato=stato, q=q) }}" target="_blank" data-con-filtri>Report PDF</a>
+    <a class="bottone secondario" href="{{ url_for('commesse_report', stato=stato, q=q, excel=1) }}" data-con-filtri="excel">Excel</a>
     <button type="button" onclick="document.getElementById('nuova').showModal()">+ Nuova commessa</button>
   </form>
+  <script>document.querySelectorAll('[data-con-filtri]').forEach(function(a){ a.addEventListener('click', function(){
+    var p = new URLSearchParams(new FormData(a.closest('form'))); if (a.dataset.conFiltri) p.set('excel', '1');
+    a.href = '{{ url_for('commesse_report') }}?' + p.toString(); }); });</script>
   <div data-zona="elenco">
   <table style="margin-top:12px"><thead><tr><th>Numero</th><th>Cliente e lavoro</th><th>Stato</th><th>Gruppo</th><th class="n">Valore previsto</th><th class="n">Fatturato</th><th class="n">Costi</th><th class="n">Margine</th></tr></thead><tbody>
   {% for c in righe %}<tr>

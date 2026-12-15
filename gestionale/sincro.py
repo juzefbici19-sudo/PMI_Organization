@@ -12,7 +12,7 @@ import sqlite3
 
 ADESSO = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 UID = "lower(hex(randomblob(16)))"
-ESCLUSE = {"eliminazioni"}
+ESCLUSE = {"eliminazioni", "storico"}
 
 
 def migra(conn: sqlite3.Connection) -> None:

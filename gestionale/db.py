@@ -47,5 +47,7 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     from .magazzino import migra as migra_magazzino
     migra_magazzino(conn)
     from .sincro import migra as migra_sincro
-    migra_sincro(conn)      # per ultima: copre tutte le tabelle
+    migra_sincro(conn)      # copre tutte le tabelle
+    from .storico import migra as migra_storico
+    migra_storico(conn)     # dopo tutte: i trigger seguono le colonne attuali
     return conn

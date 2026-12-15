@@ -11,7 +11,7 @@
   header { background:var(--blu); color:#fff; display:flex; align-items:center; gap:28px; padding:0 24px; height:56px; }
   header .logo { display:flex; align-items:center; text-decoration:none; } header .logo img { height:30px; width:auto; display:block; }
   header .logo img + .nome-ditta { margin-left:10px; padding-left:10px; border-left:1px solid rgba(255,255,255,.35); }
-  header .logo .nome-ditta { color:#fff; font-weight:700; font-size:18px; letter-spacing:.3px; }
+  header .logo .nome-ditta { color:#fff; font-weight:700; font-size:17px; letter-spacing:.2px; }
   nav a { color:#cfe0f1; text-decoration:none; padding:18px 4px; margin-right:14px; display:inline-block; border-bottom:3px solid transparent; }
   nav a:hover, nav a.attivo { color:#fff; border-bottom-color:#fff; }
   main { max-width:1200px; margin:24px auto; padding:0 24px; }
@@ -117,7 +117,8 @@
   header { gap:20px; } header .logo { white-space:nowrap; }
   header nav { display:flex; flex-wrap:nowrap; min-width:0; overflow-x:auto; scrollbar-width:none; }
   header nav a { margin-right:6px; padding-left:6px; padding-right:6px; white-space:nowrap; }
-  @media (max-width:1360px){ header .ingranaggio span { display:none; } }
+  @media (max-width:1360px){ header .ingranaggio span { display:none; } header { gap:12px; padding:0 16px; } header nav a { margin-right:2px; } }
+  @media (max-width:1240px){ header .logo img + .nome-ditta { display:none; } }
   .drawer { visibility:hidden; transition:transform .22s ease, visibility 0s linear .22s; }
   .drawer.aperto { visibility:visible; transition:transform .22s ease; }
   header .badge-scaduti { margin-left:auto; } header .badge-scaduti + .ingranaggio { margin-left:0; }

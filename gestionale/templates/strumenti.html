@@ -13,6 +13,7 @@
   <div class="muto voce-gruppo">Dati</div>
   <a href="{{ url_for('strumenti', sezione='file') }}" class="{{ 'attivo' if sezione=='file' }}">Importa file</a>
   <a href="{{ url_for('strumenti', sezione='backup') }}" class="{{ 'attivo' if sezione=='backup' }}">Backup e condivisione</a>
+  <a href="{{ url_for('strumenti', sezione='storico') }}" class="{{ 'attivo' if sezione=='storico' }}">Storico delle modifiche</a>
   <div class="muto voce-gruppo">Sistema</div>
   <a href="{{ url_for('strumenti', sezione='sistema') }}" class="{{ 'attivo' if sezione=='sistema' }}">Cartelle, copie e assistenza</a>
 </div>
@@ -84,6 +85,40 @@
     <input type="hidden" name="ordine" value="{{ (aliquote_iva|map(attribute='ordine')|max or 0) + 1 if aliquote_iva else 1 }}">
     <button>Aggiungi</button>
   </form>
+</div>
+{% elif sezione == 'storico' %}
+<div class="card">
+  <h2>Storico delle modifiche</h2>
+  <p class="muto">Ogni inserimento, modifica ed eliminazione di commesse, preventivi, fatture, voci del Bilancio, magazzino, articoli, anagrafiche e impostazioni, con i valori di prima e di dopo. Si registra da solo, anche durante gli import.</p>
+  <form class="riga" method="get" data-auto>
+    {% if riga %}<input type="hidden" name="riga" value="{{ riga }}">{% endif %}
+    <label>Cosa<select name="tabella"><option value="">Tutto</option>{% for k, v in TABELLE_STORICO.items() %}<option value="{{ k }}" {{ 'selected' if fs.tabella==k }}>{{ v[0] }}</option>{% endfor %}</select></label>
+    <label>Azione<select name="azione"><option value="">Tutte</option>{% for k, v in AZIONI_STORICO.items() %}<option value="{{ k }}" {{ 'selected' if fs.azione==k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Cerca<input name="q" value="{{ fs.q }}" placeholder="numero, nome, importo..."></label>
+    <label>Dal<input type="date" name="dal" value="{{ fs.dal }}"></label>
+    <label>Al<input type="date" name="al" value="{{ fs.al }}"></label>
+    <button class="applica">Mostra</button>
+    <span class="filtri-azioni"></span>
+    {% if riga %}<a class="link-reset" href="{{ url_for('strumenti', sezione='storico') }}">Mostra tutto lo storico</a>{% endif %}
+  </form>
+  <div data-zona="storico">
+  <style>
+    .ev { border-bottom:1px solid var(--bordo); padding:9px 0; } .ev .testa { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+    .ev .az { font-size:12px; padding:1px 8px; border-radius:10px; } .az.I { background:#e6f4ea; color:#1e6b34; } .az.U { background:#e8f0fe; color:#1f4e79; } .az.D { background:#fdecea; color:#8a1c14; }
+    .ev table { margin-top:4px; font-size:13px; width:auto; } .ev td { padding:2px 10px 2px 0; border:0; } .ev .prima { color:#8a1c14; text-decoration:line-through; } .ev .dopo { color:#1e6b34; }
+  </style>
+  {% if riga and eventi %}<p class="msg ok">Storico di: {{ eventi[0].cosa }} {{ eventi[-1].etichetta }}</p>{% endif %}
+  {% for e in eventi %}<div class="ev">
+    <div class="testa"><span class="muto" style="min-width:130px">{{ e.il[8:10] }}/{{ e.il[5:7] }}/{{ e.il[:4] }} {{ e.il[11:16] }}</span>
+      <span class="az {{ e.codice_azione }}">{{ e.azione }}</span>
+      <b>{{ e.cosa }}</b>
+      {% if e.link %}<a href="{{ url_for(e.link[0], **{e.link[1]: e.riga_id}) }}">{{ e.etichetta }}</a>{% else %}<span>{{ e.etichetta }}</span>{% endif %}</div>
+    {% if e.codice_azione == 'U' %}<table>{% for campo, prima, dopo in e.diff %}<tr><td class="muto">{{ campo }}</td><td class="prima">{{ prima }}</td><td>→</td><td class="dopo">{{ dopo }}</td></tr>{% endfor %}</table>
+    {% elif e.diff %}<details><summary class="muto" style="font-size:13px">Dati {{ 'inseriti' if e.codice_azione == 'I' else 'eliminati' }}</summary><table>{% for campo, prima, dopo in e.diff %}<tr><td class="muto">{{ campo }}</td><td>{{ dopo or prima }}</td></tr>{% endfor %}</table></details>{% endif %}
+  </div>{% else %}<p class="muto">Nessuna modifica con questi filtri.</p>{% endfor %}
+  {% if eventi|length >= 200 %}<p class="muto">Mostro le ultime 200: usa i filtri per cercare le precedenti.</p>{% endif %}
+  </div>
+  <p class="muto" style="font-size:13px;margin-top:10px">{{ n_storico }} eventi registrati. Chi ha fatto la modifica comparirà quando ci saranno gli accessi con password.</p>
 </div>
 {% elif sezione == 'sistema' %}
 <div class="card">

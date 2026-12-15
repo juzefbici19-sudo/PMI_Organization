@@ -2,6 +2,7 @@
 {% block corpo %}
 <p><a href="{{ url_for('articoli') }}">← Articoli</a></p>
 <h1>{{ a.codice }} <span class="muto">{{ a.descrizione }}</span></h1>
+<p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='articoli', riga=a.id) }}">Storico delle modifiche</a></p>
 <div class="griglia">
   <div class="card kpi"><div class="val">{% if prezzo %}{{ prezzo.prezzo|euro }}<span class="muto">/{{ prezzo.um_prezzo }}</span>{% else %}–{% endif %}</div><div class="lab">Costo d'acquisto{% if prezzo %} · {{ prezzo.fornitore or 'senza fornitore' }} dal {{ prezzo.valido_dal|data }}{% endif %}</div></div>
   <div class="card kpi"><div class="val">{{ vendita_netto|euro if vendita_netto is not none else '–' }}</div><div class="lab">Vendita netto · lordo {{ vendita_lordo|euro if vendita_lordo is not none else '–' }} (IVA {{ a.iva_pct|num }}%)</div></div>
