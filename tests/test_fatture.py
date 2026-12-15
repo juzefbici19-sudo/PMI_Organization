@@ -262,3 +262,54 @@ def test_articolo_elimina_disattiva_e_riattiva_da_fattura(tmp_path):
     r = cl.post(url, data=d, follow_redirects=True).get_data(as_text=True)
     assert "riattivato ACC-9" in r
     assert c.execute("SELECT attivo FROM articoli WHERE id = ?", (acc,)).fetchone()[0] == 1
+
+
+def test_fatture_collegate_catena_e_commessa(tmp_path):
+    conn = connetti(":memory:")
+    cid = conn.execute("INSERT INTO commesse (numero, cliente) VALUES ('C1', 'Rossi')").lastrowid
+    def nuova(num, data, tot, td="TD01", comm=None):
+        return conn.execute("INSERT INTO fatture (tipo, tipo_documento, numero, data, controparte, imponibile, totale, commessa_id) "
+                            "VALUES ('vendita', ?, ?, ?, 'Rossi', ?, ?, ?)", (td, num, data, tot, tot, comm)).lastrowid
+    a = nuova("1", "2026-01-10", 1000, comm=cid)
+    b = nuova("2", "2026-03-10", 400)
+    n = nuova("3", "2026-04-10", 100, td="TD04")
+    fa.collega_fattura(conn, b, a, "integrazione")
+    fa.collega_fattura(conn, n, b, "nota_credito")
+    assert conn.execute("SELECT commessa_id FROM fatture WHERE id = ?", (b,)).fetchone()[0] == cid
+    assert conn.execute("SELECT commessa_id FROM fatture WHERE id = ?", (n,)).fetchone()[0] == cid
+    cat = fa.catena(conn, a)
+    assert [x["id"] for x in cat] == [a, b, n]
+    assert sum(fa.segno(x) * x["imponibile"] for x in cat) == 1300
+    assert len(fa.collegamenti(conn, b)["precedenti"]) == 1 and len(fa.collegamenti(conn, b)["successive"]) == 1
+    import pytest
+    with pytest.raises(ValueError):
+        fa.collega_fattura(conn, a, b)          # verso opposto
+    with pytest.raises(ValueError):
+        fa.collega_fattura(conn, a, a)
+    fa.scollega_fattura(conn, fa.collegamenti(conn, n)["precedenti"][0]["link_id"])
+    assert fa.catena(conn, n) == []
+    fa.elimina(conn, b)
+    assert conn.execute("SELECT COUNT(*) FROM fatture_collegate").fetchone()[0] == 0
+
+
+def test_xml_cita_fattura_e_propone_collegamento():
+    c = connetti(":memory:")
+    f = fa.leggi_file("f.xml", XML)[0]
+    an = fa.analizza(c, f)
+    madre = fa.salva(c, f, tipo="acquisto", categoria_id=an["categoria_id"], commessa="C-9")
+    madre = c.execute("SELECT id FROM fatture WHERE numero = 'A/15'").fetchone()[0]
+    nc = XML.decode().replace("<TipoDocumento>TD01</TipoDocumento>", "<TipoDocumento>TD04</TipoDocumento>") \
+            .replace("<Numero>A/15</Numero>", "<Numero>NC/2</Numero>") \
+            .replace("</DatiGeneraliDocumento>", "</DatiGeneraliDocumento><DatiFattureCollegate><IdDocumento>A/15</IdDocumento>"
+                     "<Data>2026-11-30</Data></DatiFattureCollegate>")
+    f2 = fa.leggi_file("nc.xml", nc.encode())[0]
+    assert f2["cita"] == [{"numero": "A/15", "data": "2026-11-30"}]
+    an2 = fa.analizza(c, f2)
+    assert an2["citata"]["id"] == madre
+    esito = fa.salva(c, f2, tipo="acquisto", categoria_id=an2["categoria_id"],
+                     collega={"collegata_id": madre, "tipo": "nota_credito"})
+    assert esito["collegata"]
+    figlia = c.execute("SELECT id FROM fatture WHERE numero = 'NC/2'").fetchone()[0]
+    assert [x["id"] for x in fa.catena(c, madre)] == [madre, figlia]
+    assert c.execute("SELECT commessa_id FROM fatture WHERE id = ?", (figlia,)).fetchone()[0] == \
+        c.execute("SELECT commessa_id FROM fatture WHERE id = ?", (madre,)).fetchone()[0]

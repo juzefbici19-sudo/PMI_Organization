@@ -96,6 +96,12 @@
   <h2>Cosa fare con questa fattura</h2>
   {% set disattivi = f.righe|selectattr('articolo_disattivo')|list %}
   {% if disattivi %}<p class="msg avviso">{{ disattivi|length }} {{ 'articolo' if disattivi|length == 1 else 'articoli' }} della fattura {{ 'è disattivato' if disattivi|length == 1 else 'sono disattivati' }} ({{ disattivi|map(attribute='codice')|join(', ') }}). Spunta "Riattiva" sulla riga per usarlo di nuovo nei preventivi: lo riattivo quando confermi. Prezzi e carico in magazzino si registrano comunque.</p>{% endif %}
+  {% if an.citata %}{% set cs = collega_scelta if collega_scelta else {'id': an.citata.id|string, 'tipo': 'nota_credito' if f.tipo_documento == 'TD04' else 'integrazione'} %}
+  <div class="msg" style="background:#eef4fb;color:var(--testo)">🔗 Questa fattura cita la <a href="{{ url_for('fattura', fid=an.citata.id) }}" target="_blank" rel="noopener">{{ TIPI_DOC.get(an.citata.tipo_documento, 'fattura')|lower }} {{ an.citata.numero }} del {{ an.citata.data|data }}</a> ({{ an.citata.totale|euro }}), già in archivio.
+    <p style="margin:8px 0 0"><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="collega_id" value="{{ an.citata.id }}" {{ 'checked' if cs.id }}> Collegala come
+      <select name="collega_tipo" style="padding:3px 6px;font-size:13px">{% for k, v in TIPI_COLLEGAMENTO.items() %}<option value="{{ k }}" {{ 'selected' if k == cs.tipo }}>{{ v }}</option>{% endfor %}</select></label></p>
+    <div class="muto" style="font-size:12px;margin-top:4px">Se qui sotto non scegli una commessa, prende quella della fattura citata.</div></div>
+  {% endif %}
   {% set op_ok = op if op else {'registra_bilancio': True, 'aggiorna_prezzi': True, 'crea_articoli': True} %}
   <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="registra_bilancio" value="1" {{ 'checked' if op_ok.registra_bilancio }}> Metti le scadenze nel Bilancio come {{ 'uscite da pagare' if tipo == 'acquisto' else 'entrate da incassare' }}</label></p>
   <p><label>Categoria del Bilancio<select name="categoria_id">

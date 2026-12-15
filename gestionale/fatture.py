@@ -110,7 +110,7 @@ def _vuota() -> dict:
     return {"tipo_documento": "TD01", "numero": "", "data": "", "cedente": dict(parte),
             "cessionario": dict(parte), "righe": [], "riepilogo_iva": [], "imponibile": None,
             "imposta": None, "totale": None, "scadenze": [], "ddt": [], "formato": "",
-            "avvisi": []}
+            "avvisi": [], "cita": []}
 
 
 def _unisci_sconti(righe: list[dict]) -> list[dict]:
@@ -213,6 +213,9 @@ def leggi_xml(dati: bytes) -> list[dict]:
         f["tipo_documento"] = _t(dg, "TipoDocumento") or "TD01"
         f["numero"], f["data"] = _t(dg, "Numero"), _t(dg, "Data")[:10]
         f["totale"] = _num(_t(dg, "ImportoTotaleDocumento"))
+        for d in corpo.findall("DatiGenerali/DatiFattureCollegate"):     # fattura originale citata
+            if _t(d, "IdDocumento"):
+                f["cita"].append({"numero": _t(d, "IdDocumento"), "data": (_t(d, "Data") or "")[:10]})
         for d in corpo.findall("DatiGenerali/DatiDDT"):
             voce = f"{_t(d, 'NumeroDDT')} del {_t(d, 'DataDDT')}"
             if voce not in f["ddt"]:
@@ -490,7 +493,17 @@ def leggi_file(nome: str, dati: bytes) -> list[dict]:
 
 # ===================================================================== database
 
+TIPI_COLLEGAMENTO = {"integrazione": "Integrazione / estensione dei lavori", "nota_credito": "Nota di credito",
+                     "saldo": "Saldo di un acconto", "variante": "Variante", "altro": "Altro"}
+
+
 def migra(conn: sqlite3.Connection) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS fatture_collegate (
+        id           INTEGER PRIMARY KEY,
+        fattura_id   INTEGER NOT NULL,          -- la fattura successiva
+        collegata_id INTEGER NOT NULL,          -- quella a cui si riferisce
+        tipo         TEXT NOT NULL DEFAULT 'integrazione',
+        UNIQUE (fattura_id, collegata_id))""")
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS impostazioni (chiave TEXT PRIMARY KEY, valore TEXT);
     CREATE TABLE IF NOT EXISTS clienti (
@@ -769,6 +782,7 @@ def analizza(conn, f: dict, tipo: str | None = None, soggetto_id: int | None = N
     return {"tipo": tipo, "controparte": contro, "fornitore": forn,
             "categoria_id": categoria_proposta(conn, f, tipo),
             "duplicata": duplicata(conn, f, tipo),
+            "citata": citata(conn, f, tipo),
             "anagrafica": differenze_anagrafica(conn, tipo, contro, soggetto_id),
             "consigliato": consigliato, "soggetto_id": soggetto_id,
             "simili": simili_per_fattura(
@@ -785,7 +799,7 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
           aggiorna_anagrafica: bool = False, soggetto_id: int | None = None,
           file_percorso: str | None = None, note: str | None = None,
           sostituisci_id: int | None = None, gruppo_lavoro_id: int | None = None,
-          sostituisci_movimenti: list[int] | None = None) -> dict:
+          sostituisci_movimenti: list[int] | None = None, collega: dict | None = None) -> dict:
     """Salva la fattura e la collega a Bilancio, prezzi fornitore, magazzino e commessa.
     Ogni riga con 'aggiorna' = True aggiorna il prezzo (e crea l'articolo se manca).
     Con sostituisci_id la fattura gia' in archivio viene aggiornata con questi dati:
@@ -926,6 +940,13 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
             if mia.get("piva"):
                 conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", ("ditta_piva", mia["piva"]))
                 conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", ("ditta_nome", mia.get("nome") or ""))
+        if sostituisci_id:      # la fattura aggiornata tiene i suoi collegamenti
+            conn.execute("UPDATE fatture_collegate SET fattura_id = ? WHERE fattura_id = ?", (fid, sostituisci_id))
+            conn.execute("UPDATE fatture_collegate SET collegata_id = ? WHERE collegata_id = ?", (fid, sostituisci_id))
+        if collega and collega.get("collegata_id"):
+            collega_fattura(conn, fid, int(collega["collegata_id"]), collega.get("tipo") or "integrazione",
+                            stessa_commessa=collega.get("stessa_commessa", True), salva=False)
+            esito["collegata"] = True
         conn.commit()
     except Exception:
         conn.rollback()
@@ -934,10 +955,78 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
     return esito
 
 
+# ===================================================================== fatture collegate
+
+def collega_fattura(conn, fid: int, collegata_id: int, tipo: str = "integrazione", *,
+                    stessa_commessa: bool = True, salva: bool = True) -> None:
+    """Lega la fattura `fid` a quella precedente `collegata_id` (integrazione, nota di credito, saldo...).
+    Con stessa_commessa, se la nuova non ha commessa prende quella della precedente."""
+    if fid == collegata_id:
+        raise ValueError("Una fattura non si può collegare a se stessa.")
+    if tipo not in TIPI_COLLEGAMENTO:
+        raise ValueError("Tipo di collegamento non valido.")
+    if conn.execute("SELECT 1 FROM fatture_collegate WHERE fattura_id = ? AND collegata_id = ?",
+                    (collegata_id, fid)).fetchone():
+        raise ValueError("Le due fatture sono già collegate nell'altro verso.")
+    conn.execute("INSERT INTO fatture_collegate (fattura_id, collegata_id, tipo) VALUES (?,?,?) "
+                 "ON CONFLICT(fattura_id, collegata_id) DO UPDATE SET tipo = excluded.tipo", (fid, collegata_id, tipo))
+    if stessa_commessa:
+        madre = conn.execute("SELECT commessa_id FROM fatture WHERE id = ?", (collegata_id,)).fetchone()
+        if madre and madre["commessa_id"]:
+            conn.execute("UPDATE fatture SET commessa_id = ? WHERE id = ? AND commessa_id IS NULL",
+                         (madre["commessa_id"], fid))
+    if salva:
+        conn.commit()
+
+
+def scollega_fattura(conn, link_id: int) -> None:
+    conn.execute("DELETE FROM fatture_collegate WHERE id = ?", (link_id,))
+    conn.commit()
+
+
+def collegamenti(conn, fid: int) -> dict:
+    """Le fatture a cui questa si riferisce e quelle che si riferiscono a questa."""
+    sel = ("SELECT l.id AS link_id, l.tipo AS tipo_collegamento, f.id, f.numero, f.data, f.tipo_documento, "
+           "f.totale, f.imponibile FROM fatture_collegate l JOIN fatture f ON f.id = l.{} WHERE l.{} = ? ORDER BY f.data")
+    return {"precedenti": conn.execute(sel.format("collegata_id", "fattura_id"), (fid,)).fetchall(),
+            "successive": conn.execute(sel.format("fattura_id", "collegata_id"), (fid,)).fetchall()}
+
+
+def catena(conn, fid: int) -> list[sqlite3.Row]:
+    """Tutte le fatture dello stesso lavoro (collegate tra loro in qualsiasi verso), in ordine di data."""
+    visti, da_fare = set(), [fid]
+    while da_fare:
+        x = da_fare.pop()
+        if x in visti:
+            continue
+        visti.add(x)
+        for r in conn.execute("SELECT fattura_id, collegata_id FROM fatture_collegate "
+                              "WHERE fattura_id = ? OR collegata_id = ?", (x, x)):
+            da_fare += [r[0], r[1]]
+    if len(visti) <= 1:
+        return []
+    return conn.execute(f"SELECT id, numero, data, tipo_documento, imponibile, totale FROM fatture "
+                        f"WHERE id IN ({','.join('?' * len(visti))}) ORDER BY data, id", list(visti)).fetchall()
+
+
+def citata(conn, f: dict, tipo: str) -> sqlite3.Row | None:
+    """La fattura in archivio che questa cita (DatiFattureCollegate), stessa controparte."""
+    contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
+    for c in f.get("cita") or []:
+        r = conn.execute("SELECT * FROM fatture WHERE tipo = ? AND TRIM(numero) = TRIM(?) AND "
+                         "(controparte_piva = ? OR controparte = ?) ORDER BY (data = ?) DESC LIMIT 1",
+                         (tipo, c["numero"], contro.get("piva") or "-", contro.get("nome") or "-",
+                          c.get("data") or "")).fetchone()
+        if r:
+            return r
+    return None
+
+
 def elimina(conn, fid: int) -> None:
     """Toglie la fattura con i suoi prezzi, carichi di magazzino e movimenti di Bilancio
     ancora da pagare (quelli gia' pagati restano nel Bilancio)."""
     _togli(conn, fid, anche_pagati=False)
+    conn.execute("DELETE FROM fatture_collegate WHERE fattura_id = ? OR collegata_id = ?", (fid, fid))
     conn.commit()
 
 
@@ -970,6 +1059,7 @@ _STATO = ("(SELECT CASE WHEN COUNT(*) = 0 THEN NULL WHEN SUM(COALESCE(m.pagato,0
 def elenco(conn, *, tipo: str = "", anno: int | None = None, q: str = "", stato: str = "",
            commessa_id: int | None = None) -> list[sqlite3.Row]:
     sql = (f"SELECT f.*, {_STATO} AS stato, c.numero AS commessa, cb.nome AS categoria, "
+           "(SELECT COUNT(*) FROM fatture_collegate l WHERE l.fattura_id = f.id OR l.collegata_id = f.id) AS n_collegate, "
            "(SELECT MIN(data) FROM scadenze_fattura WHERE fattura_id = f.id) AS scadenza "
            "FROM fatture f LEFT JOIN commesse c ON c.id = f.commessa_id "
            "LEFT JOIN categorie_bilancio cb ON cb.id = f.categoria_id WHERE 1=1")

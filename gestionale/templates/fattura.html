@@ -29,6 +29,33 @@
     <td class="n">{{ r.quantita|num(3) if r.quantita is not none else '' }}</td><td>{{ r.um or '' }}</td><td class="n">{{ r.prezzo_listino|num(4) if r.prezzo_listino is not none else '' }}</td>
     <td class="n">{{ r.sconto|euro if r.sconto else '' }}</td><td class="n">{{ r.prezzo|num(4) if r.prezzo is not none else '' }}</td><td class="n">{{ r.importo|euro }}</td><td class="n">{{ r.iva_pct|num(0) if r.iva_pct is not none else '' }}%</td></tr>{% endfor %}
   </tbody></table></div>
+<div class="card" id="collegate"><h2>Fatture collegate</h2>
+  {% set tutte = coll.precedenti + coll.successive %}
+  {% if catena %}
+  <p class="muto" style="margin-top:-4px">Tutte le fatture dello stesso lavoro, in ordine di data. Le note di credito sono in negativo.</p>
+  <table><thead><tr><th>Data</th><th>Documento</th><th>Legame con questa</th><th class="n">Imponibile</th><th class="n">Totale</th><th></th></tr></thead><tbody>
+  {% for x in catena %}{% set l = (tutte|selectattr('id', 'equalto', x.id)|first) %}{% set sg = -1 if x.tipo_documento == 'TD04' else 1 %}
+  <tr{% if x.id == fa.id %} style="background:#f3f6fa;font-weight:600"{% endif %}><td>{{ x.data|data }}</td>
+    <td>{% if x.id == fa.id %}{{ TIPI_DOC.get(x.tipo_documento, 'Fattura') }} {{ x.numero }} <span class="muto">(questa)</span>{% else %}<a href="{{ url_for('fattura', fid=x.id) }}">{{ TIPI_DOC.get(x.tipo_documento, 'Fattura') }} {{ x.numero }}</a>{% endif %}</td>
+    <td class="muto">{% if l %}{% if l in coll.precedenti %}questa è {{ TIPI_COLLEGAMENTO.get(l.tipo_collegamento, '')|lower }} di quella{% else %}{{ TIPI_COLLEGAMENTO.get(l.tipo_collegamento, '') }} di questa{% endif %}{% elif x.id != fa.id %}tramite un'altra fattura{% endif %}</td>
+    <td class="n">{{ (sg * (x.imponibile or 0))|euro }}</td><td class="n">{{ (sg * (x.totale or 0))|euro }}</td>
+    <td>{% if l %}<form method="post" action="{{ url_for('fattura_collega', fid=fa.id) }}" style="display:inline"><input type="hidden" name="azione" value="togli"><input type="hidden" name="link_id" value="{{ l.link_id }}"><button class="link">scollega</button></form>{% endif %}</td></tr>{% endfor %}
+  <tr><td colspan="3"><b>Tutto il lavoro</b></td><td class="n"><b>{{ totale_lavoro|euro }}</b></td><td></td><td></td></tr>
+  </tbody></table>
+  {% else %}<p class="muto" style="margin-top:-4px">Nessuna. Se questa fattura integra, estende o storna un'altra fattura (anche con una nota di credito), collegale: vedi la catena e il totale del lavoro su tutte e due.</p>{% endif %}
+  {% if candidate %}
+  <form method="post" action="{{ url_for('fattura_collega', fid=fa.id) }}" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:10px">
+    <label>Questa fattura è
+      <select name="tipo">{% for k, v in TIPI_COLLEGAMENTO.items() %}<option value="{{ k }}" {{ 'selected' if k == ('nota_credito' if fa.tipo_documento == 'TD04' else 'integrazione') }}>{{ v|lower }}</option>{% endfor %}</select></label>
+    <label>della fattura
+      <select name="altra_id" required><option value="">scegli…</option>{% for x in candidate %}<option value="{{ x.id }}">{{ x.numero }} del {{ x.data|data }} · {{ x.totale|euro }}</option>{% endfor %}</select></label>
+    <input type="hidden" name="verso" value="precedente">
+    <label style="flex-direction:row;gap:6px;align-items:center;color:var(--testo);padding-bottom:6px"><input type="checkbox" name="stessa_commessa" value="1" checked> stessa commessa</label>
+    <button class="secondario">Collega</button>
+  </form>
+  <div class="muto" style="font-size:12px;margin-top:4px">Elenco le fatture {{ 'dello stesso fornitore' if fa.tipo == 'acquisto' else 'dello stesso cliente' }}. Con "stessa commessa", se questa non ha commessa prende quella dell'altra.</div>
+  {% endif %}
+</div>
 <div class="card"><h2>Scadenze</h2>
   <table><thead><tr><th>Data</th><th class="n">Importo</th><th>Modalità</th><th>IBAN</th><th>Bilancio</th></tr></thead><tbody>
   {% for s in scad %}<tr><td>{{ s.data|data }}</td><td class="n">{{ s.importo|euro }}</td><td>{{ s.modalita or '' }}</td><td class="muto">{{ s.iban or '' }}</td>

@@ -193,3 +193,21 @@ def test_nome_ditta_nella_barra(client):
                 content_type="multipart/form-data")
     pagina = client.get("/").data.decode()
     assert 'alt="SBF Serramenti"' in pagina and 'class="nome-ditta"' not in pagina   # con il logo, solo il logo
+
+
+def test_fattura_collegata_dalla_pagina(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    app.config["TESTING"] = True
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    ids = [c.execute("INSERT INTO fatture (tipo, tipo_documento, numero, data, controparte, imponibile, totale) "
+                     "VALUES ('vendita', 'TD01', ?, ?, 'Rossi', 100, 122)", (n, d)).lastrowid
+           for n, d in (("10", "2026-01-01"), ("11", "2026-02-01"))]
+    c.commit()
+    pag = cl.get(f"/fatture/{ids[1]}").get_data(as_text=True)
+    assert "Fatture collegate" in pag and "10 del 01/01/2026" in pag
+    pag = cl.post(f"/fatture/{ids[1]}/collega", data={"altra_id": ids[0], "tipo": "integrazione",
+                                                      "stessa_commessa": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Tutto il lavoro" in pag and "200,00" in pag
+    assert "Tutto il lavoro" in cl.get(f"/fatture/{ids[0]}").get_data(as_text=True)
+    assert "🔗" in cl.get("/fatture").get_data(as_text=True)

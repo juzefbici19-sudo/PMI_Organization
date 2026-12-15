@@ -1461,7 +1461,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
     def _fattura_da_form(f, originale: dict) -> dict:
         dati = fa._vuota()
-        dati.update({k: originale.get(k) for k in ("formato", "file_nome", "file_sha256", "ddt")
+        dati.update({k: originale.get(k) for k in ("formato", "file_nome", "file_sha256", "ddt", "cita")
                      if originale.get(k) is not None})
         dati["tipo_documento"] = f.get("tipo_documento") or "TD01"
         dati["numero"] = f.get("numero", "").strip()
@@ -1616,7 +1616,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                             return redirect(url_for("fattura_anteprima", token=token, i=i))
                 try:
                     dup = fa.duplicata(c, dati, tipo)
-                    esito = fa.salva(c, dati, aggiorna_anagrafica=bool(f.get("aggiorna_anagrafica")),
+                    collega = {"collegata_id": int(f["collega_id"]), "tipo": f.get("collega_tipo") or "integrazione"} \
+                        if f.get("collega_id") else None
+                    esito = fa.salva(c, dati, aggiorna_anagrafica=bool(f.get("aggiorna_anagrafica")), collega=collega,
                                      sostituisci_id=dup["id"] if dup is not None and f.get("aggiorna_esistente") else None,
                                      sostituisci_movimenti=[int(x) for x in f.getlist("collega_movimento")],
                                      file_percorso=originale.get("file_percorso"), **opzioni)
@@ -1645,6 +1647,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     parti.append(f"{esito['articoli_creati']} articoli nuovi")
                 if esito["carichi"]:
                     parti.append(f"{esito['carichi']} carichi in magazzino")
+                if esito.get("collegata"):
+                    parti.append("collegata alla fattura che cita")
                 if riattivati:
                     parti.append("riattivat" + ("o " if len(riattivati) == 1 else "i ") + ", ".join(riattivati))
                 flash(", ".join(parti) + ".", "ok")
@@ -1668,6 +1672,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             voce["opzioni"] = {k: v for k, v in opzioni.items() if k != "tipo"}
             voce["aggiorna_esistente"] = bool(f.get("aggiorna_esistente"))
             voce["riattiva"] = [x for x in f.getlist("riattiva") if x]
+            voce["collega"] = {"id": f.get("collega_id") or "", "tipo": f.get("collega_tipo") or ""}
             _attesa_scrivi(token, attesa)
             originale = voce["fattura"]
             verifica = f.get("azione") == "verifica"
@@ -1683,7 +1688,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return render_template("fattura_anteprima.html", f=originale, an=an, token=token, i=i,
                                coda=attesa["coda"], verifica=verifica, op=voce.get("opzioni") or {},
                                aggiorna_esistente=voce.get("aggiorna_esistente", False),
-                               riattiva_scelti=voce.get("riattiva", []),
+                               riattiva_scelti=voce.get("riattiva", []), collega_scelta=voce.get("collega"),
+                               TIPI_COLLEGAMENTO=fa.TIPI_COLLEGAMENTO,
                                categorie=b.categorie(c), commesse=commesse_elenco,
                                TIPI_DOC=fa.TIPI_DOCUMENTO, unita=fa.unita)
 
@@ -1704,8 +1710,34 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         testa, righe, scad = fa.dettaglio(c, fid)
         if testa is None:
             return redirect(url_for("fatture"))
+        catena = fa.catena(c, fid)
         return render_template("fattura.html", fa=testa, righe=righe, scad=scad, TIPI_DOC=fa.TIPI_DOCUMENTO,
-                               file_ok=_file_archiviato(testa["file_percorso"]) is not None)
+                               file_ok=_file_archiviato(testa["file_percorso"]) is not None,
+                               coll=fa.collegamenti(c, fid), catena=catena, TIPI_COLLEGAMENTO=fa.TIPI_COLLEGAMENTO,
+                               totale_lavoro=sum(fa.segno(x) * (x["imponibile"] or 0) for x in catena),
+                               candidate=c.execute(
+                                   "SELECT id, numero, data, tipo_documento, totale FROM fatture WHERE id != ? AND tipo = ? "
+                                   "AND (controparte_piva = ? OR controparte = ?) ORDER BY data DESC",
+                                   (fid, testa["tipo"], testa["controparte_piva"] or "-", testa["controparte"] or "-")).fetchall())
+
+    @app.route("/fatture/<int:fid>/collega", methods=["POST"])
+    def fattura_collega(fid):
+        c = db()
+        f = request.form
+        try:
+            if f.get("azione") == "togli":
+                fa.scollega_fattura(c, int(f["link_id"]))
+                flash("Collegamento tolto.", "ok")
+            else:
+                altra = int(f["altra_id"])
+                # "precedente": questa fattura si riferisce all'altra; "successiva": il contrario
+                nuova, vecchia = (fid, altra) if f.get("verso", "precedente") == "precedente" else (altra, fid)
+                fa.collega_fattura(c, nuova, vecchia, f.get("tipo") or "integrazione",
+                                   stessa_commessa=bool(f.get("stessa_commessa")))
+                flash("Fatture collegate.", "ok")
+        except (ValueError, KeyError) as e:
+            flash(f"Non collegate: {e}", "errore")
+        return redirect(url_for("fattura", fid=fid) + "#collegate")
 
     def _file_archiviato(percorso: str | None) -> Path | None:
         """Il file originale: i percorsi relativi partono dalla cartella del programma; se il database

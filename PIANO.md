@@ -29,6 +29,7 @@ Stato aggiornato al 15/12/2026.
 - **Assistenza**: pulsante "?" in basso a sinistra su ogni pagina e link in Impostazioni (con il marchio BCI PMI e la versione); la segnalazione si salva in dati/segnalazioni e si invia per email se è impostato l'indirizzo dell'assistenza.
 - **Gruppi da assegnare**: pagina con gruppo consigliato e assegnazione multipla con conferma.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
+- **Fatture collegate**: sulla fattura il riquadro "Fatture collegate" (integrazione, nota di credito, saldo, variante) con la catena e il totale di tutto il lavoro, visibile su tutte le fatture della catena; la commessa passa da una all'altra; 🔗 nell'elenco; all'import, se l'XML cita una fattura già in archivio, propone il collegamento.
 
 ## Da valutare
 
@@ -36,7 +37,7 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 
 | # | Richiesta | Chiesta il | Parere | Stato |
 |---|-----------|------------|--------|-------|
-| V1 | **Fatture collegate**: una fattura di integrazione o estensione dei lavori legata a quella iniziale | 14/12/2026 | Ha senso. Tutte le fatture dello stesso lavoro sulla stessa commessa (che somma già tutto) e, sulla fattura, un campo facoltativo "Collegata a" con il tipo: integrazione, nota di credito, acconto/saldo. Catena visibile su entrambe. | in attesa del tuo ok |
+| V1 | **Fatture collegate**: una fattura di integrazione o estensione dei lavori legata a quella iniziale | 14/12/2026 | Ha senso. Tutte le fatture dello stesso lavoro sulla stessa commessa (che somma già tutto) e, sulla fattura, un campo facoltativo "Collegata a" con il tipo: integrazione, nota di credito, acconto/saldo. Catena visibile su entrambe. | fatto 15/12/2026 |
 | V2 | **IVA 10% e 22% insieme** sui serramenti (regola dei beni significativi) | 14/12/2026 | Utile solo se capita spesso: il preventivo dividerebbe l'importo tra la parte al 10% e quella al 22% secondo la regola. Da confermare col commercialista prima di farlo. | da decidere |
 | V3 | **Più PC con database online** e funzionamento anche senza connessione | 14/12/2026 | Fattibile: database locale su ogni PC più uno online che si sincronizzano. Il database è già pronto (codice unico e data di modifica su ogni riga). | più avanti |
 | V4 | **Password d'accesso e più aziende** | 14/12/2026 | Da fare insieme alla V3. | più avanti |
