@@ -61,6 +61,13 @@
 <div class="card">
   <h2>Giacenza per magazzino</h2>
   <table><tbody>{% for r in giac %}<tr><td>{{ r.magazzino }}</td><td class="n">{{ r.q|num(3) }} {{ a.um }}</td></tr>{% else %}<tr><td class="muto">Nessun movimento.</td></tr>{% endfor %}</tbody></table>
+  {% if disp %}<p style="margin:10px 0 0">Impegnato <b>{{ disp.impegnato|num(3) }}</b> · disponibile <b class="{{ 'neg' if disp.disponibile < 0 }}">{{ disp.disponibile|num(3) }}</b> {{ a.um }}{% if disp.da_ordinare > 0 %} · <span class="neg">da ordinare {{ disp.da_ordinare|num(3) }}</span>{% endif %}</p>{% endif %}
+  <form class="riga" method="post" style="margin-top:10px">
+    <input type="hidden" name="azione" value="scorta">
+    <label>Scorta minima ({{ a.um }})<input name="scorta_minima" value="{{ ('%g'|format(a.scorta_minima))|replace('.', ',') if a.scorta_minima else '' }}" inputmode="decimal" size="8" placeholder="nessuna"></label>
+    <button class="secondario">Salva scorta</button>
+  </form>
+  <p class="muto" style="font-size:13px;margin-top:4px">Sotto questa quantità disponibile l'articolo finisce tra quelli da ordinare e te lo segnalo nei preventivi.</p>
   <h2 style="margin-top:18px">Ultimi movimenti</h2>
   <table><thead><tr><th>Data</th><th>Tipo</th><th>Magazzino</th><th class="n">Quantità</th><th>Commessa</th></tr></thead><tbody>
   {% for mv in movimenti %}<tr><td>{{ mv.data|data }}</td><td>{{ mv.tipo }}</td><td>{{ mv.magazzino }}</td><td class="n {{ 'neg' if mv.quantita<0 }}">{{ mv.quantita|num(3) }}</td><td>{{ mv.commessa or '' }}</td></tr>{% endfor %}

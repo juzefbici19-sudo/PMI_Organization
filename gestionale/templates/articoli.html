@@ -25,20 +25,29 @@
 <span data-zona="filtri-massa"><input type="hidden" name="filtri" value="{{ filtri }}"></span>
 <div class="card" data-zona="elenco">
   <table><thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c=>c.checked=this.checked)" title="seleziona tutti"></th>
-    <th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Giacenza</th><th>Fornitore</th><th class="n">Costo d'acquisto attuale</th><th>Ricarico</th><th class="n">Vendita netto</th><th class="n">Vendita lordo</th></tr></thead><tbody>
+    <th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Giacenza</th><th class="n" title="Sotto questa quantità l'articolo va tra quelli da ordinare">Scorta min.</th><th>Fornitore</th><th class="n">Costo d'acquisto attuale</th><th>Ricarico</th><th class="n">Vendita netto</th><th class="n">Vendita lordo</th></tr></thead><tbody>
   {% for r in righe %}<tr style="{{ '' if r.primo else 'border-top:0' }}">
     <td>{% if r.primo %}<input type="checkbox" class="sel" name="ids" value="{{ r.a.id }}">{% endif %}</td>
     <td>{% if r.primo %}<a href="{{ url_for('articolo', aid=r.a.id) }}">{{ r.a.codice }}</a>{% endif %}</td>
     <td>{% if r.primo %}{{ r.a.descrizione }}<div class="muto">{{ r.a.famiglia }}{% if r.n_fornitori > 1 %} · {{ r.n_fornitori }} fornitori{% endif %}</div>{% endif %}</td>
     <td>{% if r.primo and r.a.gruppo %}<span class="etichetta">{{ r.a.gruppo }}</span>{% endif %}</td>
-    <td class="n {{ 'neg' if (r.a.giacenza or 0) < 0 }}">{% if r.primo %}{{ r.a.giacenza|num(3) if r.a.giacenza is not none else '–' }} <span class="muto">{{ r.a.um }}</span>{% endif %}</td>
+    <td class="n {{ 'neg' if (r.a.giacenza or 0) < 0 or (r.a.scorta_minima and (r.a.giacenza or 0) < r.a.scorta_minima) }}">{% if r.primo %}{{ r.a.giacenza|num(3) if r.a.giacenza is not none else '–' }} <span class="muto">{{ r.a.um }}</span>{% endif %}</td>
+    <td class="n">{% if r.primo %}<input class="scorta" data-aid="{{ r.a.id }}" value="{{ ('%g'|format(r.a.scorta_minima))|replace('.', ',') if r.a.scorta_minima else '' }}" inputmode="decimal" placeholder="–" style="width:64px;text-align:right;padding:3px 6px" title="Scorta minima in {{ r.a.um }}: si salva da sola">{% endif %}</td>
     <td>{% if r.prezzo %}{% if r.prezzo.fornitore_id %}<a href="{{ url_for('fornitore', fid=r.prezzo.fornitore_id) }}">{{ r.prezzo.fornitore }}</a>{% else %}<span class="muto">senza fornitore</span>{% endif %}{% if r.preferito %} <span class="etichetta" title="usato per magazzino e commesse">preferito</span>{% endif %}{% endif %}</td>
     <td class="n">{% if r.prezzo %}{{ r.prezzo.prezzo|euro }}/{{ r.prezzo.um_prezzo }}<div class="muto">dal {{ r.prezzo.valido_dal|data }}</div>{% else %}<span class="muto">manca</span>{% endif %}</td>
     <td>{% if r.a.ricarico_tipo %}<span class="muto">{% if r.a.ricarico_tipo=='pct' %}+{{ r.a.ricarico_valore|num }}% sul costo{% elif r.a.ricarico_tipo=='euro' %}+{{ r.a.ricarico_valore|euro }} sul costo{% elif r.a.ricarico_tipo=='netto' %}netto fisso{% else %}lordo fisso{% endif %}</span>{% endif %}</td>
     <td class="n">{{ r.vendita_netto|euro if r.vendita_netto is not none else '–' }}</td>
     <td class="n">{{ r.vendita_lordo|euro if r.vendita_lordo is not none else '–' }}</td></tr>
-  {% else %}<tr><td colspan="10" class="muto">Nessun articolo.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="11" class="muto">Nessun articolo.</td></tr>{% endfor %}
   </tbody></table>
+  <script>document.querySelectorAll('input.scorta').forEach(function(i){
+    i.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
+    i.addEventListener('change', function(){
+    var dati = new FormData(); dati.append('scorta_minima', i.value);
+    fetch('{{ url_for('articolo_scorta', aid=0) }}'.replace('/0/', '/' + i.dataset.aid + '/'), {method: 'POST', body: dati})
+      .then(function(r){ return r.json(); }).then(function(j){
+        i.style.borderColor = j.ok ? '#1e6b34' : '#b3261e'; i.title = j.ok ? 'Salvata' : j.errore;
+        if (j.ok) i.value = j.valore; }); }); });</script>
 </div>
 <div class="due">
 <div class="card">

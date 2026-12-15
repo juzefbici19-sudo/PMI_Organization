@@ -120,9 +120,28 @@
   .drawer { visibility:hidden; transition:transform .22s ease, visibility 0s linear .22s; }
   .drawer.aperto { visibility:visible; transition:transform .22s ease; }
   header .badge-scaduti { margin-left:auto; } header .badge-scaduti + .ingranaggio { margin-left:0; }
+
+  /* pannello "Da tenere d'occhio" a sinistra */
+  .pannello-sx { position:fixed; left:14px; top:72px; width:236px; max-height:calc(100vh - 150px); overflow:auto; z-index:20;
+    background:#fff; border:1px solid var(--bordo); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:13px; }
+  .pannello-sx .ps-testa { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-bottom:1px solid var(--bordo); font-weight:600; position:sticky; top:0; background:#fff; }
+  .pannello-sx .ps-testa button { background:none; color:var(--muto); border:0; padding:0 4px; font-size:16px; line-height:1; }
+  .pannello-sx section { padding:9px 12px; border-bottom:1px solid #eef1f4; } .pannello-sx section:last-child { border-bottom:0; }
+  .pannello-sx h4 { margin:0 0 4px; font-size:11.5px; text-transform:uppercase; letter-spacing:.4px; color:var(--muto); font-weight:600; }
+  .pannello-sx a { text-decoration:none; } .pannello-sx a:hover { text-decoration:underline; }
+  .pannello-sx .ps-riga { display:flex; justify-content:space-between; gap:8px; padding:2px 0; } .pannello-sx .ps-riga span { white-space:nowrap; } .pannello-sx .ps-riga span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .pannello-sx .rosso { color:#b3261e; font-weight:600; } .pannello-sx .verde { color:#1e6b34; } .pannello-sx .tutto-ok { color:var(--muto); }
+  .ps-linguetta { position:fixed; left:0; top:84px; z-index:20; background:var(--blu); color:#fff; border:0; border-radius:0 8px 8px 0; padding:10px 7px; font-size:12px;
+    writing-mode:vertical-rl; transform:rotate(180deg); cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+  .ps-linguetta b { display:inline-block; background:#c0392b; border-radius:9px; padding:3px 1px; margin-top:6px; font-size:11px; }
+  body.ps-chiuso .pannello-sx, body:not(.ps-chiuso) .ps-linguetta { display:none; }
+  @media (min-width:1300px) { body:not(.ps-chiuso) main { margin-left:max(264px, calc((100vw - 1200px) / 2)); } }
+  @media (max-width:1299px) { body:not(.ps-chiuso) .pannello-sx { box-shadow:0 8px 30px rgba(0,0,0,.25); } }
+  @media print { .pannello-sx, .ps-linguetta { display:none !important; } }
 </style>
 </head>
 <body>
+<script>(function(){ var v = localStorage.getItem('pannello_sx'); if (v === 'chiuso' || (v === null && window.innerWidth < 1300)) document.body.classList.add('ps-chiuso'); })();</script>
 <header>
   <a class="logo" href="{{ url_for('riepilogo') }}" title="Riepilogo">{% if MARCHIO.logo or not MARCHIO.nome %}<img src="{{ url_for('logo') }}" alt="{{ MARCHIO.nome or 'BCI PMI' }}" title="{{ MARCHIO.nome or 'BCI PMI' }}" height="30">{% else %}<span class="nome-ditta">{{ MARCHIO.nome }}</span>{% endif %}</a>
   <nav>
@@ -142,6 +161,32 @@
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     <span>Impostazioni</span></a>
 </header>
+{% set A = AVVISI() %}
+<aside class="pannello-sx" aria-label="Da tenere d'occhio">
+  <div class="ps-testa">Da tenere d'occhio <button type="button" onclick="pannelloSx(false)" title="Chiudi il pannello">«</button></div>
+  <section><h4>Pagamenti</h4>
+    {% if A.n_scaduti %}<a href="#" data-apri="scaduti" class="ps-riga"><span class="rosso">{{ A.n_scaduti }} scadut{{ 'o' if A.n_scaduti == 1 else 'i' }}</span><span class="rosso">{{ (A.scaduti_uscite + A.scaduti_entrate)|euro }}</span></a>{% endif %}
+    {% if A.n_prossime %}<a href="{{ url_for('bilancio_scadenze') }}" class="ps-riga"><span>Prossimi {{ 7 }} giorni: {{ A.n_prossime }}</span><span></span></a>
+      {% for r in A.prossime %}<div class="ps-riga"><span title="{{ r.descrizione }}">{{ r.data[8:10] }}/{{ r.data[5:7] }} {{ r.controparte or r.descrizione }}</span><span class="{{ 'verde' if r.tipo == 'entrata' else '' }}">{{ '+' if r.tipo == 'entrata' else '−' }}{{ r.importo|euro }}</span></div>{% endfor %}
+    {% endif %}
+    {% if not A.n_scaduti and not A.n_prossime %}<div class="tutto-ok">Niente in scadenza nei prossimi 7 giorni.</div>{% endif %}
+  </section>
+  <section><h4>Magazzino</h4>
+    {% if A.da_ordinare %}<a href="{{ url_for('magazzino', solo='da_ordinare') }}" class="ps-riga"><span class="rosso">{{ A.da_ordinare }} articol{{ 'o' if A.da_ordinare == 1 else 'i' }} da ordinare</span><span>›</span></a>{% endif %}
+    {% if A.sotto_scorta %}<a href="{{ url_for('magazzino', solo='sotto_scorta') }}" class="ps-riga"><span>{{ A.sotto_scorta }} sotto la scorta minima</span><span>›</span></a>{% endif %}
+    {% if not A.da_ordinare %}<div class="tutto-ok">Il magazzino copre gli impegni.</div>{% endif %}
+  </section>
+  <section><h4>Commesse in consegna</h4>
+    {% for c in A.consegne %}<a href="{{ url_for('commessa', cid=c.id) }}" class="ps-riga"><span>{{ c.numero }} {{ c.cliente or '' }}</span><span class="{{ 'rosso' if c.consegna_prevista < A.oggi }}">{{ c.consegna_prevista[8:10] }}/{{ c.consegna_prevista[5:7] }}</span></a>
+    {% else %}<div class="tutto-ok">Nessuna consegna nei prossimi 14 giorni.</div>{% endfor %}
+  </section>
+  <section><h4>Preventivi da sentire</h4>
+    {% for p in A.preventivi %}<a href="{{ url_for('preventivo', pid=p.id) }}" class="ps-riga"><span>{{ p.numero }} {{ p.cliente or '' }}</span><span class="{{ 'rosso' if p.scade_il < A.oggi }}" title="{{ 'Scaduto' if p.scade_il < A.oggi else 'Scade' }} il {{ p.scade_il|data }}">{{ p.scade_il[8:10] }}/{{ p.scade_il[5:7] }}</span></a>
+    {% else %}<div class="tutto-ok">Nessun preventivo inviato in scadenza.</div>{% endfor %}
+  </section>
+</aside>
+<button type="button" class="ps-linguetta" onclick="pannelloSx(true)" title="Apri il pannello Da tenere d'occhio">Da tenere d'occhio{% if A.totale %} <b>{{ A.totale }}</b>{% endif %}</button>
+<script>function pannelloSx(apri){ document.body.classList.toggle('ps-chiuso', !apri); localStorage.setItem('pannello_sx', apri ? 'aperto' : 'chiuso'); }</script>
 <main>
   {% for cat, m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}
   {% block corpo %}{% endblock %}

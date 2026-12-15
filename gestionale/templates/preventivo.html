@@ -75,6 +75,27 @@
     </div>
   </div>
 
+  <div class="card" id="magazzino">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Materiale e magazzino</h2>
+      <input type="hidden" name="impegna_presente" value="1">
+      <label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="impegna_magazzino" value="1" style="width:auto" {{ 'checked' if p.impegna_magazzino }}> Impegna il materiale in magazzino</label>
+    </div>
+    <p class="muto" style="font-size:13px;margin:6px 0 0">{% if p.impegna_magazzino %}Il materiale di questo preventivo è <b>prenotato</b>: nel Magazzino non risulta disponibile per altri lavori. Se il preventivo viene accettato, dalla commessa lo prelevi e lo scarichi.{% else %}Acceso, il materiale risulta prenotato in Magazzino già da ora e, ad accettazione, si preleva dalla commessa. Spento, il preventivo non tocca il magazzino.{% endif %} Il controllo qui sotto c'è in tutti e due i casi.</p>
+    {% if verifica %}{% set mancano = verifica|selectattr('da_rifornire', 'gt', 0.000000001)|list %}
+    {% if mancano %}<p class="msg avviso" style="margin-top:10px">Per {{ mancano|length }} {{ 'materiale' if mancano|length == 1 else 'materiali' }} il magazzino non basta o scende sotto la scorta minima: va rifornito.</p>
+    {% else %}<p class="msg ok" style="margin-top:10px">Il magazzino copre tutto il materiale del preventivo, senza scendere sotto la scorta minima.</p>{% endif %}
+    <table style="margin-top:8px"><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Serve</th><th class="n">Libero ora</th><th class="n">Scorta min.</th><th class="n">Da rifornire</th><th>UM</th></tr></thead><tbody>
+    {% for r in verifica %}<tr><td><a href="{{ url_for('articolo', aid=r.articolo_id) }}">{{ r.codice }}</a></td><td>{{ r.descrizione or '' }}</td>
+      <td class="n">{{ r.richiesto|num(3) }}</td>
+      <td class="n" title="Giacenza {{ r.giacenza|num(3) }} meno {{ r.impegnato_altri|num(3) }} impegnati da altri lavori">{{ r.libero|num(3) }}</td>
+      <td class="n">{{ r.scorta_minima|num(3) if r.scorta_minima else '–' }}</td>
+      <td class="n">{% if r.da_rifornire > 1e-9 %}<b class="neg">{{ r.da_rifornire|num(3) }}</b>{% else %}<span class="pos">✓</span>{% endif %}</td><td>{{ r.um }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="muto" style="font-size:12px;margin-top:6px">Libero ora = giacenza meno il materiale impegnato da commesse e altri preventivi. Da rifornire = quanto manca per coprire questo preventivo e restare alla scorta minima.</p>
+    {% else %}<p class="muto" style="margin-top:8px">Nessuna voce di materiale collegata a un articolo di magazzino. Le voci aggiunte con il codice articolo (o dalla distinta) vengono controllate qui.</p>{% endif %}
+  </div>
+
   <div class="card">
     <h2>Condizioni e note</h2>
     <p><label>Condizioni (pagamento, tempi di consegna, cosa è escluso)<textarea name="condizioni" rows="3">{{ p.condizioni or '' }}</textarea></label></p>

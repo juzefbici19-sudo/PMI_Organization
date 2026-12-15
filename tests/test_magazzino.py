@@ -38,7 +38,7 @@ def test_impegnato_disponibile_prelievo_resi(tmp_path):
     assert (p["giacenza"], p["impegnato"], p["disponibile"], p["da_ordinare"]) == (10, 6, 4, 0)
     assert (m["impegnato"], m["disponibile"], m["da_ordinare"]) == (5, -2, 2)
     assert [r["codice"] for r in mg.disponibilita(c, solo="da_ordinare")] == ["MAN1"]
-    assert mg.da_ordinare_excel(c)[0]["commesse"] == "5/2026"
+    assert mg.da_ordinare_excel(c)[0]["per"] == "5/2026"
 
     # anteprima: le maniglie bastano solo in parte
     a = mg.anteprima_prelievo(c, cid, "SEDE")
@@ -96,3 +96,47 @@ def test_pagine_magazzino(tmp_path):
                                               "magazzino": "SEDE", "commessa": "5/2026", "torna": "/magazzino"})
     assert r.status_code == 302
     assert mg.movimenti(c, tipo="reso_cantiere")[0]["quantita"] == 0.5
+
+
+def test_scorta_minima_e_preventivi(tmp_path):
+    from gestionale import preventivi as pv
+    from gestionale import avvisi as av
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    _prepara(c)                                       # PROF1: 10 barre, MAN1: 3 pz; commessa 5/2026 solo richiesta
+    man = c.execute("SELECT id FROM articoli WHERE codice = 'MAN1'").fetchone()[0]
+    assert cl.post(f"/articoli/{man}/scorta", data={"scorta_minima": "2,5"}).get_json() == {"ok": True, "valore": "2,5"}
+    assert cl.post(f"/articoli/{man}/scorta", data={"scorta_minima": "abc"}).get_json()["ok"] is False
+    assert _riga(mg.disponibilita(c), "MAN1")["sotto_scorta"] is False      # 3 >= 2,5
+    c.execute("UPDATE articoli SET scorta_minima = 5 WHERE id = ?", (man,))
+    c.commit()
+    r = _riga(mg.disponibilita(c, solo="sotto_scorta"), "MAN1")
+    assert r["da_ordinare"] == 2                                            # torna alla scorta
+
+    pid = pv.crea(c, cliente="Bianchi")
+    pv.aggiungi_riga(c, pid, tipo="materiale", descrizione="Maniglia", quantita=2, um="pz", articolo_id=man, codice="MAN1")
+    v = mg.verifica_preventivo(c, pid)[0]
+    assert (v["richiesto"], v["libero"], v["da_rifornire"]) == (2, 3, 4)  # 3-2=1, scorta 5 -> 4
+    assert _riga(mg.disponibilita(c), "MAN1")["impegnato"] == 0             # interruttore spento
+    cl.post(f"/preventivi/{pid}", data={"azione": "salva", "impegna_presente": "1", "impegna_magazzino": "1"})
+    imp = _riga(mg.disponibilita(c), "MAN1")
+    assert imp["impegnato"] == 2 and imp["commesse"][0]["tipo"] == "preventivo"
+    # la verifica non conta il preventivo stesso tra gli impegni
+    assert mg.verifica_preventivo(c, pid)[0]["libero"] == 3
+    # una revisione sostituisce l'originale: niente doppio impegno
+    nid = pv.duplica(c, pid)
+    assert _riga(mg.disponibilita(c), "MAN1")["impegnato"] == 2
+    # accettato senza distinta: la commessa eredita il fabbisogno e lo puo' prelevare
+    cid = pv.accetta(c, nid)
+    assert mg.fabbisogno_commessa(c, cid)[0]["da_prelevare"] == 2
+    assert _riga(mg.disponibilita(c), "MAN1")["impegnato"] == 2
+
+    righe = mg.esporta_tutto(c)
+    assert {"giacenza_SEDE", "impegnato", "scorta_minima", "valore"} <= set(righe[0])
+    assert cl.get("/magazzino/tutto").status_code == 200
+    a = av.avvisi(c)
+    assert a["sotto_scorta"] >= 1 and a["da_ordinare"] >= 1
+    pagina = cl.get("/fatture").get_data(as_text=True)
+    assert "Da tenere d'occhio" in pagina and "sotto la scorta minima" in pagina
+    assert "Libero ora" in cl.get(f"/preventivi/{nid}").get_data(as_text=True)

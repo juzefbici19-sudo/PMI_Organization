@@ -24,6 +24,7 @@ from . import materiali as m
 from . import magazzino as mg
 from . import storico as st
 from . import report as rp
+from . import avvisi as av
 from . import servizi as s
 from glob import escape as glob_escape
 
@@ -115,6 +116,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 "ASSISTENZA": {"email": fa.impostazione(db(), "assistenza_email"),
                                "telefono": fa.impostazione(db(), "assistenza_telefono")},
                 "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall(),
+                "AVVISI": lambda: av.avvisi(db()),
                 "MARCHIO": {"logo": bool(_logo_file() and _logo_file().exists()),
                             "nome": fa.impostazione(db(), "ditta_nome_breve")}}
 
@@ -376,6 +378,20 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                fornitori=m.fornitori(c), TIPI=m.TIPI_RICARICO, n_esempi=n_esempi,
                                filtri=request.query_string.decode())
 
+    @app.route("/articoli/<int:aid>/scorta", methods=["POST"])
+    def articolo_scorta(aid):
+        c = db()
+        v = request.form.get("scorta_minima", "").strip()
+        try:
+            q = _float(v) if v else None
+            if q is not None and q < 0:
+                raise ValueError
+        except ValueError:
+            return {"ok": False, "errore": "Scrivi un numero, per esempio 10 o 2,5."}
+        c.execute("UPDATE articoli SET scorta_minima = ? WHERE id = ?", (q or None, aid))
+        c.commit()
+        return {"ok": True, "valore": (f"{q:g}".replace(".", ",") if q else "")}
+
     @app.route("/articoli/nuovo", methods=["POST"])
     def articolo_nuovo():
         c = db()
@@ -515,6 +531,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                      famiglia=f["famiglia"], gruppo=f.get("gruppo", "").strip(),
                                      um=f["um"], fornitore=f.get("fornitore", "").strip() or None)
                     flash("Articolo salvato.", "ok")
+                elif azione == "scorta":
+                    v = f.get("scorta_minima", "").strip()
+                    q = _float(v) if v else None
+                    if q is not None and q < 0:
+                        raise ValueError("La scorta minima non può essere negativa.")
+                    c.execute("UPDATE articoli SET scorta_minima = ? WHERE id = ?", (q or None, aid))
+                    c.commit()
+                    flash("Scorta minima salvata." if q else "Scorta minima tolta.", "ok")
                 elif azione == "ricarico":
                     m.imposta_ricarico(c, [aid], f.get("ricarico_tipo") or None,
                                        _float(f["valore"]) if f.get("valore") else None,
@@ -545,7 +569,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             "WHERE mv.articolo_id = ? ORDER BY mv.data DESC, mv.id DESC LIMIT 100", (aid,)).fetchall()
         prezzo = s.prezzo_valido(c, aid)
         netto, lordo = m.prezzo_vendita(a, prezzo["prezzo"] if prezzo else None)
-        return render_template("articolo.html", a=a, storico=storico, giac=giac, movimenti=movimenti,
+        disp = next((r for r in mg.disponibilita(c) if r["articolo_id"] == aid), None)
+        return render_template("articolo.html", a=a, storico=storico, giac=giac, movimenti=movimenti, disp=disp,
                                prezzo=prezzo, confronto=m.prezzi_per_fornitore(c, aid),
                                vendita_netto=netto, vendita_lordo=lordo, TIPI=m.TIPI_RICARICO,
                                gruppi=m.gruppi(c), fornitori=m.fornitori(c))
@@ -576,6 +601,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             righe = mg.disponibilita(c, q=q, famiglia=fam, solo=solo)
             tutte = mg.disponibilita(c) if (q or fam or solo) else righe
             ctx.update(righe=righe, q=q, famiglia=fam, solo=solo,
+                       n_sotto_scorta=sum(1 for r in tutte if r["sotto_scorta"]),
                        n_impegnati=sum(1 for r in tutte if r["impegnato"] > 1e-9),
                        n_da_ordinare=sum(1 for r in tutte if r["da_ordinare"] > 1e-9))
         return render_template("magazzino.html", **ctx)
@@ -610,6 +636,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         except Exception as e:
             flash(f"Errore: {e}", "errore")
         return redirect(torna)
+
+    @app.route("/magazzino/tutto")
+    def magazzino_tutto():
+        return _scarica(rp.excel([("Magazzino", mg.esporta_tutto(db()))]), f"magazzino_completo_{date.today()}.xlsx")
 
     @app.route("/magazzino/da-ordinare")
     def magazzino_da_ordinare():
@@ -810,6 +840,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                         "note": f.get("note") or None})
                     if f.get("aliquota_id"):
                         pv.imposta_aliquota(c, pid, int(f["aliquota_id"]))
+                    if "impegna_presente" in f:
+                        c.execute("UPDATE preventivi SET impegna_magazzino = ? WHERE id = ?",
+                                  (1 if f.get("impegna_magazzino") else 0, pid))
                     ids = f.getlist("r_id")
                     pv.salva_righe(c, pid, [{
                         "id": int(rid), "ordine": i, "tipo": f.get(f"r_tipo_{rid}", "materiale"),
@@ -851,6 +884,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 flash(f"Non salvato: {e}", "errore")
             return redirect(url_for("preventivo", pid=pid) + ("#righe" if azione in ("aggiungi", "ricarico", "distinta") else ""))
         return render_template("preventivo.html", p=p, righe=pv.righe(c, pid), t=pv.totali(c, pid),
+                               verifica=mg.verifica_preventivo(c, pid),
                                STATI=pv.STATI, NOMI_STATI=pv.NOMI_STATI, TIPI=pv.TIPI, NOMI_TIPI=pv.NOMI_TIPI,
                                ALIQUOTE_IVA=_aliquote_per(c, p),
                                ha_distinta=bool(p["commessa_id"] and c.execute(

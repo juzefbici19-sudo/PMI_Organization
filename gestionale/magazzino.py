@@ -28,20 +28,55 @@ def migra(conn: sqlite3.Connection) -> None:
     if "fornitore_id" not in col:
         conn.execute("ALTER TABLE movimenti ADD COLUMN fornitore_id INTEGER REFERENCES fornitori(id)")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_movimenti_commessa ON movimenti(commessa_id, articolo_id)")
+    if "scorta_minima" not in {r[1] for r in conn.execute("PRAGMA table_info(articoli)")}:
+        conn.execute("ALTER TABLE articoli ADD COLUMN scorta_minima REAL")
+    if "impegna_magazzino" not in {r[1] for r in conn.execute("PRAGMA table_info(preventivi)")}:
+        conn.execute("ALTER TABLE preventivi ADD COLUMN impegna_magazzino INTEGER NOT NULL DEFAULT 0")
     conn.commit()
 
 
 # ------------------------------------------------------------------ fabbisogno
 
 def _richiesto(conn, cid: int) -> dict[int, float]:
-    """Quantita' per articolo nella distinta corrente della commessa (nell'unita' dell'articolo)."""
+    """Quantita' per articolo che la commessa deve prelevare (nell'unita' dell'articolo): la distinta corrente;
+    senza distinta, i materiali dei suoi preventivi accettati che hanno "impegna il magazzino"."""
     d = conn.execute("SELECT id FROM distinte WHERE commessa_id = ? ORDER BY data_documento DESC, id DESC "
                      "LIMIT 1", (cid,)).fetchone()
-    if d is None:
-        return {}
-    return {r[0]: r[1] for r in conn.execute(
-        "SELECT articolo_id, SUM(quantita) FROM righe_distinta WHERE distinta_id = ? GROUP BY articolo_id",
-        (d["id"],))}
+    if d is not None:
+        return {r[0]: r[1] for r in conn.execute(
+            "SELECT articolo_id, SUM(quantita) FROM righe_distinta WHERE distinta_id = ? GROUP BY articolo_id",
+            (d["id"],))}
+    out: dict[int, float] = {}
+    for (pid,) in conn.execute("SELECT id FROM preventivi WHERE commessa_id = ? AND stato = 'accettato' "
+                               "AND impegna_magazzino = 1", (cid,)):
+        for aid, q in materiali_preventivo(conn, pid).items():
+            out[aid] = out.get(aid, 0.0) + q
+    return out
+
+
+def materiali_preventivo(conn, pid: int) -> dict[int, float]:
+    """Righe di materiale del preventivo legate a un articolo, convertite nell'unita' dell'articolo."""
+    out: dict[int, float] = {}
+    for r in conn.execute("SELECT articolo_id, quantita, um FROM righe_preventivo WHERE preventivo_id = ? "
+                          "AND tipo = 'materiale' AND articolo_id IS NOT NULL", (pid,)).fetchall():
+        art = conn.execute("SELECT * FROM articoli WHERE id = ?", (r["articolo_id"],)).fetchone()
+        if art is None:
+            continue
+        q = r["quantita"] or 0.0
+        if r["um"] and r["um"] != art["um"]:
+            try:
+                q = s.converti(q, r["um"], art["um"], art)
+            except (ValueError, KeyError, TypeError):
+                pass                      # unita' non convertibile: si tiene la quantita' scritta
+        out[art["id"]] = out.get(art["id"], 0.0) + q
+    return out
+
+
+# preventivi che tengono "prenotato" il materiale: con l'interruttore acceso, non ancora decisi,
+# e non sostituiti da una revisione successiva (-R1, -R2...)
+_PREVENTIVI_APERTI = ("SELECT p.id, p.numero, p.cliente, p.stato FROM preventivi p WHERE p.impegna_magazzino = 1 "
+                      "AND p.stato IN ('bozza', 'inviato') AND NOT EXISTS "
+                      "(SELECT 1 FROM preventivi r WHERE r.origine_id = p.id)")
 
 
 # un movimento conta come "prelevato per la commessa" se e' uno scarico verso il cantiere
@@ -86,26 +121,45 @@ def fabbisogno_commessa(conn, cid: int) -> list[dict]:
 
 
 def impegnato(conn) -> dict[int, list[dict]]:
-    """articolo_id -> [{commessa_id, numero, cliente, stato, quantita}] per le commesse che lo impegnano."""
+    """articolo_id -> chi lo impegna: commesse accettate (non ancora finite) e preventivi aperti
+    con "impegna il magazzino". Ogni voce: {tipo, id, numero, cliente, stato, quantita}."""
     out: dict[int, list[dict]] = {}
     for co in conn.execute(f"SELECT id, numero, cliente, stato, consegna_prevista FROM commesse "
                            f"WHERE stato IN ({','.join('?' * len(STATI_IMPEGNO))}) ORDER BY numero",
-                           STATI_IMPEGNO):
+                           STATI_IMPEGNO).fetchall():
         richiesto, prelevato = _richiesto(conn, co["id"]), _prelevato(conn, co["id"])
         for aid, q in richiesto.items():
             resto = q - prelevato.get(aid, 0.0)
             if resto > EPS:
-                out.setdefault(aid, []).append({"commessa_id": co["id"], "numero": co["numero"],
-                                                "cliente": co["cliente"], "stato": co["stato"],
+                out.setdefault(aid, []).append({"tipo": "commessa", "id": co["id"], "commessa_id": co["id"],
+                                                "numero": co["numero"], "cliente": co["cliente"], "stato": co["stato"],
                                                 "consegna": co["consegna_prevista"], "quantita": resto})
+    for p in conn.execute(_PREVENTIVI_APERTI + " ORDER BY p.numero").fetchall():
+        for aid, q in materiali_preventivo(conn, p["id"]).items():
+            if q > EPS:
+                out.setdefault(aid, []).append({"tipo": "preventivo", "id": p["id"], "numero": p["numero"],
+                                                "cliente": p["cliente"], "stato": p["stato"], "quantita": q})
     return out
 
 
+def _riga_disponibilita(a, g: float, chi: list[dict]) -> dict:
+    i = sum(x["quantita"] for x in chi)
+    disp = g - i
+    scorta = a["scorta_minima"] or 0.0
+    return {"articolo_id": a["id"], "codice": a["codice"], "descrizione": a["descrizione"],
+            "famiglia": a["famiglia"], "um": a["um"], "fornitore": a["fornitore"], "giacenza": g,
+            "impegnato": i, "disponibile": disp, "scorta_minima": a["scorta_minima"],
+            "sotto_scorta": bool(scorta) and disp < scorta - EPS,
+            # si ordina quanto serve per coprire gli impegni e tornare alla scorta minima
+            "da_ordinare": max(0.0, scorta - disp), "commesse": chi}
+
+
 def disponibilita(conn, *, q: str = "", famiglia: str = "", solo: str = "") -> list[dict]:
-    """Un rigo per articolo con giacenza o impegni: giacenza, impegnato, disponibile, da ordinare.
-    solo: '' tutti, 'impegnati', 'da_ordinare'."""
+    """Un rigo per articolo con giacenza, impegni o scorta minima: giacenza, impegnato, disponibile,
+    da ordinare. solo: '' tutti, 'impegnati', 'da_ordinare', 'sotto_scorta'."""
     giac, imp = giacenze_totali(conn), impegnato(conn)
-    ids = {k for k, v in giac.items() if abs(v) > EPS} | set(imp)
+    ids = {k for k, v in giac.items() if abs(v) > EPS} | set(imp) | \
+        {r[0] for r in conn.execute("SELECT id FROM articoli WHERE scorta_minima > 0")}
     if not ids:
         return []
     sql = (f"SELECT a.*, f.nome AS fornitore FROM articoli a LEFT JOIN fornitori f ON f.id = a.fornitore_id "
@@ -119,18 +173,64 @@ def disponibilita(conn, *, q: str = "", famiglia: str = "", solo: str = "") -> l
         par.append(famiglia)
     out = []
     for a in conn.execute(sql + " ORDER BY a.famiglia, a.codice", par):
-        g = giac.get(a["id"], 0.0)
-        commesse = imp.get(a["id"], [])
-        i = sum(x["quantita"] for x in commesse)
-        disp = g - i
-        r = {"articolo_id": a["id"], "codice": a["codice"], "descrizione": a["descrizione"],
-             "famiglia": a["famiglia"], "um": a["um"], "fornitore": a["fornitore"], "giacenza": g,
-             "impegnato": i, "disponibile": disp, "da_ordinare": max(0.0, -disp), "commesse": commesse}
-        if solo == "impegnati" and i <= EPS:
+        r = _riga_disponibilita(a, giac.get(a["id"], 0.0), imp.get(a["id"], []))
+        if solo == "impegnati" and r["impegnato"] <= EPS:
             continue
         if solo == "da_ordinare" and r["da_ordinare"] <= EPS:
             continue
+        if solo == "sotto_scorta" and not r["sotto_scorta"]:
+            continue
         out.append(r)
+    return out
+
+
+def verifica_preventivo(conn, pid: int) -> list[dict]:
+    """Per ogni materiale del preventivo: basta il magazzino? Confronta con quanto resta libero
+    (giacenza meno gli impegni degli altri) e con la scorta minima."""
+    p = conn.execute("SELECT id, commessa_id FROM preventivi WHERE id = ?", (pid,)).fetchone()
+    mat = materiali_preventivo(conn, pid)
+    if not mat:
+        return []
+    giac, imp = giacenze_totali(conn), impegnato(conn)
+    out = []
+    for aid, q in mat.items():
+        a = conn.execute("SELECT * FROM articoli WHERE id = ?", (aid,)).fetchone()
+        altri = sum(x["quantita"] for x in imp.get(aid, [])
+                    if not (x["tipo"] == "preventivo" and x["id"] == pid)
+                    and not (x["tipo"] == "commessa" and p["commessa_id"] and x["id"] == p["commessa_id"]))
+        libero = giac.get(aid, 0.0) - altri
+        dopo = libero - q
+        scorta = a["scorta_minima"] or 0.0
+        out.append({"articolo_id": aid, "codice": a["codice"], "descrizione": a["descrizione"], "um": a["um"],
+                    "richiesto": q, "giacenza": giac.get(aid, 0.0), "impegnato_altri": altri, "libero": libero,
+                    "dopo": dopo, "scorta_minima": a["scorta_minima"], "manca": max(0.0, -dopo),
+                    "da_rifornire": max(0.0, scorta - dopo)})
+    return sorted(out, key=lambda r: (-r["da_rifornire"], r["codice"]))
+
+
+def esporta_tutto(conn) -> list[dict]:
+    """Tutto il magazzino in una tabella: ogni articolo, anche a zero, con giacenza per magazzino,
+    impegnato, disponibile, scorta minima, prezzo e valore."""
+    mags = [r["codice"] for r in conn.execute("SELECT codice FROM magazzini ORDER BY codice")]
+    per_mag = {(r[0], r[1]): r[2] for r in conn.execute(
+        "SELECT mv.articolo_id, m.codice, SUM(mv.quantita) FROM movimenti mv JOIN magazzini m "
+        "ON m.id = mv.magazzino_id GROUP BY mv.articolo_id, m.id")}
+    giac, imp = giacenze_totali(conn), impegnato(conn)
+    out = []
+    for a in conn.execute("SELECT a.*, f.nome AS fornitore FROM articoli a LEFT JOIN fornitori f "
+                          "ON f.id = a.fornitore_id ORDER BY a.famiglia, a.codice").fetchall():
+        r = _riga_disponibilita(a, giac.get(a["id"], 0.0), imp.get(a["id"], []))
+        prezzo, valore = s.valore(conn, a, r["giacenza"])
+        riga = {"codice": a["codice"], "descrizione": a["descrizione"], "famiglia": a["famiglia"],
+                "gruppo": a["gruppo"], "um": a["um"], "fornitore_preferito": a["fornitore"]}
+        for m in mags:
+            riga[f"giacenza_{m}"] = round(per_mag.get((a["id"], m), 0.0), 3)
+        riga.update({"giacenza_totale": round(r["giacenza"], 3), "impegnato": round(r["impegnato"], 3),
+                     "disponibile": round(r["disponibile"], 3), "scorta_minima": a["scorta_minima"],
+                     "da_ordinare": round(r["da_ordinare"], 3),
+                     "prezzo": prezzo["prezzo"] if prezzo else None,
+                     "um_prezzo": prezzo["um_prezzo"] if prezzo else None, "valore": valore})
+        out.append(riga)
     return out
 
 
@@ -140,7 +240,8 @@ def da_ordinare_excel(conn) -> list[dict]:
     return [{"fornitore": r["fornitore"] or "(nessun fornitore preferito)", "codice": r["codice"],
              "descrizione": r["descrizione"], "da_ordinare": round(r["da_ordinare"], 3), "um": r["um"],
              "giacenza": round(r["giacenza"], 3), "impegnato": round(r["impegnato"], 3),
-             "commesse": ", ".join(c["numero"] for c in r["commesse"])}
+             "scorta_minima": r["scorta_minima"],
+             "per": ", ".join(("prev. " if c["tipo"] == "preventivo" else "") + c["numero"] for c in r["commesse"])}
             for r in sorted(righe, key=lambda r: (r["fornitore"] or "~", r["codice"]))]
 
 

@@ -10,7 +10,7 @@ from . import gestione as ge
 # colonne che in Excel diventano importi in euro
 EURO = {"ricavi", "costi", "margine", "imponibile", "iva", "importo", "valore", "valore_previsto",
         "costi_previsti", "margine_previsto", "fatturato", "costi_a_oggi", "margine_a_oggi", "scostamento",
-        "diretti", "indiretti", "contribuzione", "da_fatturare", "incassato", "da_incassare", "valore_eur"}
+        "diretti", "indiretti", "contribuzione", "da_fatturare", "incassato", "da_incassare", "valore_eur", "prezzo"}
 PCT = {"margine_pct", "margine_previsto_pct", "margine_a_oggi_pct"}
 
 

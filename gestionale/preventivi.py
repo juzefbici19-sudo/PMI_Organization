@@ -348,9 +348,9 @@ def duplica(conn, pid: int) -> int:
         n += 1
     nid = conn.execute(
         "INSERT INTO preventivi (numero, data, validita_giorni, cliente, cliente_id, commessa_id, origine_id, "
-        "oggetto, indirizzo, sconto_pct, iva_pct, aliquota_id, condizioni, note) "
+        "oggetto, indirizzo, sconto_pct, iva_pct, aliquota_id, condizioni, note, impegna_magazzino) "
         "SELECT ?, ?, validita_giorni, cliente, cliente_id, commessa_id, id, oggetto, indirizzo, sconto_pct, "
-        "iva_pct, aliquota_id, condizioni, note FROM preventivi WHERE id = ?",
+        "iva_pct, aliquota_id, condizioni, note, impegna_magazzino FROM preventivi WHERE id = ?",
         (f"{base}-R{n}", date.today().isoformat(), pid)).lastrowid
     conn.execute("INSERT INTO righe_preventivo (preventivo_id, ordine, tipo, articolo_id, codice, descrizione, "
                  "quantita, um, costo_unitario, prezzo_unitario) SELECT ?, ordine, tipo, articolo_id, codice, "
