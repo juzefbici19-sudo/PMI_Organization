@@ -30,6 +30,7 @@ Stato aggiornato al 15/12/2026.
 - **Gruppi da assegnare**: pagina con gruppo consigliato e assegnazione multipla con conferma.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
 - **Fatture collegate**: sulla fattura il riquadro "Fatture collegate" (integrazione, nota di credito, saldo, variante) con la catena e il totale di tutto il lavoro, visibile su tutte le fatture della catena; la commessa passa da una all'altra; 🔗 nell'elenco; all'import, se l'XML cita una fattura già in archivio, propone il collegamento.
+- **Ripristino che tiene le differenze**: caricando un database (.db/.zip) o premendo Ripristina su una copia di sicurezza, prima di sostituire mostra le modifiche fatte qui dopo il file (nuove, modificate, eliminate), divise per tipo e già spuntate; si tengono quelle scelte, con quello che serve loro (es. il fornitore di una fattura). Se non ci sono differenze, sostituzione diretta come prima.
 
 ## Da valutare
 

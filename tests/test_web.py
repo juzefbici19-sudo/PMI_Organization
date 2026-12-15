@@ -211,3 +211,28 @@ def test_fattura_collegata_dalla_pagina(tmp_path):
     assert "Tutto il lavoro" in pag and "200,00" in pag
     assert "Tutto il lavoro" in cl.get(f"/fatture/{ids[0]}").get_data(as_text=True)
     assert "🔗" in cl.get("/fatture").get_data(as_text=True)
+
+
+def test_ripristino_tiene_le_modifiche_scelte(tmp_path):
+    import re
+    app = crea_app(tmp_path / "dati" / "g.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "dati" / "g.db")
+    c.execute("INSERT INTO fornitori (nome) VALUES ('Primo')"); c.commit()
+    vecchio = cl.get("/impostazioni/esporta").data
+    c.execute("INSERT INTO fornitori (nome) VALUES ('Secondo')")
+    c.execute("INSERT INTO clienti (nome) VALUES ('Bianchi')"); c.commit()
+    h = cl.post("/impostazioni/importa", data={"file": (io.BytesIO(vecchio), "g.db")},
+                content_type="multipart/form-data").get_data(as_text=True)
+    assert "Fatte qui dopo il file (2)" in h and "Fornitore · Secondo" in h
+    token = re.search(r"/impostazioni/importa/(tmp\w+)", h).group(1)
+    chiave = re.search(r'name="tieni" value="(fornitori:\w+)"', h).group(1)
+    r = cl.post(f"/impostazioni/importa/{token}", data={"azione": "conferma", "con_delta": "1", "tieni": [chiave]},
+                follow_redirects=True)
+    assert "Tenute 1 modifiche" in r.get_data(as_text=True)
+    assert [x[0] for x in c.execute("SELECT nome FROM fornitori ORDER BY id")] == ["Primo", "Secondo"]
+    assert c.execute("SELECT COUNT(*) FROM clienti").fetchone()[0] == 0
+    # dalla copia di sicurezza appena fatta: Bianchi torna come differenza da tenere
+    copia = next((tmp_path / "dati" / "copie_sicurezza").glob("prima_di_import_*.db")).name
+    h = cl.post(f"/impostazioni/copie/{copia}/ripristina").get_data(as_text=True)
+    assert "Importa database" in h

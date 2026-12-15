@@ -16,6 +16,7 @@ from flask import (Flask, flash, g, redirect, render_template, request, send_fil
 from . import bilancio as b
 from . import dipendenti as dp
 from . import archivio_db as adb
+from . import delta
 from . import commesse as cm
 from . import preventivi as pv
 from . import fatture as fa
@@ -1886,14 +1887,33 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         except Exception as e:
             flash(f"{f.filename}: {e}", "errore")
             return redirect(url_for("strumenti"))
-        token = percorso.parent.name
+        return _anteprima_import(percorso, f.filename)
+
+    @app.route("/impostazioni/copie/<nome>/ripristina", methods=["POST"])
+    def strumenti_copia_ripristina(nome):
+        f = _cartella_dati() / "copie_sicurezza" / Path(nome).name
+        if not f.exists() or f.suffix != ".db":
+            return redirect(url_for("strumenti", sezione="backup"))
+        try:
+            percorso, _ = adb.prepara_import(f.name, f.read_bytes(), _cartella_dati() / "import_in_attesa")
+        except Exception as e:
+            flash(f"{f.name}: {e}", "errore")
+            return redirect(url_for("strumenti", sezione="backup"))
+        return _anteprima_import(percorso, f.name)
+
+    def _anteprima_import(percorso: Path, nome: str):
         nuovo = __import__("sqlite3").connect(str(percorso))
         try:
             rie_nuovo = adb.riepilogo(nuovo)
         finally:
             nuovo.close()
+        try:
+            gruppi = delta.confronta(db(), percorso)
+        except Exception:          # file di una versione molto vecchia: si sostituisce e basta
+            gruppi = []
         return render_template("strumenti_importa.html", attuale=adb.riepilogo(db()), nuovo=rie_nuovo,
-                               token=token, nome=f.filename)
+                               token=percorso.parent.name, nome=nome, gruppi=gruppi,
+                               n_diff=sum(len(g["voci"]) for g in gruppi))
 
     def _attesa_import(token: str):
         import re as _re
@@ -1916,6 +1936,18 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         db_file = next(iter(sorted(cartella.rglob("*.db")) + sorted(cartella.rglob("*.sqlite"))), None)
         n_file = sum(1 for x in (cartella / "archivio_file").rglob("*") if x.is_file()) \
             if (cartella / "archivio_file").exists() else 0
+        esito_delta = None
+        if request.form.get("con_delta"):
+            tieni = set(request.form.getlist("tieni"))
+            if tieni:
+                try:
+                    unito = cartella / "unito.db.tmp"
+                    esito_delta = delta.unisci(db(), db_file, tieni, unito)
+                    db_file = unito
+                except Exception as e:
+                    flash(f"Non sono riuscito a tenere le modifiche: {e}. Il database non è cambiato.", "errore")
+                    shutil.rmtree(cartella, ignore_errors=True)
+                    return redirect(url_for("strumenti", sezione="backup"))
         try:
             backup = adb.ripristina(db(), db_file, _cartella_dati() / "copie_sicurezza",
                                     file_archivio=(cartella / "archivio_file") if (cartella / "archivio_file").exists() else None,
@@ -1933,6 +1965,13 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             connetti(app.config["DB"]).close()
         normalizza_percorsi()
         msg = f"Database importato. Quello di prima è salvato come copia di sicurezza: {backup.name}."
+        if esito_delta:
+            msg += f" Tenute {esito_delta['tenute']} modifiche fatte dopo"
+            if esito_delta["aggiunte_per_dipendenza"]:
+                msg += f" (di cui {esito_delta['aggiunte_per_dipendenza']} perché servono a quelle scelte)"
+            msg += "."
+            if esito_delta["saltate"]:
+                msg += " Non tenute perché già presenti nel file: " + ", ".join(esito_delta["saltate"][:5]) + "."
         if n_file:
             msg += f" Ripristinati anche {n_file} file originali (PDF, XML)."
         flash(msg, "ok")

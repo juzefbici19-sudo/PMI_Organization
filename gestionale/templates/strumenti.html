@@ -183,9 +183,9 @@
 </div>
 <div class="card">
   <h2>Copie di sicurezza</h2>
-  <p class="muto">Create in automatico prima di ogni importazione.{% if percorso_db %} Il database in uso è <code>{{ percorso_db }}</code>.{% endif %} Per tornare a una copia, scaricala e importala.</p>
+  <p class="muto">Create in automatico prima di ogni importazione.{% if percorso_db %} Il database in uso è <code>{{ percorso_db }}</code>.{% endif %} Per tornare a una copia premi Ripristina: prima vedi cosa cambia e scegli cosa tenere.</p>
   <table><thead><tr><th>File</th><th>Creata il</th><th class="n">Dimensione</th><th></th></tr></thead><tbody>
-  {% for c in copie %}<tr><td>{{ c.nome }}</td><td>{{ c.data.strftime('%d/%m/%Y %H:%M') }}</td><td class="n">{{ (c.dimensione / 1024)|num(0) }} KB</td><td><a href="{{ url_for('strumenti_copia', nome=c.nome) }}">scarica</a></td></tr>
+  {% for c in copie %}<tr><td>{{ c.nome }}</td><td>{{ c.data.strftime('%d/%m/%Y %H:%M') }}</td><td class="n">{{ (c.dimensione / 1024)|num(0) }} KB</td><td style="white-space:nowrap"><form method="post" action="{{ url_for('strumenti_copia_ripristina', nome=c.nome) }}" style="display:inline"><button class="link">ripristina</button></form> · <a href="{{ url_for('strumenti_copia', nome=c.nome) }}">scarica</a></td></tr>
   {% else %}<tr><td colspan="4" class="muto">Nessuna copia per ora.</td></tr>{% endfor %}
   </tbody></table>
 </div>
