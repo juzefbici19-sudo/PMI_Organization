@@ -83,7 +83,6 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     app = Flask(__name__)
     app.config["DB"] = str(percorso_db or DB_PREDEFINITO)
     app.secret_key = _chiave_sessioni(app.config["DB"])
-    from datetime import timedelta
     app.permanent_session_lifetime = timedelta(days=30)
     # I percorsi dei file si salvano relativi alla cartella del programma (quella che contiene dati\),
     # cosi' restano validi se la cartella si sposta, su un altro PC o in un eseguibile.
@@ -292,11 +291,6 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         ]
 
     def _contesto_filtri(c, dal, al, filtri):
-        a = date.today().year
-        oggi_d = date.today()
-        trim = (oggi_d.month - 1) // 3 * 3 + 1
-        fine_trim = date(oggi_d.year + (trim + 3 > 12), (trim + 2) % 12 + 1, 1) - timedelta(days=1)
-        import calendar as _cal
         preset = _preset_periodi(c)
         soggetti = [r[0] for r in c.execute(
             "SELECT nome FROM fornitori UNION SELECT nome FROM clienti UNION "
@@ -423,13 +417,17 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         f = request.args
         forn = int(f.get("fornitore") or 0) or None
         righe = m.elenco(c, q=f.get("q", "").strip(), famiglia=f.get("famiglia", ""),
-                         gruppo=f.get("gruppo", ""), fornitore_id=forn, disattivati=bool(f.get("disattivati")))
+                         gruppo=f.get("gruppo", ""), fornitore_id=forn, disattivati=bool(f.get("disattivati")),
+                         senza_prezzo=f.get("prezzo") == "manca")
         n_esempi = c.execute("SELECT COUNT(*) FROM articoli WHERE descrizione LIKE ?",
                              (m.ESEMPIO + "%",)).fetchone()[0]
         return render_template("articoli.html", righe=righe, q=f.get("q", ""), famiglia=f.get("famiglia", ""),
                                gruppo=f.get("gruppo", ""), fornitore=forn or 0, gruppi=m.gruppi(c),
                                fornitori=m.fornitori(c), TIPI=m.TIPI_RICARICO, n_esempi=n_esempi,
-                               disattivati=bool(f.get("disattivati")),
+                               disattivati=bool(f.get("disattivati")), solo_senza_prezzo=f.get("prezzo") == "manca",
+                               n_senza_prezzo=c.execute(
+                                   "SELECT COUNT(*) FROM articoli a WHERE a.attivo = 1 AND NOT EXISTS "
+                                   "(SELECT 1 FROM prezzi p WHERE p.articolo_id = a.id)").fetchone()[0],
                                n_disattivati=c.execute("SELECT COUNT(*) FROM articoli WHERE attivo = 0").fetchone()[0],
                                filtri=request.query_string.decode())
 
@@ -608,7 +606,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     m.salva_articolo(c, aid, descrizione=f.get("descrizione", "").strip(),
                                      famiglia=f["famiglia"], gruppo=f.get("gruppo", "").strip(),
                                      um=f["um"], fornitore=f.get("fornitore", "").strip() or None)
-                    flash("Articolo salvato.", "ok")
+                    if "scorta_minima" in f:          # il pannello laterale salva anche la scorta
+                        v = f.get("scorta_minima", "").strip()
+                        q = _float(v) if v else None
+                        if q is not None and q < 0:
+                            raise ValueError("La scorta minima non può essere negativa.")
+                        c.execute("UPDATE articoli SET scorta_minima = ? WHERE id = ?", (q or None, aid))
+                        c.commit()
+                    flash(f"Articolo {a['codice']} salvato.", "ok")
                 elif azione == "elimina":
                     m.elimina_articolo(c, aid)
                     flash(f"Articolo {a['codice']} eliminato.", "ok")
@@ -662,6 +667,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     flash("Prezzo aggiunto. Il prezzo precedente resta nello storico.", "ok")
             except Exception as e:
                 flash(f"Errore: {e}", "errore")
+            torna = f.get("torna", "")
+            if torna.startswith("/") and not torna.startswith("//"):     # dal pannello laterale di Articoli
+                return redirect(torna)
             return redirect(url_for("articolo", aid=aid))
         storico = s.storico_prezzi(c, a["codice"])
         giac = c.execute(
@@ -683,6 +691,23 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                gruppi=m.gruppi(c), fornitori=m.fornitori(c),
                                modifica=bool(request.args.get("modifica")),
                                fornitore_libero=_fornitore_libero(c, request.args.get("fornitore_libero")))
+
+    @app.route("/articoli/<int:aid>/pannello")
+    def articolo_pannello(aid):
+        """Dati principali dell'articolo da modificare nel pannello laterale dell'elenco."""
+        c = db()
+        a = c.execute("SELECT a.*, f.nome AS fornitore_pref FROM articoli a "
+                      "LEFT JOIN fornitori f ON f.id = a.fornitore_id WHERE a.id = ?", (aid,)).fetchone()
+        if a is None:
+            return "Articolo non trovato.", 404
+        prezzo = s.prezzo_valido(c, aid)
+        netto, lordo = m.prezzo_vendita(a, prezzo["prezzo"] if prezzo else None)
+        giacenza = c.execute("SELECT COALESCE(SUM(quantita), 0) FROM movimenti WHERE articolo_id = ?",
+                             (aid,)).fetchone()[0]
+        return render_template("_articolo_pannello.html", a=a, prezzo=prezzo, vendita_netto=netto,
+                               vendita_lordo=lordo, giacenza=giacenza, TIPI=m.TIPI_RICARICO,
+                               confronto=m.prezzi_per_fornitore(c, aid), gruppi=m.gruppi(c),
+                               fornitori=m.fornitori(c), torna=request.args.get("torna") or url_for("articoli"))
 
     def _fornitore_libero(c, fid):
         """Fornitore rimasto senza prezzi, fatture e movimenti: si propone di eliminarlo."""
@@ -1193,7 +1218,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 flash("Nessuna modifica: il preventivo è com'era.", "ok")
                 return redirect(url_for("preventivo", pid=pid))
             cid = pv.accetta(c, pid)
-            flash(f"Preventivo accettato: valori previsti portati sulla commessa.", "ok")
+            flash("Preventivo accettato: valori previsti portati sulla commessa.", "ok")
             return redirect(url_for("commessa", cid=cid))
         return render_template("preventivo_accetta.html", p=p, a=pv.anteprima_accettazione(c, pid), t=pv.totali(c, pid))
 
@@ -2381,9 +2406,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
 def main():
     import socket
-    url = "http://127.0.0.1:8765"
+    url = f"http://127.0.0.1:{rete.PORTA_LOCALE}"
     with socket.socket() as prova:
-        occupata = prova.connect_ex(("127.0.0.1", 8765)) == 0
+        occupata = prova.connect_ex(("127.0.0.1", rete.PORTA_LOCALE)) == 0
     if occupata:       # gia' aperto (per esempio doppio clic due volte): apre solo il browser
         print(f"Il gestionale e' gia' aperto: {url}\nSe hai appena aggiornato, chiudi l'altra finestra nera e riaprilo.")
         webbrowser.open(url)
@@ -2400,7 +2425,7 @@ def main():
         c.close()
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     from . import server
-    srv = server.crea(app, "127.0.0.1", 8765)
+    srv = server.crea(app, "127.0.0.1", rete.PORTA_LOCALE)
     print(f"Gestionale avviato: {url}  (server {server.nome()})\nPer chiudere, chiudi questa finestra.")
     try:
         srv.serve_forever()

@@ -224,10 +224,6 @@ def movimenti(conn, dal: str, al: str, *, tipo: str | None = None, categoria_id:
     return conn.execute(sql + "ORDER BY m.data, m.id", par).fetchall()
 
 
-FILTRI = ("tipo", "categoria_id", "gruppo_id", "natura", "origine", "controparte", "commessa_id",
-          "stato", "articolo")
-
-
 def riepilogo(conn, dal: str, al: str, **filtri) -> dict:
     """Numeri del cruscotto per il periodo e i filtri scelti (importi senza IVA, salvo 'lordo')."""
     righe = movimenti(conn, dal, al, **filtri)
@@ -395,7 +391,7 @@ def _stesso_soggetto(a: str | None, b: str | None) -> bool:
 
 
 def simili_per_fattura(conn, tipo_mov: str, controparte: str | None, scadenze: list[dict],
-                       totale: float | None, data_fattura: str, escludi_fattura: int | None = None) -> list[dict]:
+                       totale: float | None, data_fattura: str) -> list[dict]:
     """Voci inserite a mano (o ricorrenti) che sembrano la stessa spesa della fattura:
     stesso tipo, stesso importo di una scadenza o del totale, date vicine (45 giorni)."""
     importi = {round(s["importo"], 2) for s in scadenze if s.get("importo") is not None}

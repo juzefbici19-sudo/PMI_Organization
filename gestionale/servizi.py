@@ -294,11 +294,17 @@ def converti(quantita: float, da_um: str, a_um: str, art: sqlite3.Row) -> float:
 
 
 def valore(conn, art: sqlite3.Row, quantita: float, alla_data: Data | None = None):
-    """(prezzo_row, valore) della quantita' nell'unita' dell'articolo."""
+    """(prezzo_row, valore) della quantita' nell'unita' dell'articolo.
+    Valore None se manca il prezzo o se l'unita' del prezzo non si converte (es. prezzo al kg senza peso al metro)."""
     p = prezzo_valido(conn, art["id"], alla_data)
     if p is None:
         return None, None
-    return p, round(converti(quantita, art["um"], p["um_prezzo"], art) * p["prezzo"], 2)
+    try:
+        q = converti(quantita, art["um"], p["um_prezzo"], art)
+    except ValueError:
+        return p, None
+    from .numeri import cent
+    return p, cent(q * p["prezzo"])
 
 
 # ------------------------------------------------------------------ magazzino

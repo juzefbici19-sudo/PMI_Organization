@@ -398,3 +398,29 @@ def test_server_waitress_e_ritorno_al_vecchio(monkeypatch):
         assert not server.usa_waitress()
     monkeypatch.setenv("GESTIONALE_SERVER", "flask")
     assert not server.usa_waitress() and server.nome().startswith("Flask")
+
+
+def test_articoli_pannello_laterale_e_senza_prezzo(client):
+    from gestionale import materiali as m
+    with client.application.app_context():
+        c = connetti(client.application.config["DB"])
+        a1 = m.nuovo_articolo(c, codice="MAN1", descrizione="Maniglia", prezzo=12.5, fornitore="Uno")
+        a2 = m.nuovo_articolo(c, codice="CER1", descrizione="Cerniera")
+        c.close()
+    h = client.get("/articoli").get_data(as_text=True)
+    assert f'data-pannello="{a1}"' in h and "1 articoli senza prezzo" in h
+    h = client.get("/articoli?prezzo=manca").get_data(as_text=True)
+    assert "CER1" in h and "MAN1" not in h
+    p = client.get(f"/articoli/{a1}/pannello?torna=/articoli?pannello={a1}").get_data(as_text=True)
+    assert "Apri dettaglio" in p and f"/articoli/{a1}" in p and "12,50" in p
+    r = client.post(f"/articoli/{a2}", data={"azione": "anagrafica", "descrizione": "Cerniera 3D", "famiglia": "accessorio",
+                                            "um": "pz", "scorta_minima": "4", "torna": f"/articoli?pannello={a2}"})
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/articoli?pannello={a2}")
+    r = client.post(f"/articoli/{a2}", data={"azione": "prezzo", "prezzo": "3,20", "um_prezzo": "pz",
+                                            "valido_dal": "2026-01-01", "torna": "//sito-esterno.it"})
+    assert r.headers["Location"].endswith(f"/articoli/{a2}")           # niente redirect fuori dal gestionale
+    with client.application.app_context():
+        c = connetti(client.application.config["DB"])
+        a = c.execute("SELECT descrizione, scorta_minima FROM articoli WHERE id = ?", (a2,)).fetchone()
+        assert (a[0], a[1]) == ("Cerniera 3D", 4)
+    assert client.get("/articoli/9999/pannello").status_code == 404

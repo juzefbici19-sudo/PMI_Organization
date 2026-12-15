@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
+from .numeri import cent
 from . import commesse as cm
 from . import materiali as m
 from . import servizi as s
@@ -18,7 +19,6 @@ NOMI_STATI = dict(STATI)
 TIPI = [("materiale", "Materiale"), ("lavorazione", "Lavorazione / manodopera"), ("posa", "Posa in opera"),
         ("altro", "Altro (trasporto, smaltimento…)")]
 NOMI_TIPI = dict(TIPI)
-ALIQUOTE = [22, 10, 4, 0]
 
 
 def aliquote(conn, alla_data: str | None = None, tutte: bool = False) -> list[sqlite3.Row]:
@@ -262,19 +262,22 @@ def totali(conn, pid: int) -> dict:
         q = r["quantita"] or 0
         if r["costo_unitario"] is None:
             senza_costo += 1
-        if r["prezzo_unitario"] is None:
+        if not r["prezzo_unitario"]:          # vuoto o 0 €: quasi sempre un prezzo dimenticato
             senza_prezzo += 1
-        per_tipo[r["tipo"]]["costo"] += q * (r["costo_unitario"] or 0)
-        per_tipo[r["tipo"]]["prezzo"] += q * (r["prezzo_unitario"] or 0)
-    costo = sum(v["costo"] for v in per_tipo.values())
-    subtotale = sum(v["prezzo"] for v in per_tipo.values())
-    sconto = round(subtotale * (p["sconto_pct"] or 0) / 100, 2)
-    imponibile = round(subtotale - sconto, 2)
-    iva = round(imponibile * (p["iva_pct"] or 0) / 100, 2)
-    margine = imponibile - costo
-    return {"per_tipo": per_tipo, "costo": round(costo, 2), "subtotale": round(subtotale, 2), "sconto": sconto,
-            "imponibile": imponibile, "iva": iva, "totale": round(imponibile + iva, 2),
-            "margine": round(margine, 2), "margine_pct": (margine / imponibile * 100) if imponibile else None,
+        # ogni riga si arrotonda al centesimo, come in fattura
+        per_tipo[r["tipo"]]["costo"] += cent(q * (r["costo_unitario"] or 0))
+        per_tipo[r["tipo"]]["prezzo"] += cent(q * (r["prezzo_unitario"] or 0))
+    for v in per_tipo.values():
+        v["costo"], v["prezzo"] = cent(v["costo"]), cent(v["prezzo"])
+    costo = cent(sum(v["costo"] for v in per_tipo.values()))
+    subtotale = cent(sum(v["prezzo"] for v in per_tipo.values()))
+    sconto = cent(subtotale * (p["sconto_pct"] or 0) / 100)
+    imponibile = cent(subtotale - sconto)
+    iva = cent(imponibile * (p["iva_pct"] or 0) / 100)
+    margine = cent(imponibile - costo)
+    return {"per_tipo": per_tipo, "costo": costo, "subtotale": subtotale, "sconto": sconto,
+            "imponibile": imponibile, "iva": iva, "totale": cent(imponibile + iva),
+            "margine": margine, "margine_pct": (margine / imponibile * 100) if imponibile else None,
             "ricarico_medio": ((subtotale / costo - 1) * 100) if costo else None,
             "senza_costo": senza_costo, "senza_prezzo": senza_prezzo, "n": len(rr),
             "scade_il": (date.fromisoformat(p["data"]) + timedelta(days=p["validita_giorni"] or 0)).isoformat()}

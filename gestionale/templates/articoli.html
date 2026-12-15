@@ -1,4 +1,36 @@
-{% extends "base.html" %}{% block titolo %}Articoli e prezzi{% endblock %}
+{% extends "base.html" %}{% block titolo %}Articoli e prezzi<aside class="drawer" id="drawer-articolo" aria-hidden="true" aria-label="Articolo"></aside>
+<style>
+  #drawer-articolo .pannello-form { border-top:1px solid var(--bordo); padding:12px 0 14px; }
+  #drawer-articolo .pannello-form h3 { margin:0 0 8px; font-size:15px; }
+  #drawer-articolo .pannello-form label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:#5b6670; margin-bottom:8px; }
+  #drawer-articolo .pannello-form input, #drawer-articolo .pannello-form select { width:100%; }
+  #drawer-articolo .due-campi { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+</style>
+<script>
+(function(){
+  var d = document.getElementById('drawer-articolo');
+  function chiudi(){ d.classList.remove('aperto'); d.setAttribute('aria-hidden', 'true'); document.body.classList.remove('drawer-aperto');
+    var u = new URL(location.href); if (u.searchParams.has('pannello')) { u.searchParams.delete('pannello'); history.replaceState(null, '', u); } }
+  function apri(aid){
+    var u = new URL(location.href); u.searchParams.set('pannello', aid);
+    var torna = u.pathname + u.search;
+    fetch('{{ url_for("articolo_pannello", aid=0) }}'.replace('/0/', '/' + aid + '/') + '?torna=' + encodeURIComponent(torna))
+      .then(function(r){ if (!r.ok) throw r; return r.text(); })
+      .then(function(h){ d.innerHTML = h; document.body.classList.add('drawer-aperto'); d.classList.add('aperto');
+        d.setAttribute('aria-hidden', 'false'); history.replaceState(null, '', u); })
+      .catch(function(){ location.href = '{{ url_for("articolo", aid=0) }}'.replace('/0', '/' + aid); });
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target.closest('a[data-pannello]');
+    if (a && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); apri(a.dataset.pannello); return; }
+    if (e.target.closest('[data-chiudi-pannello]') || (e.target.matches('.drawer-velo') && d.classList.contains('aperto'))) chiudi();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && d.classList.contains('aperto')) chiudi(); });
+  var p = new URL(location.href).searchParams.get('pannello');
+  if (p) apri(p);
+})();
+</script>
+{% endblock %}
 {% block corpo %}
 <h1>Articoli e prezzi</h1>
 <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -9,6 +41,7 @@
     <form method="post" action="{{ url_for('articoli_esempi') }}"><button class="secondario">Carica articoli di esempio</button></form>
     <span class="muto">7 articoli in 5 gruppi, 2 fornitori con prezzi diversi, ricarichi e un aumento di listino a luglio.</span>
   {% endif %}
+  {% if n_senza_prezzo and not solo_senza_prezzo %}<a class="etichetta" style="background:#fff4d6;color:#8a6100;text-decoration:none" href="{{ url_for('articoli', prezzo='manca') }}" title="Senza prezzo d'acquisto non entrano nel valore del magazzino e nei costi di preventivi e commesse">⚠ {{ n_senza_prezzo }} articoli senza prezzo: completali →</a>{% endif %}
   <a class="bottone" href="#nuovo" style="margin-left:auto">+ Nuovo articolo</a>
 </div>
 <div class="card">
@@ -18,8 +51,9 @@
     <label>Gruppo<select name="gruppo"><option value="">Tutti</option>{% for g in gruppi %}<option {{ 'selected' if g==gruppo }}>{{ g }}</option>{% endfor %}</select></label>
     <label>Famiglia<select name="famiglia"><option value="">Tutte</option>{% for f in FAMIGLIE %}<option {{ 'selected' if f==famiglia }}>{{ f }}</option>{% endfor %}</select></label>
     <label>Mostra<select name="disattivati"><option value="">Solo attivi</option><option value="1" {{ 'selected' if disattivati }}>Anche i disattivati{{ ' (' ~ n_disattivati ~ ')' if n_disattivati }}</option></select></label>
+    <label>Prezzo<select name="prezzo"><option value="">Tutti</option><option value="manca" {{ 'selected' if solo_senza_prezzo }}>Da completare, senza prezzo{{ ' (' ~ n_senza_prezzo ~ ')' if n_senza_prezzo }}</option></select></label>
     <button class="applica">Filtra</button>
-    <span class="filtri-azioni" data-zona="togli">{% if q or fornitore or gruppo or famiglia %}<a class="link-reset" href="{{ url_for('articoli') }}">togli filtri</a>{% endif %}</span>
+    <span class="filtri-azioni" data-zona="togli">{% if q or fornitore or gruppo or famiglia or solo_senza_prezzo %}<a class="link-reset" href="{{ url_for('articoli') }}">togli filtri</a>{% endif %}</span>
   </form>
 </div>
 <form method="post" action="{{ url_for('articoli_massa') }}" id="massa">
@@ -29,7 +63,7 @@
     <th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Giacenza</th><th class="n" title="Sotto questa quantità l'articolo va tra quelli da ordinare">Scorta min.</th><th>Fornitore</th><th class="n">Costo d'acquisto attuale</th><th>Ricarico</th><th class="n">Vendita netto</th><th class="n">Vendita lordo</th></tr></thead><tbody>
   {% for r in righe %}<tr style="{{ '' if r.primo else 'border-top:0' }}">
     <td>{% if r.primo %}<input type="checkbox" class="sel" name="ids" value="{{ r.a.id }}">{% endif %}</td>
-    <td>{% if r.primo %}<a href="{{ url_for('articolo', aid=r.a.id) }}">{{ r.a.codice }}</a>{% if not r.a.attivo %}<div><span class="etichetta" style="background:#fdecea;color:#8a1c14">disattivato</span></div>{% endif %}{% endif %}</td>
+    <td>{% if r.primo %}<a href="{{ url_for('articolo', aid=r.a.id) }}" data-pannello="{{ r.a.id }}" title="Apri il pannello (Ctrl+clic: scheda completa)">{{ r.a.codice }}</a>{% if not r.a.attivo %}<div><span class="etichetta" style="background:#fdecea;color:#8a1c14">disattivato</span></div>{% endif %}{% endif %}</td>
     <td>{% if r.primo %}{{ r.a.descrizione }}<div class="muto">{{ r.a.famiglia }}{% if r.n_fornitori > 1 %} · {{ r.n_fornitori }} fornitori{% endif %}</div>{% endif %}</td>
     <td>{% if r.primo and r.a.gruppo %}<span class="etichetta">{{ r.a.gruppo }}</span>{% endif %}</td>
     <td class="n {{ 'neg' if (r.a.giacenza or 0) < 0 or (r.a.scorta_minima and (r.a.giacenza or 0) < r.a.scorta_minima) }}">{% if r.primo %}{{ r.a.giacenza|num(3) if r.a.giacenza is not none else '–' }} <span class="muto">{{ r.a.um }}</span>{% endif %}</td>
@@ -94,4 +128,36 @@
   <datalist id="lista_gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
   <datalist id="lista_fornitori">{% for f in fornitori %}<option value="{{ f.nome }}">{% endfor %}</datalist>
 </div>
+<aside class="drawer" id="drawer-articolo" aria-hidden="true" aria-label="Articolo"></aside>
+<style>
+  #drawer-articolo .pannello-form { border-top:1px solid var(--bordo); padding:12px 0 14px; }
+  #drawer-articolo .pannello-form h3 { margin:0 0 8px; font-size:15px; }
+  #drawer-articolo .pannello-form label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:#5b6670; margin-bottom:8px; }
+  #drawer-articolo .pannello-form input, #drawer-articolo .pannello-form select { width:100%; }
+  #drawer-articolo .due-campi { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+</style>
+<script>
+(function(){
+  var d = document.getElementById('drawer-articolo');
+  function chiudi(){ d.classList.remove('aperto'); d.setAttribute('aria-hidden', 'true'); document.body.classList.remove('drawer-aperto');
+    var u = new URL(location.href); if (u.searchParams.has('pannello')) { u.searchParams.delete('pannello'); history.replaceState(null, '', u); } }
+  function apri(aid){
+    var u = new URL(location.href); u.searchParams.set('pannello', aid);
+    var torna = u.pathname + u.search;
+    fetch('{{ url_for("articolo_pannello", aid=0) }}'.replace('/0/', '/' + aid + '/') + '?torna=' + encodeURIComponent(torna))
+      .then(function(r){ if (!r.ok) throw r; return r.text(); })
+      .then(function(h){ d.innerHTML = h; document.body.classList.add('drawer-aperto'); d.classList.add('aperto');
+        d.setAttribute('aria-hidden', 'false'); history.replaceState(null, '', u); })
+      .catch(function(){ location.href = '{{ url_for("articolo", aid=0) }}'.replace('/0', '/' + aid); });
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target.closest('a[data-pannello]');
+    if (a && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); apri(a.dataset.pannello); return; }
+    if (e.target.closest('[data-chiudi-pannello]') || (e.target.matches('.drawer-velo') && d.classList.contains('aperto'))) chiudi();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && d.classList.contains('aperto')) chiudi(); });
+  var p = new URL(location.href).searchParams.get('pannello');
+  if (p) apri(p);
+})();
+</script>
 {% endblock %}

@@ -1450,12 +1450,6 @@ def dettaglio(conn, fid: int):
     return fa, righe, scad
 
 
-def fatture_articolo(conn, articolo_id: int) -> list[sqlite3.Row]:
-    return conn.execute("SELECT r.*, f.numero, f.data, f.controparte, f.id AS fattura_id "
-                        "FROM righe_fattura r JOIN fatture f ON f.id = r.fattura_id "
-                        "WHERE r.articolo_id = ? ORDER BY f.data DESC", (articolo_id,)).fetchall()
-
-
 def righe_excel(righe) -> list[dict]:
     return [{"tipo": r["tipo"], "documento": TIPI_DOCUMENTO.get(r["tipo_documento"], r["tipo_documento"]),
              "numero": r["numero"], "data": r["data"], "controparte": r["controparte"],

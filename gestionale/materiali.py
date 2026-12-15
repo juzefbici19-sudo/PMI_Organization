@@ -172,7 +172,7 @@ def aumenta_listino(conn, articolo_ids: list[int], *, pct: float | None = None,
 # ------------------------------------------------------------------ elenco
 
 def elenco(conn, *, q: str = "", famiglia: str = "", gruppo: str = "", fornitore_id: int | None = None,
-           alla_data=None, disattivati: bool = False) -> list[dict]:
+           alla_data=None, disattivati: bool = False, senza_prezzo: bool = False) -> list[dict]:
     """Una riga per ogni coppia articolo-fornitore (con il prezzo di quel fornitore).
     Con un fornitore scelto, solo i suoi prezzi. Articoli senza prezzo: una riga sola."""
     sql = ("SELECT a.*, f.nome AS fornitore_pref, "
@@ -181,6 +181,8 @@ def elenco(conn, *, q: str = "", famiglia: str = "", gruppo: str = "", fornitore
     par: list = [s._d(alla_data)]
     if not disattivati:
         sql += "AND a.attivo = 1 "
+    if senza_prezzo:
+        sql += "AND NOT EXISTS (SELECT 1 FROM prezzi p WHERE p.articolo_id = a.id) "
     if q:
         sql += "AND (a.codice LIKE ? OR a.descrizione LIKE ?) "
         par += [f"%{q}%", f"%{q}%"]

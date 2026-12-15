@@ -1,0 +1,53 @@
+<div class="testa" style="gap:10px">
+  <h2 style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.codice }} <span class="muto" style="font-weight:normal">{{ a.descrizione or '' }}</span></h2>
+  <a class="bottone secondario" href="{{ url_for('articolo', aid=a.id) }}" style="margin-left:auto;white-space:nowrap">Apri dettaglio →</a>
+  <button type="button" class="chiudi" data-chiudi-pannello aria-label="Chiudi">×</button>
+</div>
+<div class="corpo">
+  {% if not a.attivo %}<div class="msg avviso">Articolo disattivato: non si usa nei nuovi preventivi.</div>{% endif %}
+  <div class="recap">
+    <div>Costo d'acquisto<b>{% if prezzo %}{{ prezzo.prezzo|euro }}<span class="muto" style="font-size:13px">/{{ prezzo.um_prezzo }}</span>{% else %}<span style="color:#8a6100">manca</span>{% endif %}</b>{% if prezzo %}{{ prezzo.fornitore or 'senza fornitore' }} · dal {{ prezzo.valido_dal|data }}{% endif %}</div>
+    <div>Vendita netto<b>{{ vendita_netto|euro if vendita_netto is not none else '–' }}</b>lordo {{ vendita_lordo|euro if vendita_lordo is not none else '–' }}</div>
+    <div>Giacenza<b>{{ giacenza|num(3) }} <span class="muto" style="font-size:13px">{{ a.um }}</span></b>{% if a.scorta_minima %}scorta minima {{ a.scorta_minima|num(3) }}{% else %}nessuna scorta minima{% endif %}</div>
+    <div>Fornitori<b>{{ confronto|length }}</b>{% if confronto|length > 1 %}il più conveniente: {{ confronto[0].fornitore or 'senza fornitore' }}{% else %}con un prezzo{% endif %}</div>
+  </div>
+
+  <form method="post" action="{{ url_for('articolo', aid=a.id) }}" class="pannello-form">
+    <input type="hidden" name="azione" value="anagrafica"><input type="hidden" name="torna" value="{{ torna }}">
+    <h3>Dati articolo</h3>
+    <label>Descrizione<input name="descrizione" value="{{ a.descrizione or '' }}"></label>
+    <div class="due-campi">
+      <label>Famiglia<select name="famiglia">{% for f in FAMIGLIE %}<option {{ 'selected' if f==a.famiglia }}>{{ f }}</option>{% endfor %}</select></label>
+      <label>Gruppo<input name="gruppo" list="pannello_gruppi" value="{{ a.gruppo or '' }}"></label>
+      <label>Unità<select name="um">{% for u in UM %}<option {{ 'selected' if u==a.um }}>{{ u }}</option>{% endfor %}</select></label>
+      <label>Scorta minima<input name="scorta_minima" inputmode="decimal" value="{{ ('%g'|format(a.scorta_minima))|replace('.', ',') if a.scorta_minima else '' }}" placeholder="–"></label>
+    </div>
+    <label>Fornitore preferito<input name="fornitore" list="pannello_fornitori" value="{{ a.fornitore_pref or '' }}"></label>
+    <button>Salva</button>
+  </form>
+
+  <form method="post" action="{{ url_for('articolo', aid=a.id) }}" class="pannello-form">
+    <input type="hidden" name="azione" value="ricarico"><input type="hidden" name="torna" value="{{ torna }}">
+    <h3>Prezzo di vendita</h3>
+    <div class="due-campi">
+      <label>Ricarico<select name="ricarico_tipo"><option value="">Nessuno</option>{% for k, v in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if k==a.ricarico_tipo }}>{{ v }}</option>{% endfor %}</select></label>
+      <label>Valore<input name="valore" inputmode="decimal" value="{{ a.ricarico_valore|num if a.ricarico_valore is not none else '' }}"></label>
+      <label>IVA %<input name="iva_pct" inputmode="decimal" value="{{ a.iva_pct|num }}"></label>
+    </div>
+    <button>Salva</button>
+  </form>
+
+  <form method="post" action="{{ url_for('articolo', aid=a.id) }}" class="pannello-form">
+    <input type="hidden" name="azione" value="prezzo"><input type="hidden" name="torna" value="{{ torna }}">
+    <h3>Nuovo prezzo d'acquisto</h3>
+    <div class="due-campi">
+      <label>Prezzo €<input name="prezzo" required inputmode="decimal"></label>
+      <label>per<select name="um_prezzo">{% for u in UM %}<option {{ 'selected' if u==(prezzo.um_prezzo if prezzo else (a.um if a.um!='barre' else 'kg')) }}>{{ u }}</option>{% endfor %}</select></label>
+      <label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}" required></label>
+      <label>Fornitore<input name="fornitore" list="pannello_fornitori" value="{{ a.fornitore_pref or '' }}"></label>
+    </div>
+    <button>Aggiungi</button> <span class="muto">Il prezzo precedente resta nello storico.</span>
+  </form>
+  <datalist id="pannello_gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
+  <datalist id="pannello_fornitori">{% for f in fornitori %}<option value="{{ f.nome }}">{% endfor %}</datalist>
+</div>

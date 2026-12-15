@@ -282,23 +282,6 @@ def movimenti(conn, dal: str, al: str, **filtri) -> list[sqlite3.Row]:
     return _movimenti(conn, dal, al, **filtri)
 
 
-def _movimenti_vecchio(conn, dal: str, al: str, *, tipo: str | None = None,
-                       categoria_id: int | None = None, solo_da_pagare: bool = False) -> list[sqlite3.Row]:
-    sql = ("SELECT m.*, c.nome AS categoria, c.gruppo, co.numero AS commessa FROM movimenti_bilancio m "
-           "JOIN categorie_bilancio c ON c.id = m.categoria_id "
-           "LEFT JOIN commesse co ON co.id = m.commessa_id WHERE m.data BETWEEN ? AND ? ")
-    par: list = [dal, al]
-    if tipo:
-        sql += "AND m.tipo = ? "
-        par.append(tipo)
-    if categoria_id:
-        sql += "AND m.categoria_id = ? "
-        par.append(categoria_id)
-    if solo_da_pagare:
-        sql += "AND m.pagato = 0 "
-    return conn.execute(sql + "ORDER BY m.data, m.id", par).fetchall()
-
-
 def totali(righe) -> dict:
     e = sum(r["importo"] for r in righe if r["tipo"] == "entrata")
     u = sum(r["importo"] for r in righe if r["tipo"] == "uscita")
