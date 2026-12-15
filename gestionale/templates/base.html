@@ -138,6 +138,19 @@
   @media (min-width:1300px) { body:not(.ps-chiuso) main { margin-left:max(264px, calc((100vw - 1200px) / 2)); } }
   @media (max-width:1299px) { body:not(.ps-chiuso) .pannello-sx { box-shadow:0 8px 30px rgba(0,0,0,.25); } }
   @media print { .pannello-sx, .ps-linguetta { display:none !important; } }
+  /* telefono: menu su una seconda riga che scorre, pannello a scomparsa più discreto */
+  @media (max-width:700px) {
+    header { flex-wrap:wrap; height:auto; padding:8px 12px 0; gap:10px; }
+    header nav { order:3; width:100%; }
+    header nav a { padding:10px 6px; }
+    header .logo img { height:26px; }
+    main { padding:0 12px; margin:14px auto; }
+    h1 { font-size:21px; }
+    .card { overflow-x:auto; padding:14px; }
+    .ps-linguetta { top:auto; bottom:84px; padding:8px 5px; font-size:11px; opacity:.92; }
+    .pannello-sx { left:8px; right:8px; width:auto; top:110px; }
+    dialog.popup { width:96vw; }
+  }
 </style>
 </head>
 <body>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accesso</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#f3f5f8;
+         font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:#1d2733; }
+  .box { box-sizing:border-box; background:#fff; border-radius:14px; box-shadow:0 8px 30px rgba(0,0,0,.08); padding:30px 26px; width:min(340px, 88vw); text-align:center; }
+  .box img { height:34px; margin-bottom:18px; }
+  h1 { font-size:20px; margin:0 0 6px; } p { color:#6b7782; margin:0 0 18px; font-size:15px; }
+  input { width:100%; box-sizing:border-box; font-size:28px; letter-spacing:10px; text-align:center; padding:12px; border:1px solid #cfd6de; border-radius:10px; }
+  button { margin-top:14px; width:100%; padding:13px; font-size:17px; border:0; border-radius:10px; background:#1f4e79; color:#fff; }
+  .err { color:#b3261e; margin-top:10px; font-size:14px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <img src="{{ url_for('static', filename='logo_bci_pmi_scuro.png') }}" alt="BCI PMI">
+  {% if spento %}
+  <h1>Accesso dalla rete spento</h1>
+  <p>Accendilo sul PC del gestionale, in Impostazioni.</p>
+  {% else %}
+  <h1>Inserisci il PIN</h1>
+  <p>Lo trovi sul PC del gestionale, in Impostazioni.</p>
+  <form method="post"><input type="hidden" name="dopo" value="{{ dopo }}">
+    <input name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus required>
+    <button>Entra</button>
+    {% if errore %}<div class="err">{{ errore }}</div>{% endif %}
+  </form>
+  {% endif %}
+</div>
+</body>
+</html>

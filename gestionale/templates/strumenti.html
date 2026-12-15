@@ -121,6 +121,29 @@
   <p class="muto" style="font-size:13px;margin-top:10px">{{ n_storico }} eventi registrati. Chi ha fatto la modifica comparirà quando ci saranno gli accessi con password.</p>
 </div>
 {% elif sezione == 'sistema' %}
+<div class="card" id="rete">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <h2 style="margin:0">Accesso da telefono e altri PC</h2>
+    <form method="post" action="{{ url_for('impostazioni_sistema') }}">
+      {% if RETE.acceso %}<button name="rete" value="spegni" class="secondario">Spegni</button>{% else %}<button name="rete" value="accendi">Accendi</button>{% endif %}</form>
+  </div>
+  {% if RETE.acceso %}
+  <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin-top:12px">
+    {% if RETE.qr %}<div style="width:150px">{{ RETE.qr|safe }}</div>{% endif %}
+    <div>
+      {% if RETE.link %}<div class="muto">Dal telefono o da un altro PC, collegato allo stesso Wi-Fi:</div>
+      <div style="font-size:22px;font-weight:600;margin:4px 0 10px"><code>{{ RETE.link }}</code></div>{% else %}<div class="msg avviso">Questo PC non risulta collegato a una rete.</div>{% endif %}
+      <div class="muto">PIN da inserire la prima volta</div>
+      <div style="display:flex;gap:12px;align-items:center"><span style="font-size:26px;letter-spacing:6px;font-weight:700">{{ RETE.pin }}</span>
+        <form method="post" action="{{ url_for('impostazioni_sistema') }}"><button name="rete" value="pin" class="link" onclick="return confirm('Creare un nuovo PIN? Chi è già collegato dovrà inserirlo di nuovo.')">cambia PIN</button></form></div>
+      {% if not RETE.in_ascolto %}<div class="msg avviso" style="margin-top:10px">Chiudi la finestra nera del gestionale e riaprilo per attivarlo.</div>{% endif %}
+    </div>
+  </div>
+  <p class="muto" style="font-size:13px;margin:12px 0 0">Se Windows chiede il permesso per il firewall, scegli "Consenti" sulle reti private.</p>
+  {% else %}
+  <p class="muto" style="margin:8px 0 0">Spento: il gestionale si apre solo da questo PC.</p>
+  {% endif %}
+</div>
 <div class="card">
   <h2>Cartelle del gestionale</h2>
   <p class="muto">Tutto sta dentro la cartella del programma: per spostarlo su un altro PC basta copiarla intera.</p>

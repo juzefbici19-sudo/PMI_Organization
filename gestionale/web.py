@@ -10,13 +10,14 @@ import webbrowser
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from flask import (Flask, flash, g, redirect, render_template, request, send_file,
+from flask import (Flask, flash, g, redirect, render_template, request, send_file, session,
                    url_for)
 
 from . import bilancio as b
 from . import dipendenti as dp
 from . import archivio_db as adb
 from . import delta
+from . import rete
 from . import commesse as cm
 from . import preventivi as pv
 from . import fatture as fa
@@ -38,10 +39,29 @@ FAMIGLIE = ["profilo", "accessorio", "guarnizione", "riempimento", "altro"]
 UM = ["pz", "m", "m2", "kg", "barre"]
 
 
+def _chiave_sessioni(percorso_db: str) -> str:
+    """Chiave segreta dei cookie, diversa per ogni installazione (serve con l'accesso dalla rete)."""
+    import secrets
+    if percorso_db == ":memory:":
+        return secrets.token_hex(32)
+    f = Path(percorso_db).resolve().parent / ".chiave_sessioni"
+    try:
+        if f.exists() and len(f.read_text().strip()) >= 32:
+            return f.read_text().strip()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        chiave = secrets.token_hex(32)
+        f.write_text(chiave)
+        return chiave
+    except OSError:
+        return secrets.token_hex(32)
+
+
 def crea_app(percorso_db: str | Path | None = None) -> Flask:
     app = Flask(__name__)
-    app.secret_key = "gestionale-locale"
     app.config["DB"] = str(percorso_db or DB_PREDEFINITO)
+    app.secret_key = _chiave_sessioni(app.config["DB"])
+    from datetime import timedelta
+    app.permanent_session_lifetime = timedelta(days=30)
     # I percorsi dei file si salvano relativi alla cartella del programma (quella che contiene dati\),
     # cosi' restano validi se la cartella si sposta, su un altro PC o in un eseguibile.
     archivio = Path(app.config["DB"]).resolve().parent / "archivio_file" if app.config["DB"] != ":memory:" \
@@ -1003,6 +1023,26 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     @app.route("/impostazioni/sistema", methods=["POST"])
     def impostazioni_sistema():
         f = request.form
+        if f.get("rete"):
+            c = db()
+            if f["rete"] == "accendi":
+                if not fa.impostazione(c, "rete_pin"):
+                    fa.imposta(c, "rete_pin", rete.nuovo_pin())
+                fa.imposta(c, "accesso_rete", "1")
+                if app.config.get("AVVIA_RETE") and not rete.avvia(app):
+                    fa.imposta(c, "accesso_rete", "0")
+                    flash(rete.errore(), "errore")
+                else:
+                    flash("Accesso dalla rete acceso.", "ok")
+            elif f["rete"] == "spegni":
+                fa.imposta(c, "accesso_rete", "0")
+                rete.ferma()
+                flash("Accesso dalla rete spento: il gestionale si apre solo da questo PC.", "ok")
+            elif f["rete"] == "pin":
+                fa.imposta(c, "rete_pin", rete.nuovo_pin())
+                flash("Nuovo PIN: i telefoni e i PC già collegati dovranno inserirlo di nuovo.", "ok")
+            c.commit()
+            return redirect(url_for("strumenti", sezione="sistema") + "#rete")
         if "assistenza_email" in f:
             fa.imposta(db(), "assistenza_email", f.get("assistenza_email", "").strip())
             fa.imposta(db(), "assistenza_telefono", f.get("assistenza_telefono", "").strip())
@@ -1832,6 +1872,50 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return render_template("clienti.html", righe=righe)
 
     # ------------------------------------------------- strumenti: database
+    def _info_rete(c):
+        acceso = fa.impostazione(c, "accesso_rete") == "1"
+        url = rete.link()
+        return {"acceso": acceso, "in_ascolto": rete.attivo() or not app.config.get("AVVIA_RETE"),
+                "link": url, "pin": fa.impostazione(c, "rete_pin"),
+                "qr": rete.qr_svg(url) if acceso and url else None}
+
+    def _pin_versione(c) -> str:
+        import hashlib
+        return hashlib.sha256((app.secret_key + fa.impostazione(c, "rete_pin")).encode()).hexdigest()[:16]
+
+    @app.before_request
+    def _controllo_rete():
+        if not rete.da_fuori(request.remote_addr):
+            return None
+        if request.endpoint == "static":
+            return None
+        c = db()
+        if fa.impostazione(c, "accesso_rete") != "1":
+            return render_template("accesso.html", spento=True), 403
+        if session.get("rete") == _pin_versione(c) or request.endpoint == "accesso":
+            return None
+        return redirect(url_for("accesso", dopo=request.full_path.rstrip("?") if request.method == "GET" else "/"))
+
+    @app.route("/accesso", methods=["GET", "POST"])
+    def accesso():
+        c = db()
+        errore = ""
+        dopo = request.values.get("dopo") or "/"
+        if not dopo.startswith("/") or dopo.startswith("//"):
+            dopo = "/"
+        if request.method == "POST":
+            ip = request.remote_addr or ""
+            if rete.troppi_tentativi(ip):
+                errore = "Troppi tentativi: riprova tra qualche minuto."
+            elif request.form.get("pin", "").strip() == fa.impostazione(c, "rete_pin") and fa.impostazione(c, "rete_pin"):
+                session.permanent = True
+                session["rete"] = _pin_versione(c)
+                return redirect(dopo)
+            else:
+                rete.tentativo_sbagliato(ip)
+                errore = "PIN sbagliato."
+        return render_template("accesso.html", errore=errore, dopo=dopo)
+
     def _cartella_dati() -> Path:
         if app.config["DB"] == ":memory:":
             if "tmp" not in condivisa:
@@ -1861,6 +1945,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
                                aliquote_iva=pv.aliquote(c, tutte=True),
                                n_copie=fa.impostazione(c, "copie_automatiche", "14"),
+                               RETE=_info_rete(c) if sezione == "sistema" else None,
                                logo_personale=bool(_logo_file() and _logo_file().exists()),
                                cartelle=_cartelle_sistema(),
                                uso_aliquote={r[0]: r[1] for r in c.execute(
@@ -2069,6 +2154,13 @@ def main():
         time.sleep(4)
         return
     app = crea_app()
+    app.config["AVVIA_RETE"] = True
+    c = connetti(app.config["DB"])
+    try:
+        if fa.impostazione(c, "accesso_rete") == "1" and rete.avvia(app):
+            print(f"Accesso dalla rete acceso: dal telefono apri {rete.link()} (PIN in Impostazioni)")
+    finally:
+        c.close()
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     print(f"Gestionale avviato: {url}\nPer chiudere, chiudi questa finestra.")
     app.run(host="127.0.0.1", port=8765, debug=False)

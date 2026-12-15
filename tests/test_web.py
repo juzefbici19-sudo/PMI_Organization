@@ -301,3 +301,25 @@ def test_elimina_fornitore_con_i_suoi_prodotti(tmp_path):
     rest = {x["codice"]: x for x in c.execute("SELECT a.codice, a.attivo, f.nome FROM articoli a LEFT JOIN fornitori f ON f.id = a.fornitore_id")}
     assert set(rest) == {"B", "C"} and rest["B"]["nome"] == "Pluto" and rest["C"]["attivo"] == 0
     assert c.execute("SELECT COUNT(*) FROM prezzi").fetchone()[0] == 1
+
+
+def test_accesso_dalla_rete_con_pin(tmp_path):
+    app = crea_app(tmp_path / "dati" / "g.db")
+    locale = app.test_client()
+    fuori = app.test_client()
+    fuori.environ_base["REMOTE_ADDR"] = "192.168.1.50"
+    assert fuori.get("/").status_code == 403                       # spento di base
+    assert "Accendi" in locale.get("/impostazioni/sistema").get_data(as_text=True)
+    locale.post("/impostazioni/sistema", data={"rete": "accendi"})
+    c = connetti(tmp_path / "dati" / "g.db")
+    pin = c.execute("SELECT valore FROM impostazioni WHERE chiave = 'rete_pin'").fetchone()[0]
+    assert len(pin) == 6 and pin in locale.get("/impostazioni/sistema").get_data(as_text=True)
+    r = fuori.get("/fatture")
+    assert r.status_code == 302 and "/accesso" in r.headers["Location"]
+    assert "PIN sbagliato" in fuori.post("/accesso", data={"pin": "000000" if pin != "000000" else "111111"}).get_data(as_text=True)
+    r = fuori.post("/accesso", data={"pin": pin, "dopo": "/fatture"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/fatture")
+    assert fuori.get("/fatture").status_code == 200
+    locale.post("/impostazioni/sistema", data={"rete": "pin"})          # nuovo PIN: va reinserito
+    assert fuori.get("/fatture").status_code == 302
+    assert (tmp_path / "dati" / ".chiave_sessioni").exists()
