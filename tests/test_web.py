@@ -185,4 +185,4 @@ def test_nome_ditta_nella_barra(client):
     assert b'alt="BCI PMI"' in client.get("/").data
     client.post("/fatture/ditta", data={"ditta_nome_breve": "SBF Serramenti", "torna": "/strumenti"})
     pagina = client.get("/").data.decode()
-    assert '<span class="nome-ditta">SBF Serramenti</span>' in pagina
+    assert '<span class="nome-ditta">SBF Serramenti</span>' in pagina and 'alt="SBF Serramenti"' not in pagina
