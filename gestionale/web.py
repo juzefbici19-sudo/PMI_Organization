@@ -1753,7 +1753,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                            aggiorna_prezzi=bool(f.get("aggiorna_prezzi")), crea_articoli=bool(f.get("crea_articoli")),
                            carico_magazzino=f.get("carico_magazzino") or None,
                            soggetto_id=int(f["soggetto_id"]) if f.get("soggetto_id") else None,
-                           gruppo_lavoro_id=int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None)
+                           gruppo_lavoro_id=int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None,
+                           tipo_spesa=(f.get("tipo_spesa") or "materiale") if tipo == "acquisto" else None,
+                           ricorrente=_ricorrente_da_form(f))
             if f.get("azione") == "salva":
                 # scelte del popup sui prezzi: aggiorna / non aggiornare / valore a mano
                 for idx, r in enumerate(dati["righe"]):
@@ -1801,6 +1803,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     parti.append(f"{esito['carichi']} carichi in magazzino")
                 if esito.get("collegata"):
                     parti.append("collegata alla fattura che cita")
+                if esito.get("ricorrente"):
+                    parti.append("spesa ricorrente " + ("creata" if esito.get("ricorrente_nuova") else "aggiornata"))
                 if riattivati:
                     parti.append("riattivat" + ("o " if len(riattivati) == 1 else "i ") + ", ".join(riattivati))
                 flash(", ".join(parti) + ".", "ok")
@@ -1841,9 +1845,39 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                coda=attesa["coda"], verifica=verifica, op=voce.get("opzioni") or {},
                                aggiorna_esistente=voce.get("aggiorna_esistente", False),
                                riattiva_scelti=voce.get("riattiva", []), collega_scelta=voce.get("collega"),
-                               TIPI_COLLEGAMENTO=fa.TIPI_COLLEGAMENTO,
+                               TIPI_COLLEGAMENTO=fa.TIPI_COLLEGAMENTO, TIPI_SPESA=fa.TIPI_SPESA, FREQUENZE=b.FREQUENZE,
                                categorie=b.categorie(c), commesse=commesse_elenco,
                                TIPI_DOC=fa.TIPI_DOCUMENTO, unita=fa.unita)
+
+    def _ricorrente_da_form(f) -> dict | None:
+        """Spesa generale: 'id:N' conferma la ricorrente N, 'nuova' la crea ogni ric_frequenza mesi."""
+        v = f.get("ricorrente") or ""
+        if v.startswith("id:"):
+            return {"id": int(v[3:])}
+        if v == "nuova":
+            return {"nuova": True, "frequenza": int(f.get("ric_frequenza") or 1)}
+        return None
+
+    @app.route("/fatture/<int:fid>/tipo-spesa", methods=["POST"])
+    def fattura_tipo_spesa(fid):
+        c = db()
+        f = request.form
+        try:
+            e = fa.cambia_tipo_spesa(c, fid, f.get("tipo_spesa") or "materiale",
+                                     categoria_id=int(f["categoria_id"]) if f.get("categoria_id") else None,
+                                     ricorrente=_ricorrente_da_form(f))
+        except ValueError as err:
+            flash(str(err), "errore")
+            return redirect(url_for("fattura", fid=fid))
+        parti = [f"Ora è: {fa.TIPI_SPESA[f.get('tipo_spesa') or 'materiale'].lower()}"]
+        if e["prezzi"] or e["carichi"]:
+            parti.append(f"tolti {e['prezzi']} prezzi e {e['carichi']} carichi di magazzino")
+        if e["ricorrente"]:
+            parti.append("spesa ricorrente " + ("aggiornata" if (f.get("ricorrente") or "").startswith("id:") else "creata"))
+        if e["stime"]:
+            parti.append(f"{e['stime']} stime sostituite dall'importo vero")
+        flash(", ".join(parti) + ".", "ok")
+        return redirect(url_for("fattura", fid=fid))
 
     @app.route("/fatture/anteprima/<token>/annulla", methods=["POST"])
     def fattura_annulla(token):
@@ -1863,7 +1897,18 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         if testa is None:
             return redirect(url_for("fatture"))
         catena = fa.catena(c, fid)
-        return render_template("fattura.html", fa=testa, righe=righe, scad=scad, TIPI_DOC=fa.TIPI_DOCUMENTO,
+        spesa = ric = None
+        if testa["tipo"] == "acquisto":
+            spesa = fa.riconosci_spesa({"cedente": {"nome": testa["controparte"]}, "righe": [dict(r) for r in righe]})
+            ric = fa.ricorrente_per(c, testa["controparte"], testa["categoria_id"])
+            legata = c.execute("SELECT v.* FROM movimenti_bilancio m JOIN voci_ricorrenti v ON v.id = m.ricorrente_id "
+                               "WHERE m.fattura_id = ? LIMIT 1", (fid,)).fetchone()
+            spesa["legata"] = legata
+            car = testa["caricamento_id"] or 0
+            spesa["prezzi"] = c.execute("SELECT COUNT(*) FROM prezzi WHERE caricamento_id = ?", (car,)).fetchone()[0]
+            spesa["carichi"] = c.execute("SELECT COUNT(*) FROM movimenti WHERE caricamento_id = ?", (car,)).fetchone()[0]
+        return render_template("fattura.html", spesa=spesa, ricorrente=ric, TIPI_SPESA=fa.TIPI_SPESA,
+                               FREQUENZE=b.FREQUENZE, categorie=b.categorie(c), fa=testa, righe=righe, scad=scad, TIPI_DOC=fa.TIPI_DOCUMENTO,
                                file_ok=_file_archiviato(testa["file_percorso"]) is not None,
                                coll=fa.collegamenti(c, fid), catena=catena, TIPI_COLLEGAMENTO=fa.TIPI_COLLEGAMENTO,
                                totale_lavoro=sum(fa.segno(x) * (x["imponibile"] or 0) for x in catena),

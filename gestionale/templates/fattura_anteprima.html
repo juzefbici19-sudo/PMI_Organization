@@ -103,6 +103,19 @@
     <div class="muto" style="font-size:12px;margin-top:4px">Se qui sotto non scegli una commessa, prende quella della fattura citata.</div></div>
   {% endif %}
   {% set op_ok = op if op else {'registra_bilancio': True, 'aggiorna_prezzi': True, 'crea_articoli': True} %}
+  {% if tipo == 'acquisto' and an.spesa %}{% set ts = op.tipo_spesa or an.spesa.tipo %}
+  <div class="scelta-tipo">{% for k, v in TIPI_SPESA.items() %}<label><input type="radio" name="tipo_spesa" value="{{ k }}" {{ 'checked' if k == ts }}><span>{{ v }}</span></label>{% endfor %}</div>
+  <div class="muto" style="font-size:12px;margin:-4px 0 8px">{% if an.spesa.ricordato %}Come l'ultima fattura di questo fornitore.{% elif an.spesa.tipo == 'generale' %}Riconosciuta: {{ (an.spesa.categoria or 'spesa generale')|lower }}{% if an.spesa.frequenza > 1 %}, {{ FREQUENZE[an.spesa.frequenza]|lower }}{% endif %}. Niente magazzino né prezzi.{% endif %}</div>
+  <fieldset data-gen>{% set rsel = op.ricorrente if op else none %}
+    {% if an.ricorrente %}
+    <p><label class="riga"><input type="checkbox" name="ricorrente" value="id:{{ an.ricorrente.id }}" {{ 'checked' if not op or rsel }}> Conferma la spesa ricorrente <b>{{ an.ricorrente.descrizione }}</b></label></p>
+    {% for st in an.stime %}<p style="margin:2px 0 2px 24px"><label class="riga"><input type="checkbox" name="collega_movimento" value="{{ st.id }}" checked> sostituisce la stima di {{ st.importo|euro }} del {{ st.data|data }}</label></p>{% endfor %}
+    {% else %}
+    <p><label class="riga"><input type="checkbox" name="ricorrente" value="nuova" {{ 'checked' if not op or rsel }}> Aggiungila alle spese ricorrenti,
+      <select name="ric_frequenza" style="padding:3px 6px;font-size:13px">{% for n, nome in FREQUENZE.items() %}<option value="{{ n }}" {{ 'selected' if n == ((rsel or {}).frequenza or an.spesa.frequenza) }}>{{ nome|lower }}</option>{% endfor %}</select></label></p>
+    {% endif %}
+  </fieldset>
+  {% endif %}
   <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="registra_bilancio" value="1" {{ 'checked' if op_ok.registra_bilancio }}> Metti le scadenze nel Bilancio come {{ 'uscite da pagare' if tipo == 'acquisto' else 'entrate da incassare' }}</label></p>
   <p><label>Categoria del Bilancio<select name="categoria_id">
     {% for tp, nome_tp in [('uscita', 'Uscite'), ('entrata', 'Entrate')] %}<optgroup label="{{ nome_tp }}">
@@ -111,10 +124,10 @@
   <p><label>Gruppo di lavoro{% with gsel=op.gruppo_lavoro_id, vuoto='– (dalla commessa o da assegnare)' %}{% include "_select_gruppo.html" %}{% endwith %}</label></p>
   <p><label>Commessa (facoltativa)<input name="commessa" list="lista_comm" value="{{ op.commessa or '' }}" placeholder="es. 2421/2026"></label></p>
   <datalist id="lista_comm">{% for cm in commesse %}<option value="{{ cm.numero }}">{% endfor %}</datalist>
-  {% if tipo == 'acquisto' %}
+  {% if tipo == 'acquisto' %}<fieldset data-mat>
   <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="aggiorna_prezzi" value="1" {{ 'checked' if op_ok.aggiorna_prezzi }}> Proponi l'aggiornamento dei prezzi d'acquisto</label></p>
   <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="crea_articoli" value="1" {{ 'checked' if op_ok.crea_articoli }}> Crea gli articoli che non ci sono ancora</label></p>
-  {% endif %}
+  </fieldset>{% endif %}
 </div>
 </div>
 
@@ -130,6 +143,7 @@
 
 {% if verifica %}
 {% set cat_sel = (categorie|selectattr('id', 'equalto', op.categoria_id)|first) if op.categoria_id else None %}
+{% set generale = op.tipo_spesa == 'generale' %}
 <dialog class="popup" id="popup">
   <div class="testa">Passo 2 · Controlla cosa cambia, poi OK per salvare</div>
   <div class="corpo">
@@ -148,7 +162,13 @@
       <p><b>{{ an.anagrafica.nome }}</b>: già in anagrafica, dati uguali. Nessuna modifica.</p>
     {% endif %}
 
-    {% if tipo == 'acquisto' %}
+    {% if generale %}
+    <h2 style="margin-top:16px">Spesa generale</h2>
+    <p>Non tocca magazzino, prezzi e articoli.{% if op.ricorrente and op.registra_bilancio %}
+      {% if op.ricorrente.id %} Conferma la spesa ricorrente <b>{{ an.ricorrente.descrizione if an.ricorrente else '' }}</b> con l'importo vero.
+      {% else %} Crea la spesa ricorrente <b>{{ FREQUENZE[op.ricorrente.frequenza]|lower }}</b>: le prossime le stimo dagli importi veri.{% endif %}{% endif %}</p>
+    {% endif %}
+    {% if tipo == 'acquisto' and not generale %}
     <h2 style="margin-top:16px">Prezzi d'acquisto</h2>
     {% if an.prezzi %}
       <p class="muto">Articoli nuovi o con prezzo diverso da quello attuale di questo fornitore. Scegli per ogni riga, oppure per tutte:
@@ -170,14 +190,14 @@
     {% if an.simili and op.registra_bilancio %}
     <h2 style="margin-top:16px">Possibili doppioni nel Bilancio</h2>
     <p>Queste voci, inserite prima, sembrano la stessa spesa della fattura. Con la spunta vengono <b>sostituite</b> dalle scadenze della fattura (se erano già pagate, il pagamento resta):</p>
-    <table>{% for s in an.simili %}<tr><td><input type="checkbox" name="collega_movimento" value="{{ s.id }}" checked></td><td>{{ s.data|data }}</td><td>{{ s.descrizione or s.categoria }}</td><td class="muto">{{ s.controparte or '' }}</td><td class="n">{{ s.importo|euro }}</td><td>{{ 'pagata' if s.pagato else 'da pagare' }}</td></tr>{% endfor %}</table>
+    <table>{% for s in an.simili if s.id not in an.stime|map(attribute='id')|list %}<tr><td><input type="checkbox" name="collega_movimento" value="{{ s.id }}" checked></td><td>{{ s.data|data }}</td><td>{{ s.descrizione or s.categoria }}</td><td class="muto">{{ s.controparte or '' }}</td><td class="n">{{ s.importo|euro }}</td><td>{{ 'pagata' if s.pagato else 'da pagare' }}</td></tr>{% endfor %}</table>
     {% endif %}
     <h2 style="margin-top:16px">Bilancio</h2>
     {% if op.registra_bilancio and cat_sel %}
       <p>{{ 'Da pagare' if cat_sel.tipo == 'uscita' else 'Da incassare' }}, categoria <b>{{ cat_sel.nome }}</b>:
       {% for s in f.scadenze %}{{ s.importo|euro }} il {{ s.data|data }}{{ ', ' if not loop.last }}{% endfor %}</p>
     {% else %}<p class="muto">Niente nel Bilancio.</p>{% endif %}
-    {% if tipo == 'acquisto' %}{% set da_caricare = f.righe|selectattr('codice')|selectattr('quantita')|list %}
+    {% if tipo == 'acquisto' and not generale %}{% set da_caricare = f.righe|selectattr('codice')|selectattr('quantita')|list %}
     <h2 style="margin-top:16px">Magazzino</h2>
     {% if da_caricare %}<p>{{ da_caricare|length }} articoli con quantità. Con l'OK le quantità vengono caricate in:
       <select name="carico_magazzino"><option value="">Non caricare</option>{% for mg in magazzini %}<option {{ 'selected' if (op.carico_magazzino or (magazzini[0].codice if magazzini else '')) == mg.codice }} value="{{ mg.codice }}">{{ mg.codice }}</option>{% endfor %}{% if not magazzini %}<option value="SEDE" selected>SEDE (nuovo)</option>{% endif %}</select></p>
@@ -187,7 +207,7 @@
   <div class="piede">
     <button type="submit" form="annulla" class="secondario" style="color:var(--rosso);border-color:var(--rosso);margin-right:auto">Annulla tutto</button>
     <button type="button" class="secondario" onclick="document.getElementById('popup').close()">Torna indietro</button>
-    {% if not an.duplicata or aggiorna_esistente %}<button onclick="document.getElementById('azione').value='salva'">OK, {{ 'aggiorna' if an.duplicata else 'salva' }}{{ ' e carica il magazzino' if tipo == 'acquisto' }}</button>{% endif %}
+    {% if not an.duplicata or aggiorna_esistente %}<button onclick="document.getElementById('azione').value='salva'">OK, {{ 'aggiorna' if an.duplicata else 'salva' }}{{ ' e carica il magazzino' if tipo == 'acquisto' and not generale }}</button>{% endif %}
   </div>
 </dialog>
 <script>
@@ -196,5 +216,25 @@ function tutti(v){ document.querySelectorAll('select.scelta').forEach(function(s
 </script>
 {% endif %}
 </form>
+<style>
+.scelta-tipo{display:inline-flex;border:1px solid var(--bordo);border-radius:8px;overflow:hidden;margin-bottom:8px}
+.scelta-tipo label{display:block;margin:0;cursor:pointer}
+.scelta-tipo input{display:none}
+.scelta-tipo span{display:block;padding:7px 14px;font-size:14px;color:var(--testo)}
+.scelta-tipo input:checked+span{background:var(--blu);color:#fff}
+fieldset[data-gen],fieldset[data-mat]{border:0;padding:0;margin:0}
+label.riga{flex-direction:row;gap:8px;align-items:center;color:var(--testo)}
+</style>
+<script>
+document.querySelectorAll('.scelta-tipo').forEach(function(sc){
+  var form = sc.closest('form');
+  function aggiorna(){
+    var gen = (form.querySelector('input[name=tipo_spesa]:checked')||{}).value === 'generale';
+    form.querySelectorAll('fieldset[data-gen]').forEach(function(f){ f.disabled = !gen; f.style.display = gen ? '' : 'none'; });
+    form.querySelectorAll('fieldset[data-mat]').forEach(function(f){ f.disabled = gen; f.style.display = gen ? 'none' : ''; });
+  }
+  sc.addEventListener('change', aggiorna); aggiorna();
+});
+</script>
 <form id="annulla" method="post" action="{{ url_for('fattura_annulla', token=token) }}"></form>
 {% endblock %}

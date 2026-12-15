@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import calendar
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 # Categorie proposte all'avvio. Si possono rinominare, disattivare o aggiungere dall'app.
 CATEGORIE_PROPOSTE: list[tuple[str, str, str]] = [
@@ -201,6 +201,12 @@ def genera_ricorrenti(conn, anno: int, mese: int) -> int:
         mesi = (anno - inizio.year) * 12 + (mese - inizio.month)
         if mesi % v["frequenza"]:
             continue
+        dovuta = date.fromisoformat(_scadenza(anno, mese, v["giorno"]))
+        margine = timedelta(days=min(45, v["frequenza"] * 15))
+        if conn.execute("SELECT 1 FROM movimenti_bilancio WHERE ricorrente_id = ? AND fattura_id IS NOT NULL "
+                        "AND data BETWEEN ? AND ?", (v["id"], (dovuta - margine).isoformat(),
+                                                    (dovuta + margine).isoformat())).fetchone():
+            continue        # la bolletta vera di questo periodo e' gia' arrivata
         cat = conn.execute("SELECT tipo FROM categorie_bilancio WHERE id = ?",
                            (v["categoria_id"],)).fetchone()
         importo = stima_variabile(conn, v) if v["variabile"] else v["importo"]

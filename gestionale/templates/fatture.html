@@ -31,7 +31,7 @@
   <table><thead><tr><th>Data</th><th>Numero</th><th>Tipo</th><th>Fornitore / cliente</th><th class="n">Imponibile</th><th class="n">Totale</th><th>Scadenza</th><th>Stato</th><th>Commessa</th></tr></thead><tbody>
   {% for r in righe %}<tr>
     <td>{{ r.data|data }}</td><td><a href="{{ url_for('fattura', fid=r.id) }}"><b>{{ r.numero }}</b></a>{% if r.n_collegate %} <span class="suggerimento" data-tip="Collegata ad altre fatture dello stesso lavoro">🔗</span>{% endif %}</td>
-    <td>{{ 'Acquisto' if r.tipo=='acquisto' else 'Vendita' }}{% if r.tipo_documento != 'TD01' %}<div class="muto">{{ TIPI_DOC.get(r.tipo_documento, r.tipo_documento) }}</div>{% endif %}</td>
+    <td>{{ 'Acquisto' if r.tipo=='acquisto' else 'Vendita' }}{% if r.tipo_spesa == 'generale' %}<div class="muto">spesa generale</div>{% endif %}{% if r.tipo_documento != 'TD01' %}<div class="muto">{{ TIPI_DOC.get(r.tipo_documento, r.tipo_documento) }}</div>{% endif %}</td>
     <td>{{ r.controparte }}<div class="muto">{{ r.controparte_piva or '' }}</div></td>
     <td class="n">{{ (segno(r) * (r.imponibile or 0))|euro }}</td><td class="n"><b>{{ (segno(r) * (r.totale or 0))|euro }}</b></td>
     <td>{{ r.scadenza|data }}</td>

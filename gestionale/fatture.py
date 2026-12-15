@@ -576,6 +576,10 @@ def migra(conn: sqlite3.Connection) -> None:
     """)
     if "cf" not in {r[1] for r in conn.execute("PRAGMA table_info(fornitori)")}:
         conn.execute("ALTER TABLE fornitori ADD COLUMN cf TEXT")
+    # 'materiale' (va in magazzino/prezzi) o 'generale' (luce, acqua, affitto...): il fornitore ricorda l'ultima scelta
+    for tab in ("fatture", "fornitori"):
+        if "tipo_spesa" not in {r[1] for r in conn.execute(f"PRAGMA table_info({tab})")}:
+            conn.execute(f"ALTER TABLE {tab} ADD COLUMN tipo_spesa TEXT")
     conn.commit()
     precompila_ditta(conn)
 
@@ -740,8 +744,9 @@ def differenze_prezzi(righe: list[dict]) -> list[dict]:
     return out
 
 
-def categoria_proposta(conn, f: dict, tipo: str) -> int | None:
-    """Ultima categoria usata per la stessa controparte, altrimenti una ragionevole."""
+def categoria_proposta(conn, f: dict, tipo: str, spesa: dict | None = None) -> int | None:
+    """Ultima categoria usata per la stessa controparte, altrimenti una ragionevole
+    (per una spesa generale quella riconosciuta dalle parole: luce, affitto...)."""
     nota_credito = f.get("tipo_documento") == "TD04"
     contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
     r = conn.execute("SELECT categoria_id FROM fatture WHERE tipo = ? AND tipo_documento "
@@ -751,6 +756,9 @@ def categoria_proposta(conn, f: dict, tipo: str) -> int | None:
                      (tipo, contro.get("piva") or "-", contro.get("nome") or "-")).fetchone()
     if r:
         return r["categoria_id"]
+    if spesa and spesa.get("tipo") == "generale" and spesa.get("categoria"):
+        gruppo = next(g for _, c, g in _SPESE_GENERALI if c == spesa["categoria"])
+        return b._cat_id(conn, spesa["categoria"], "uscita", gruppo)
     if (tipo == "acquisto") != nota_credito:      # uscita
         if tipo == "acquisto":
             kg = sum(x.get("importo") or 0 for x in f["righe"] if unita(x.get("um")) == "kg")
@@ -785,8 +793,13 @@ def analizza(conn, f: dict, tipo: str | None = None, soggetto_id: int | None = N
             r["prezzo_attuale"] = dict(p) if p else None
         r["aggiorna"] = bool(tipo == "acquisto" and r.get("codice") and r.get("quantita")
                                  and r.get("prezzo") is not None)
-    return {"tipo": tipo, "controparte": contro, "fornitore": forn,
-            "categoria_id": categoria_proposta(conn, f, tipo),
+    spesa = tipo_spesa_proposto(conn, f, tipo)
+    cat_id = categoria_proposta(conn, f, tipo, spesa)
+    ric = ricorrente_per(conn, contro.get("nome"), cat_id) if spesa else None
+    return {"tipo": tipo, "controparte": contro, "fornitore": forn, "spesa": spesa, "ricorrente": ric,
+            "stime": stime_da_sostituire(conn, ric["id"], [x.get("data") for x in f.get("scadenze") or []]
+                                         + [f.get("data")]) if ric else [],
+            "categoria_id": cat_id,
             "duplicata": duplicata(conn, f, tipo),
             "citata": citata(conn, f, tipo),
             "anagrafica": differenze_anagrafica(conn, tipo, contro, soggetto_id),
@@ -805,13 +818,18 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
           aggiorna_anagrafica: bool = False, soggetto_id: int | None = None,
           file_percorso: str | None = None, note: str | None = None,
           sostituisci_id: int | None = None, gruppo_lavoro_id: int | None = None,
-          sostituisci_movimenti: list[int] | None = None, collega: dict | None = None) -> dict:
+          sostituisci_movimenti: list[int] | None = None, collega: dict | None = None,
+          tipo_spesa: str | None = None, ricorrente: dict | None = None) -> dict:
     """Salva la fattura e la collega a Bilancio, prezzi fornitore, magazzino e commessa.
     Ogni riga con 'aggiorna' = True aggiorna il prezzo (e crea l'articolo se manca).
     Con sostituisci_id la fattura gia' in archivio viene aggiornata con questi dati:
     i pagamenti gia' fatti restano segnati sulle scadenze con la stessa data."""
     if tipo not in ("acquisto", "vendita"):
         raise ValueError("Tipo fattura non valido")
+    if tipo != "acquisto":
+        tipo_spesa = None
+    if tipo_spesa == "generale":    # bolletta, affitto...: niente prezzi, articoli, magazzino
+        aggiorna_prezzi, crea_articoli, carico_magazzino = False, False, None
     if not f.get("numero") or not f.get("data"):
         raise ValueError("Numero e data della fattura sono obbligatori.")
     pagati: dict[str, str] = {}
@@ -855,13 +873,15 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
             "INSERT INTO fatture (tipo, tipo_documento, numero, data, controparte, controparte_piva, "
             "controparte_cf, controparte_indirizzo, fornitore_id, cliente_id, commessa_id, categoria_id, "
             "imponibile, imposta, totale, ddt, formato, file_nome, file_sha256, file_percorso, "
-            "caricamento_id, note, gruppo_lavoro_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "caricamento_id, note, gruppo_lavoro_id, tipo_spesa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (tipo, f.get("tipo_documento") or "TD01", f["numero"].strip(), f["data"],
              contro.get("nome"), contro.get("piva"), contro.get("cf"), contro.get("indirizzo"),
              fid_forn, cliente_id, commessa_id, categoria_id, f.get("imponibile"), f.get("imposta"),
              f.get("totale"), ", ".join(f.get("ddt") or []) or None, f.get("formato") or "Manuale",
              f.get("file_nome"), f.get("file_sha256"), file_percorso, car, note,
-             gruppo_lavoro_id)).lastrowid
+             gruppo_lavoro_id, tipo_spesa)).lastrowid
+        if tipo_spesa and fid_forn:
+            conn.execute("UPDATE fornitori SET tipo_spesa = ? WHERE id = ?", (tipo_spesa, fid_forn))
         nome_forn = conn.execute("SELECT nome FROM fornitori WHERE id = ?",
                                  (fid_forn,)).fetchone()["nome"] if fid_forn else None
         for r in f["righe"]:
@@ -937,6 +957,9 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
             esito["scadenze"] += 1
         from .gestione import imposta_imponibile_fatture
         imposta_imponibile_fatture(conn, fid)
+        if tipo_spesa == "generale" and ricorrente and registra_bilancio:
+            esito["ricorrente"] = _lega_ricorrente(conn, fid, ricorrente, categoria_id, contro.get("nome"), f["data"])
+            esito["ricorrente_nuova"] = not ricorrente.get("id")
         if pagati:
             esito["avvisi"].append("Alcuni pagamenti già registrati avevano una scadenza che non c'è più: "
                                    "controlla le scadenze di questa fattura nel Bilancio.")
@@ -958,6 +981,168 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
         conn.rollback()
         raise
     esito["id"] = fid
+    return esito
+
+
+# ===================================================================== spesa generale o materiale
+
+TIPI_SPESA = {"materiale": "Acquisto materiale", "generale": "Spesa generale"}
+
+# parole che fanno pensare a una spesa generale -> (categoria, gruppo) del Bilancio
+_SPESE_GENERALI = [
+    (r"energia elettrica|\belettric|\bluce\b|\bkwh\b|\benel\b|\bpod\b", "Energia elettrica", "Utenze"),
+    (r"\bgas\b|\bmetano\b|\bsmc\b|\bpdr\b", "Gas / riscaldamento", "Utenze"),
+    (r"acquedott|servizio idrico|\bacqua\b|depurazion|fognatur", "Acqua", "Utenze"),
+    (r"telefon|\binternet\b|\bfibra\b|\btim\b|vodafone|fastweb|wind ?tre|iliad|telecom|\bsim\b", "Telefono e internet", "Utenze"),
+    (r"locazion|affitto|canone di loc|pigione", "Affitto", "Spese fisse sede"),
+    (r"\btari\b|rifiuti urbani", "Rifiuti (TARI)", "Spese fisse sede"),
+    (r"assicuraz|polizza|premio assic", "Assicurazione RC aziendale", "Servizi e amministrazione"),
+    (r"carburant|gasolio|benzina|\bdiesel\b", "Carburante", "Veicoli"),
+    (r"software|abbonament|licenz|hosting|\bdominio\b|\bcloud\b", "Software e abbonamenti", "Servizi e amministrazione"),
+    (r"commercialist|consulenz|tenuta contabil|elaborazione (paghe|cedolini)", "Commercialista / consulenze",
+     "Servizi e amministrazione"),
+]
+_UM_SERVIZI = {"", "kwh", "kw", "smc", "mc", "m3", "gg", "giorni", "mese", "mesi", "anno", "nr mesi", "ore", "h"}
+_PERIODO = re.compile(r"(?:data inizio:?|dal)\s*(\d{2}/\d{2}/\d{4}).{0,40}?(?:data fine:?|al)\s*(\d{2}/\d{2}/\d{4})", re.I)
+
+
+def riconosci_spesa(f: dict) -> dict:
+    """Guarda fornitore e righe: e' una spesa generale (bolletta, affitto...) o un acquisto di materiale?
+    Ritorna {'tipo': 'generale'|'materiale', 'categoria': nome o None, 'frequenza': mesi}."""
+    nome = (f.get("cedente") or {}).get("nome") or ""
+    righe = [r for r in f.get("righe") or [] if r.get("descrizione") or r.get("codice")]
+    testo = " ".join(r.get("descrizione") or "" for r in righe)
+    punti: dict[str, int] = {}
+    for regola, cat, _ in _SPESE_GENERALI:
+        n = len(re.findall(regola, testo, re.I)) + 5 * len(re.findall(regola, nome, re.I))
+        if n:
+            punti[cat] = punti.get(cat, 0) + n
+    # righe di merce: quantita' con un'unita' "da magazzino" (pz, kg, mq...), non kWh, Smc, giorni
+    merce = sum(1 for r in righe if r.get("quantita") and (r.get("codice") or (
+        (r.get("um") or "").strip().lower().rstrip(".") not in _UM_SERVIZI)))
+    materiale = bool(righe) and merce / len(righe) > 0.3
+    categoria = max(punti, key=punti.get) if punti else None
+    # righe di materiale con codice e quantita': conta solo un nome del fornitore molto chiaro
+    if materiale and not any(re.search(r, nome, re.I) for r, _, _ in _SPESE_GENERALI):
+        categoria = None
+    return {"tipo": "generale" if categoria else "materiale", "categoria": categoria,
+            "frequenza": frequenza_spesa(f)}
+
+
+def frequenza_spesa(f: dict) -> int:
+    """Ogni quanti mesi arriva: dal periodo scritto nelle righe (es. 01/09 - 31/10 = bimestrale)."""
+    inizi, fini = [], []
+    for r in f.get("righe") or []:
+        for a, z in _PERIODO.findall(r.get("descrizione") or ""):
+            try:
+                inizi.append(datetime.strptime(a, "%d/%m/%Y").date())
+                fini.append(datetime.strptime(z, "%d/%m/%Y").date())
+            except ValueError:
+                pass
+    if not inizi:
+        return 1
+    mesi = max(1, round(((max(fini) - min(inizi)).days + 1) / 30.4))
+    return min(b.FREQUENZE, key=lambda k: abs(k - mesi))
+
+
+def tipo_spesa_proposto(conn, f: dict, tipo: str) -> dict | None:
+    """Solo per gli acquisti: prima la scelta fatta l'ultima volta per lo stesso fornitore, poi le parole."""
+    if tipo != "acquisto":
+        return None
+    prop = riconosci_spesa(f)
+    forn = trova_fornitore(conn, f["cedente"])
+    if forn is not None and forn["tipo_spesa"]:
+        prop["ricordato"] = True
+        prop["tipo"] = forn["tipo_spesa"]
+    else:
+        prop["ricordato"] = False
+    return prop
+
+
+def ricorrente_per(conn, controparte: str | None, categoria_id: int | None):
+    """La spesa ricorrente che questa fattura conferma: stesso fornitore, altrimenti stessa categoria senza fornitore."""
+    if controparte:
+        r = conn.execute("SELECT * FROM voci_ricorrenti WHERE attiva = 1 AND lower(trim(controparte)) = "
+                         "lower(trim(?)) ORDER BY id DESC LIMIT 1", (controparte,)).fetchone()
+        if r:
+            return r
+    if categoria_id:
+        return conn.execute("SELECT * FROM voci_ricorrenti WHERE attiva = 1 AND categoria_id = ? AND "
+                            "COALESCE(controparte, '') = '' ORDER BY id DESC LIMIT 1", (categoria_id,)).fetchone()
+    return None
+
+
+def stime_da_sostituire(conn, rid: int, date_rif: list[str]) -> list[dict]:
+    """Le uscite previste (stime) della ricorrente vicine alle scadenze della fattura: la fattura le sostituisce."""
+    date_ok = [date.fromisoformat(d) for d in date_rif if d]
+    if not date_ok:
+        return []
+    from datetime import timedelta
+    dal = (min(date_ok) - timedelta(days=45)).isoformat()
+    al = (max(date_ok) + timedelta(days=45)).isoformat()
+    return [dict(r) for r in conn.execute(
+        "SELECT m.*, c.nome AS categoria FROM movimenti_bilancio m LEFT JOIN categorie_bilancio c "
+        "ON c.id = m.categoria_id WHERE m.ricorrente_id = ? AND m.fattura_id IS NULL AND m.data BETWEEN ? AND ? "
+        "ORDER BY m.data", (rid, dal, al))]
+
+
+def _lega_ricorrente(conn, fid: int, ricorrente: dict, categoria_id: int | None, contro_nome: str | None,
+                     fattura_data: str) -> int | None:
+    """Collega le uscite della fattura alla spesa ricorrente (o la crea). Le uscite diventano importi veri,
+    cosi' la stima delle prossime bollette impara. Non salva: lo fa chi chiama."""
+    rid = ricorrente.get("id")
+    movs = conn.execute("SELECT id, data, importo FROM movimenti_bilancio WHERE fattura_id = ? ORDER BY data",
+                        (fid,)).fetchall()
+    if not rid:
+        if not ricorrente.get("nuova") or not categoria_id or not movs:
+            return None
+        prima = date.fromisoformat(movs[0]["data"])
+        cat = conn.execute("SELECT nome FROM categorie_bilancio WHERE id = ?", (categoria_id,)).fetchone()
+        rid = conn.execute(
+            "INSERT INTO voci_ricorrenti (descrizione, categoria_id, importo, frequenza, giorno, dal, "
+            "controparte, variabile) VALUES (?,?,?,?,?,?,?,1)",
+            (f"{cat['nome'] if cat else 'Spesa'} – {contro_nome or ''}".strip(" –"), categoria_id,
+             round(sum(m["importo"] for m in movs), 2), int(ricorrente.get("frequenza") or 1),
+             prima.day, prima.replace(day=1).isoformat(), contro_nome)).lastrowid
+    for m in movs:
+        conn.execute("UPDATE movimenti_bilancio SET ricorrente_id = ?, da_confermare = 0 WHERE id = ? AND NOT EXISTS "
+                     "(SELECT 1 FROM movimenti_bilancio x WHERE x.ricorrente_id = ? AND x.data = ? AND x.id <> ?)",
+                     (rid, m["id"], rid, m["data"], m["id"]))
+    return rid
+
+
+def cambia_tipo_spesa(conn, fid: int, tipo_spesa: str, *, categoria_id: int | None = None,
+                      ricorrente: dict | None = None) -> dict:
+    """Riclassifica una fattura gia' in archivio. Diventando spesa generale perde prezzi e carichi
+    di magazzino (gli articoli restano); con `ricorrente` aggiorna o crea la spesa ricorrente."""
+    if tipo_spesa not in TIPI_SPESA:
+        raise ValueError("Tipo di spesa non valido.")
+    fa = conn.execute("SELECT * FROM fatture WHERE id = ?", (fid,)).fetchone()
+    if fa is None or fa["tipo"] != "acquisto":
+        raise ValueError("Solo le fatture d'acquisto hanno un tipo di spesa.")
+    esito = {"prezzi": 0, "carichi": 0, "stime": 0, "ricorrente": None}
+    if tipo_spesa == "generale" and fa["caricamento_id"]:
+        esito["prezzi"] = conn.execute("DELETE FROM prezzi WHERE caricamento_id = ?", (fa["caricamento_id"],)).rowcount
+        esito["carichi"] = conn.execute("DELETE FROM movimenti WHERE caricamento_id = ?",
+                                        (fa["caricamento_id"],)).rowcount
+    conn.execute("UPDATE fatture SET tipo_spesa = ? WHERE id = ?", (tipo_spesa, fid))
+    if fa["fornitore_id"]:
+        conn.execute("UPDATE fornitori SET tipo_spesa = ? WHERE id = ?", (tipo_spesa, fa["fornitore_id"]))
+    if categoria_id and categoria_id != fa["categoria_id"]:
+        conn.execute("UPDATE fatture SET categoria_id = ? WHERE id = ?", (categoria_id, fid))
+        conn.execute("UPDATE movimenti_bilancio SET categoria_id = ? WHERE fattura_id = ?", (categoria_id, fid))
+    if tipo_spesa == "generale" and ricorrente:
+        if ricorrente.get("id"):
+            date_rif = [r["data"] for r in conn.execute("SELECT data FROM movimenti_bilancio WHERE fattura_id = ?", (fid,))]
+            for st in stime_da_sostituire(conn, int(ricorrente["id"]), date_rif):
+                if not st["pagato"]:
+                    conn.execute("DELETE FROM movimenti_bilancio WHERE id = ?", (st["id"],))
+                    esito["stime"] += 1
+        esito["ricorrente"] = _lega_ricorrente(conn, fid, ricorrente, categoria_id or fa["categoria_id"],
+                                               fa["controparte"], fa["data"])
+    if tipo_spesa == "materiale":
+        conn.execute("UPDATE movimenti_bilancio SET ricorrente_id = NULL WHERE fattura_id = ?", (fid,))
+    conn.commit()
     return esito
 
 

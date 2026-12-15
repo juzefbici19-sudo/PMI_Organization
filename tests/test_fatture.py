@@ -146,7 +146,7 @@ def _campi(html):
     d = {}
     for m in re.finditer(r'<input([^>]*)>', html):
         a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
-        if "name" in a and (a.get("type") != "checkbox" or "checked" in m.group(1)):
+        if "name" in a and (a.get("type") not in ("checkbox", "radio") or "checked" in m.group(1)):
             d[a["name"]] = a.get("value", "")
     for m in re.finditer(r'<select name="(\w+)"[^>]*>(.*?)</select>', html, re.S):
         opts = re.findall(r'<option([^>]*)>', m.group(2))
@@ -337,3 +337,85 @@ Totale documento 863,66 €"""
     assert r4["codice"] == "AS-55 ALL G2" and r4["um"] == "m2" and r4["importo"] == 681.49
     assert r4["prezzo_listino"] == 36.6 and abs(r4["prezzo"] - 34.7699) < 0.001 and r4["sconto"] == 35.87
     assert round(sum(r["importo"] for r in f["righe"]), 2) == 707.92
+
+
+BOLLETTA = (XML.replace(b"Alluminio Test Srl", b"Luce Facile S.p.A.").replace(b"01234567890", b"05555555555")
+            .replace(b"<CodiceArticolo><CodiceTipo>Art</CodiceTipo><CodiceValore>PRF-1</CodiceValore></CodiceArticolo>", b"")
+            .replace(b"<CodiceArticolo><CodiceTipo>Art</CodiceTipo><CodiceValore>ACC-9</CodiceValore></CodiceArticolo>", b"")
+            .replace(b"<Descrizione>Profilo telaio</Descrizione><Quantita>10.00</Quantita><UnitaMisura>Kilogrammi</UnitaMisura>",
+                     b"<Descrizione>Spesa per la vendita di energia elettrica Data inizio: 01/09/2026, Data fine: 31/10/2026</Descrizione>")
+            .replace(b"<Descrizione>Maniglia</Descrizione><Quantita>4.00</Quantita><UnitaMisura>Pezzi</UnitaMisura>",
+                     b"<Descrizione>Oneri di sistema energia - quota potenza</Descrizione>")
+            .replace(b"<ImportoPagamento>67.10</ImportoPagamento></DettaglioPagamento>\n  <DettaglioPagamento><ModalitaPagamento>MP05</ModalitaPagamento><DataScadenzaPagamento>2027-01-31</DataScadenzaPagamento><ImportoPagamento>67.10</ImportoPagamento>",
+                     b"<ImportoPagamento>134.20</ImportoPagamento>"))
+
+
+def test_bolletta_spesa_generale_crea_e_conferma_ricorrente():
+    from gestionale import bilancio as b
+    c = connetti(":memory:")
+    f = fa.leggi_file("b.xml", BOLLETTA)[0]
+    an = fa.analizza(c, f)
+    assert an["spesa"]["tipo"] == "generale" and an["spesa"]["categoria"] == "Energia elettrica"
+    assert an["spesa"]["frequenza"] == 2 and not an["spesa"]["ricordato"] and an["ricorrente"] is None
+    cat = c.execute("SELECT nome FROM categorie_bilancio WHERE id = ?", (an["categoria_id"],)).fetchone()[0]
+    assert cat == "Energia elettrica"
+    e = fa.salva(c, f, tipo="acquisto", categoria_id=an["categoria_id"], carico_magazzino="SEDE",
+                 tipo_spesa="generale", ricorrente={"nuova": True, "frequenza": 2})
+    assert e["prezzi"] == 0 and e["carichi"] == 0 and e["ricorrente"]
+    assert c.execute("SELECT COUNT(*) FROM articoli").fetchone()[0] == 0
+    v = c.execute("SELECT * FROM voci_ricorrenti").fetchone()
+    assert v["frequenza"] == 2 and v["variabile"] == 1 and v["controparte"] == "Luce Facile S.p.A."
+    # il mese della bolletta vera non riceve una stima doppia
+    assert b.genera_ricorrenti(c, 2026, 12) == 0
+    # la prossima stima arriva fra due mesi: poi la bolletta vera la sostituisce
+    assert b.genera_ricorrenti(c, 2027, 2) == 1
+    f2 = fa.leggi_file("b2.xml", BOLLETTA.replace(b"A/15", b"A/16").replace(b"2026-11-30", b"2027-01-30")
+                       .replace(b"2026-12-31", b"2027-02-26"))[0]
+    an2 = fa.analizza(c, f2)
+    assert an2["spesa"]["ricordato"] and an2["ricorrente"]["id"] == v["id"] and len(an2["stime"]) == 1
+    fa.salva(c, f2, tipo="acquisto", categoria_id=an2["categoria_id"], tipo_spesa="generale",
+             ricorrente={"id": v["id"]}, sostituisci_movimenti=[s["id"] for s in an2["stime"]])
+    assert c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE da_confermare = 1").fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM voci_ricorrenti").fetchone()[0] == 1
+
+
+def test_materiale_non_scambiato_per_bolletta():
+    c = connetti(":memory:")
+    f = fa.leggi_file("f.xml", XML.replace(b"Maniglia", b"Vetro con gas argon"))[0]
+    assert fa.analizza(c, f)["spesa"]["tipo"] == "materiale"
+
+
+def test_riclassifica_fattura_gia_caricata(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    f = fa.leggi_file("f.xml", XML)[0]
+    fid = fa.salva(c, f, tipo="acquisto", categoria_id=fa.analizza(c, f)["categoria_id"], carico_magazzino="SEDE")["id"]
+    assert c.execute("SELECT COUNT(*) FROM movimenti").fetchone()[0] == 2
+    h = cl.get(f"/fatture/{fid}").get_data(as_text=True)
+    assert "Tipo di spesa" in h and "2 carichi di magazzino" in h
+    r = cl.post(f"/fatture/{fid}/tipo-spesa", data={"tipo_spesa": "generale", "ricorrente": "nuova", "ric_frequenza": "1"},
+                follow_redirects=True).get_data(as_text=True)
+    assert "spesa generale" in r and "spesa ricorrente creata" in r
+    assert c.execute("SELECT COUNT(*) FROM movimenti").fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM prezzi").fetchone()[0] == 0
+    assert c.execute("SELECT tipo_spesa FROM fornitori").fetchone()[0] == "generale"
+    assert "spesa generale" in cl.get("/fatture").get_data(as_text=True)
+
+
+def test_web_import_bolletta(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    url = cl.post("/fatture/importa", data={"file": (io.BytesIO(BOLLETTA), "b.xml")},
+                  content_type="multipart/form-data").location
+    h = cl.get(url).get_data(as_text=True)
+    assert "Riconosciuta: energia elettrica, bimestrale" in h
+    d = _campi(h)
+    assert d["tipo_spesa"] == "generale" and d["ricorrente"] == "nuova"
+    d["azione"] = "verifica"
+    h2 = cl.post(url, data=d).get_data(as_text=True)
+    assert "Non tocca magazzino" in h2 and "Prezzi d&#39;acquisto" not in h2
+    d = _campi(h2)
+    d["azione"] = "salva"
+    h3 = cl.post(url, data=d, follow_redirects=True).get_data(as_text=True)
+    assert "spesa ricorrente creata" in h3

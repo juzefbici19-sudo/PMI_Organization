@@ -23,6 +23,43 @@
       {% with gsel=fa.gruppo_lavoro_id, vuoto='da assegnare', attr='onchange=this.form.submit() style="padding:3px 6px;font-size:13px"' %}{% include "_select_gruppo.html" %}{% endwith %}</form>{% if fa.ddt %}<div class="muto">DDT {{ fa.ddt }}</div>{% endif %}
     <div class="muto">Da {{ fa.file_nome or 'inserimento a mano' }} ({{ fa.formato }})</div></div>
 </div>
+{% if fa.tipo == 'acquisto' and spesa %}{% set attuale = fa.tipo_spesa or 'materiale' %}
+<div class="card" id="tipo-spesa"><h2>Tipo di spesa</h2>
+  {% if not fa.tipo_spesa and spesa.tipo == 'generale' %}<div class="msg avviso">Sembra una <b>spesa generale</b>{% if spesa.categoria %} ({{ spesa.categoria|lower }}{% if spesa.frequenza > 1 %}, {{ FREQUENZE[spesa.frequenza]|lower }}{% endif %}){% endif %}, non un acquisto di materiale.</div>{% endif %}
+  <form method="post" action="{{ url_for('fattura_tipo_spesa', fid=fa.id) }}" class="tipo-spesa">
+    <div class="scelta-tipo">{% for k, v in TIPI_SPESA.items() %}<label><input type="radio" name="tipo_spesa" value="{{ k }}" {{ 'checked' if (k == attuale if fa.tipo_spesa else k == spesa.tipo) }}><span>{{ v }}</span></label>{% endfor %}</div>
+    <fieldset data-gen>
+      <p><label>Categoria<select name="categoria_id">{% for cat in categorie if cat.tipo == 'uscita' %}<option value="{{ cat.id }}" {{ 'selected' if cat.id == fa.categoria_id }}>{{ cat.gruppo }} · {{ cat.nome }}</option>{% endfor %}</select></label></p>
+      {% if spesa.legata %}<p class="muto">Collegata alla spesa ricorrente <a href="{{ url_for('bilancio_fisse') }}">{{ spesa.legata.descrizione }}</a> ({{ FREQUENZE[spesa.legata.frequenza]|lower }}).</p>
+      {% elif ricorrente %}<p><label class="riga"><input type="checkbox" name="ricorrente" value="id:{{ ricorrente.id }}" checked> Conferma la spesa ricorrente <b>{{ ricorrente.descrizione }}</b> con l'importo vero</label></p>
+      {% else %}<p><label class="riga"><input type="checkbox" name="ricorrente" value="nuova" checked> Aggiungila alle spese ricorrenti,
+        <select name="ric_frequenza">{% for n, nome in FREQUENZE.items() %}<option value="{{ n }}" {{ 'selected' if n == spesa.frequenza }}>{{ nome|lower }}</option>{% endfor %}</select></label></p>{% endif %}
+      {% if spesa.prezzi or spesa.carichi %}<p class="msg avviso">Toglie {{ spesa.prezzi }} prezzi e {{ spesa.carichi }} carichi di magazzino creati da questa fattura.</p>{% endif %}
+    </fieldset>
+    <button>Salva</button>
+  </form>
+</div>
+<style>
+.scelta-tipo{display:inline-flex;border:1px solid var(--bordo);border-radius:8px;overflow:hidden;margin-bottom:10px}
+.scelta-tipo label{display:block;margin:0;cursor:pointer}
+.scelta-tipo input{display:none}
+.scelta-tipo span{display:block;padding:7px 14px;font-size:14px;color:var(--testo)}
+.scelta-tipo input:checked+span{background:var(--blu);color:#fff}
+fieldset[data-gen],fieldset[data-mat]{border:0;padding:0;margin:0}
+label.riga{flex-direction:row;gap:8px;align-items:center;color:var(--testo)}
+</style>
+<script>
+document.querySelectorAll('.scelta-tipo').forEach(function(sc){
+  var form = sc.closest('form');
+  function aggiorna(){
+    var gen = (form.querySelector('input[name=tipo_spesa]:checked')||{}).value === 'generale';
+    form.querySelectorAll('fieldset[data-gen]').forEach(function(f){ f.disabled = !gen; f.style.display = gen ? '' : 'none'; });
+    form.querySelectorAll('fieldset[data-mat]').forEach(function(f){ f.disabled = gen; f.style.display = gen ? 'none' : ''; });
+  }
+  sc.addEventListener('change', aggiorna); aggiorna();
+});
+</script>
+{% endif %}
 <div class="card"><h2>Righe</h2>
   <table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Quantità</th><th>UM</th><th class="n">Listino</th><th class="n">Sconto</th><th class="n">Prezzo netto</th><th class="n">Importo</th><th class="n">IVA</th></tr></thead><tbody>
   {% for r in righe %}<tr><td>{% if r.articolo_id %}<a href="{{ url_for('articolo', aid=r.articolo_id) }}">{{ r.codice }}</a>{% else %}{{ r.codice or '' }}{% endif %}</td><td>{{ r.descrizione }}</td>
