@@ -175,3 +175,24 @@ def test_fette_massimo_cinque_piu_altro():
     assert len(f) == 6 and f[-1]["nome"] == "Altro (3)" and f[-1]["colore"] == b.GRIGIO_ALTRO
     assert abs(sum(x["pct"] for x in f) - 100) < 1e-9 and f[1]["inizio"] == f[0]["pct"]
     assert b.fette([]) == []
+
+
+def test_bilancio_pulsanti_periodo_e_vai_alla_voce(tmp_path):
+    from gestionale.web import crea_app
+    from gestionale.db import connetti
+    app = crea_app(tmp_path / "t.db")
+    c = connetti(tmp_path / "t.db")
+    luce = c.execute("SELECT id FROM categorie_bilancio WHERE nome = 'Energia elettrica'").fetchone()[0]
+    b.registra(c, data="2026-02-10", categoria_id=luce, importo=80, controparte="Enel")
+    b.registra(c, data="2026-11-10", categoria_id=luce, importo=90, controparte="Enel")
+    cl = app.test_client()
+    h = cl.get("/bilancio?dal=2026-01-01&al=2026-03-31").get_data(as_text=True)
+    assert "Gennaio – Marzo 2026" in h and "Trimestre" in h and "Scarica Excel" in h
+    assert h.count('<tr id="mov-') == 1
+    # dal pannello: "Vai a Servizi" tiene il periodo e mostra le stesse voci del grafico
+    import re
+    link = re.search(r'href="(/bilancio\?[^"]*categoria=g:Servizi[^"]*)"', h).group(1).replace("&amp;", "&")
+    assert "dal=2026-01-01" in link
+    h2 = cl.get(link).get_data(as_text=True)
+    assert h2.count('<tr id="mov-') == 1
+    assert cl.get("/bilancio/excel?dal=2026-01-01&al=2026-03-31").status_code == 200

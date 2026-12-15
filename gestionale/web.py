@@ -259,14 +259,15 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         }
         return dal, al, filtri
 
-    def _contesto_filtri(c, dal, al, filtri):
+    def _preset_periodi(c):
+        """Pulsanti rapidi del periodo (Riepilogo e Bilancio): (nome, dal, al)."""
+        import calendar as _cal
         a = date.today().year
         oggi_d = date.today()
         trim = (oggi_d.month - 1) // 3 * 3 + 1
         fine_trim = date(oggi_d.year + (trim + 3 > 12), (trim + 2) % 12 + 1, 1) - timedelta(days=1)
-        import calendar as _cal
         primo, ultimo = c.execute("SELECT MIN(data), MAX(data) FROM movimenti_bilancio").fetchone()
-        preset = [
+        return [
             ("Questo mese", oggi_d.replace(day=1).isoformat(),
              oggi_d.replace(day=_cal.monthrange(oggi_d.year, oggi_d.month)[1]).isoformat()),
             ("Trimestre", date(oggi_d.year, trim, 1).isoformat(), fine_trim.isoformat()),
@@ -275,6 +276,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             (f"Anno successivo ({a + 1})", f"{a + 1}-01-01", f"{a + 1}-12-31"),
             ("Tutto", min(primo or f"{a}-01-01", f"{a}-01-01"), max(ultimo or f"{a}-12-31", f"{a}-12-31")),
         ]
+
+    def _contesto_filtri(c, dal, al, filtri):
+        a = date.today().year
+        oggi_d = date.today()
+        trim = (oggi_d.month - 1) // 3 * 3 + 1
+        fine_trim = date(oggi_d.year + (trim + 3 > 12), (trim + 2) % 12 + 1, 1) - timedelta(days=1)
+        import calendar as _cal
+        preset = _preset_periodi(c)
         soggetti = [r[0] for r in c.execute(
             "SELECT nome FROM fornitori UNION SELECT nome FROM clienti UNION "
             "SELECT DISTINCT controparte FROM movimenti_bilancio WHERE controparte IS NOT NULL ORDER BY 1")]
@@ -1197,7 +1206,13 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
     # -------------------------------------------------------------- bilancio
     def _periodo():
+        """Periodo del Bilancio: mese/anno, oppure dal-al (trimestre, piu' anni... dai pulsanti rapidi);
+        con dal-al il mese e' 0."""
         oggi = date.today()
+        d1, d2 = request.values.get("dal") or "", request.values.get("al") or ""
+        if len(d1) == 10 and len(d2) == 10:
+            d1, d2 = min(d1, d2), max(d1, d2)
+            return int(d1[:4]), 0, d1, d2
         anno = int(request.values.get("anno") or oggi.year)
         m = request.values.get("mese")
         mese = int(m) if m not in (None, "") else oggi.month
@@ -1228,8 +1243,19 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         from datetime import timedelta
         prossime = b.scadenze(c, (date.today() + timedelta(days=30)).isoformat(),
                               dal=date.today().isoformat())
+        su_misura = bool(request.args.get("dal") and request.args.get("al"))
+        d1, d2 = date.fromisoformat(dal), date.fromisoformat(al)
+        if not su_misura:
+            periodo_txt = f"{MESI[mese]} {anno}" if mese else f"anno {anno}"
+        elif (d1.month, d1.day, d2.month, d2.day) == (1, 1, 12, 31) and d1.year == d2.year:
+            periodo_txt = f"anno {d1.year}"
+        elif d1.day == 1 and d1.year == d2.year and (d2 + timedelta(days=1)).day == 1:
+            periodo_txt = (MESI[d1.month] if d1.month == d2.month else f"{MESI[d1.month]} – {MESI[d2.month]}") + f" {d1.year}"
+        else:
+            periodo_txt = f"dal {d1:%d/%m/%Y} al {d2:%d/%m/%Y}"
         return render_template(
             "bilancio.html", prossime=prossime, anno=anno, mese=mese, MESI=MESI, righe=righe, tot=b.totali(tutte),
+            preset=_preset_periodi(c), dal=dal, al=al, su_misura=su_misura, periodo_txt=periodo_txt,
             gruppi=b.per_gruppo(righe), filtrato=any([tipo, cat, da_pagare, gruppo, natura, origine]),
             andamento=b.andamento_annuale(c, anno),
             categorie=b.categorie(c), tipo=tipo or "", cat=cat or 0, da_pagare=da_pagare,
@@ -1414,7 +1440,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def bilancio_excel():
         anno, mese, dal, al = _periodo()
         righe = b.righe_excel(b.movimenti(db(), dal, al))
-        nome = f"bilancio_{anno}" + (f"-{mese:02d}" if mese else "") + ".xlsx"
+        nome = (f"bilancio_{dal}_{al}" if request.args.get("dal") else
+                f"bilancio_{anno}" + (f"-{mese:02d}" if mese else "")) + ".xlsx"
         return _excel(righe, nome, "Bilancio")
 
     @app.route("/bilancio/fisse", methods=["GET", "POST"])

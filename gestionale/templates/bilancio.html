@@ -4,11 +4,12 @@
 {% include "_bilancio_nav.html" %}
 {% set torna = request.full_path %}
 <div class="card">
-  <form class="riga" method="get" data-auto-invia>
-    <label>Mese<select name="mese"><option value="0" {{ 'selected' if mese==0 }}>Tutto l'anno</option>{% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==mese }}>{{ MESI[m] }}</option>{% endfor %}</select></label>
+  <form class="riga" method="get" data-auto-invia style="align-items:flex-end">
+    <label>Mese<select name="mese">{% if su_misura %}<option value="" selected>{{ periodo_txt|capitalize }}</option>{% endif %}<option value="0" {{ 'selected' if mese==0 and not su_misura }}>Tutto l'anno</option>{% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==mese }}>{{ MESI[m] }}</option>{% endfor %}</select></label>
     <label>Anno<select name="anno">{% for a in ANNI %}<option {{ 'selected' if a==anno }}>{{ a }}</option>{% endfor %}</select></label>
     <button class="applica">Mostra</button>
-    <a class="bottone secondario" href="{{ url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
+    <div class="chips" style="padding-bottom:6px">{% for nome, d1, d2 in preset %}<a class="chip {{ 'attivo' if d1 == dal and d2 == al }}" href="{{ url_for('bilancio', dal=d1, al=d2) }}">{{ nome }}</a>{% endfor %}</div>
+    <a class="bottone secondario" style="margin-bottom:2px" href="{{ url_for('bilancio_excel', dal=dal, al=al) if su_misura else url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
   </form>
 </div>
 <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -23,7 +24,7 @@
 {% if da_confermare %}<div class="msg avviso">Hai {{ da_confermare }} bollette con importo stimato da confermare: scrivi l'importo vero accanto a "stima" e premi conferma.</div>{% endif %}
 {% if scadute[0] %}<div class="msg errore">Hai {{ scadute[0] }} uscite scadute non ancora pagate, per {{ scadute[1]|euro }}. <a href="#" data-apri="scaduti">Vedi</a></div>{% endif %}
 <div class="griglia">
-  <div class="card kpi"><div class="val pos">{{ tot.entrate|euro }}</div><div class="lab">Entrate · {{ MESI[mese] if mese else 'anno ' ~ anno }}{% if tot.da_incassare %} · da incassare {{ tot.da_incassare|euro }}{% endif %}</div></div>
+  <div class="card kpi"><div class="val pos">{{ tot.entrate|euro }}</div><div class="lab">Entrate · {{ periodo_txt }}{% if tot.da_incassare %} · da incassare {{ tot.da_incassare|euro }}{% endif %}</div></div>
   <div class="card kpi"><div class="val neg">{{ tot.uscite|euro }}</div><div class="lab">Uscite{% if tot.da_pagare %} · da pagare {{ tot.da_pagare|euro }}{% endif %}</div></div>
   <div class="card kpi"><div class="val {{ 'pos' if tot.saldo>=0 else 'neg' }}">{{ tot.saldo|euro }}</div><div class="lab">Saldo del periodo</div></div>
 </div>
@@ -31,7 +32,7 @@
 <div class="card">
   <h2>Nuova entrata o uscita</h2>
   <form class="riga" method="post" action="{{ url_for('bilancio_movimento') }}">
-    <input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">
+    <input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">{% if su_misura %}<input type="hidden" name="dal" value="{{ dal }}"><input type="hidden" name="al" value="{{ al }}">{% endif %}
     <label>Data (anche futura)<input type="date" name="data" value="{{ oggi }}" required></label>
     <label>Categoria{% with sel=0 %}{% include "_select_categoria.html" %}{% endwith %}</label>
     <label>Totale €<input name="importo" required size="9" placeholder="0,00"></label>
@@ -64,7 +65,7 @@
 <div class="due">
 <div class="card">
   <div data-zona="dove-soldi">
-  <h2>Dove vanno i soldi <span class="muto" style="font-size:14px;font-weight:400">· {{ MESI[mese] ~ ' ' ~ anno if mese else 'anno ' ~ anno }}{% if filtrato %} · con i filtri dell'elenco{% endif %}</span></h2>
+  <h2>Dove vanno i soldi <span class="muto" style="font-size:14px;font-weight:400">· {{ periodo_txt }}{% if filtrato %} · con i filtri dell'elenco{% endif %}</span></h2>
   {% set max_g = (gruppi|map(attribute='totale')|max) if gruppi else 1 %}
   {% for g in gruppi %}
     <button type="button" class="voce-gruppo" data-dettaglio-gruppo="{{ loop.index }}" title="Vedi il dettaglio di {{ g.gruppo }}">
@@ -75,7 +76,7 @@
     <template id="dg-{{ loop.index }}">
       <div class="testa"><h2>{{ g.gruppo }}</h2><button type="button" class="chiudi" data-chiudi-g aria-label="Chiudi">×</button></div>
       <div class="corpo">
-        <div class="muto" style="margin-bottom:8px">{{ 'Entrate' if g.tipo == 'entrata' else 'Uscite' }} · {{ MESI[mese] ~ ' ' ~ anno if mese else 'anno ' ~ anno }}{% if filtrato %} · con i filtri{% endif %}</div>
+        <div class="muto" style="margin-bottom:8px">{{ 'Entrate' if g.tipo == 'entrata' else 'Uscite' }} · {{ periodo_txt }}{% if filtrato %} · con i filtri{% endif %}</div>
         <div class="dg-schede" role="tablist">
           <button type="button" class="attiva" data-scheda="chi">Per {{ 'cliente' if g.tipo == 'entrata' else 'fornitore' }}</button>
           <button type="button" data-scheda="cat">Per categoria</button></div>
@@ -112,7 +113,7 @@
 
 <div class="card" id="elenco">
   <form class="riga" method="get" action="{{ url_for('bilancio') }}#elenco" data-auto>
-    <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">
+    <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">{% if su_misura %}<input type="hidden" name="dal" value="{{ dal }}"><input type="hidden" name="al" value="{{ al }}">{% endif %}
     <label>Tipo<select name="tipo"><option value="">Tutti</option><option value="entrata" {{ 'selected' if tipo=='entrata' }}>Entrate</option><option value="uscita" {{ 'selected' if tipo=='uscita' }}>Uscite</option></select></label>
     <label>Categoria{% with sel=cat, facoltativa=true %}{% include "_select_categoria.html" %}{% endwith %}</label>
     <label>Gruppo di lavoro{% with gsel=gruppo, nome_campo='gruppo', vuoto='Tutti', con_da_assegnare=true %}{% include "_select_gruppo.html" %}{% endwith %}</label>
@@ -137,7 +138,7 @@
       <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="valore" value="{{ '0' if r.pagato else '1' }}"><button class="link">{{ 'annulla' if r.pagato else ('segna incassato' if r.tipo=='entrata' else 'segna pagato') }}</button></form>
       · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" onsubmit="return confirm('Eliminare questa voce?')"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form>
     </td></tr>
-  {% else %}<tr><td colspan="10" class="muto">Nessun movimento {{ 'di ' ~ cat[2:] ~ ' ' if cat is string }}in {{ MESI[mese]|lower ~ ' ' ~ anno if mese else "tutto il " ~ anno }}{% if filtrato %} con questi filtri · <a href="{{ url_for('bilancio', anno=anno, mese=mese) }}#elenco">togli i filtri</a> · <a href="{{ url_for('bilancio', **dict(request.args, anno=anno, mese=0)) }}#elenco">guarda tutto l'anno</a>{% endif %}.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="10" class="muto">Nessun movimento {{ 'di ' ~ cat[2:] ~ ' ' if cat is string }}{{ 'in ' ~ periodo_txt|lower if not periodo_txt.startswith('dal') else periodo_txt }}{% if filtrato %} con questi filtri · <a href="{{ url_for('bilancio', dal=dal, al=al) if su_misura else url_for('bilancio', anno=anno, mese=mese) }}#elenco">togli i filtri</a>{% if mese %} · <a href="{{ url_for('bilancio', **dict(request.args, anno=anno, mese=0)) }}#elenco">guarda tutto l'anno</a>{% endif %}{% endif %}.</td></tr>{% endfor %}
   </tbody></table>
   </div>
 </div>
