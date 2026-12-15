@@ -133,9 +133,15 @@
     <div>
       {% if RETE.link %}<div class="muto">Dal telefono o da un altro PC, collegato allo stesso Wi-Fi:</div>
       <div style="font-size:22px;font-weight:600;margin:4px 0 10px"><code>{{ RETE.link }}</code></div>{% else %}<div class="msg avviso">Questo PC non risulta collegato a una rete.</div>{% endif %}
+      {% if RETE.senza_pin %}
+      <div style="display:flex;gap:12px;align-items:center"><span class="etichetta" style="background:#fff4e0;color:#8a6100">Senza PIN · modalità sviluppo</span>
+        <form method="post" action="{{ url_for('impostazioni_sistema') }}"><button name="rete" value="con_pin" class="link">chiedi il PIN</button></form></div>
+      {% else %}
       <div class="muto">PIN da inserire la prima volta</div>
       <div style="display:flex;gap:12px;align-items:center"><span style="font-size:26px;letter-spacing:6px;font-weight:700">{{ RETE.pin }}</span>
-        <form method="post" action="{{ url_for('impostazioni_sistema') }}"><button name="rete" value="pin" class="link" onclick="return confirm('Creare un nuovo PIN? Chi è già collegato dovrà inserirlo di nuovo.')">cambia PIN</button></form></div>
+        <form method="post" action="{{ url_for('impostazioni_sistema') }}" style="display:flex;gap:12px"><button name="rete" value="pin" class="link" onclick="return confirm('Creare un nuovo PIN? Chi è già collegato dovrà inserirlo di nuovo.')">cambia PIN</button>
+          <button name="rete" value="senza_pin" class="link" onclick="return confirm('Togliere il PIN? Chiunque sia sullo stesso Wi-Fi potrà aprire il gestionale.')">togli il PIN</button></form></div>
+      {% endif %}
       {% if not RETE.in_ascolto %}<div class="msg avviso" style="margin-top:10px">Chiudi la finestra nera del gestionale e riaprilo per attivarlo.</div>{% endif %}
     </div>
   </div>

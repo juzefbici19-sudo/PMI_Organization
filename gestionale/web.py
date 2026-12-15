@@ -1038,6 +1038,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 fa.imposta(c, "accesso_rete", "0")
                 rete.ferma()
                 flash("Accesso dalla rete spento: il gestionale si apre solo da questo PC.", "ok")
+            elif f["rete"] in ("senza_pin", "con_pin"):
+                fa.imposta(c, "rete_senza_pin", "1" if f["rete"] == "senza_pin" else "0")
+                flash("PIN tolto: chi è sulla stessa rete entra senza PIN (modalità sviluppo)." if f["rete"] == "senza_pin"
+                      else "PIN di nuovo richiesto.", "ok")
             elif f["rete"] == "pin":
                 fa.imposta(c, "rete_pin", rete.nuovo_pin())
                 flash("Nuovo PIN: i telefoni e i PC già collegati dovranno inserirlo di nuovo.", "ok")
@@ -1877,6 +1881,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         url = rete.link()
         return {"acceso": acceso, "in_ascolto": rete.attivo() or not app.config.get("AVVIA_RETE"),
                 "link": url, "pin": fa.impostazione(c, "rete_pin"),
+                "senza_pin": fa.impostazione(c, "rete_senza_pin") == "1",
                 "qr": rete.qr_svg(url) if acceso and url else None}
 
     def _pin_versione(c) -> str:
@@ -1892,6 +1897,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         c = db()
         if fa.impostazione(c, "accesso_rete") != "1":
             return render_template("accesso.html", spento=True), 403
+        if fa.impostazione(c, "rete_senza_pin") == "1":      # modalita' sviluppo
+            return None
         if session.get("rete") == _pin_versione(c) or request.endpoint == "accesso":
             return None
         return redirect(url_for("accesso", dopo=request.full_path.rstrip("?") if request.method == "GET" else "/"))

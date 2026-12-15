@@ -323,3 +323,9 @@ def test_accesso_dalla_rete_con_pin(tmp_path):
     locale.post("/impostazioni/sistema", data={"rete": "pin"})          # nuovo PIN: va reinserito
     assert fuori.get("/fatture").status_code == 302
     assert (tmp_path / "dati" / ".chiave_sessioni").exists()
+    altro = app.test_client()
+    altro.environ_base["REMOTE_ADDR"] = "192.168.1.51"
+    locale.post("/impostazioni/sistema", data={"rete": "senza_pin"})      # modalita' sviluppo
+    assert altro.get("/fatture").status_code == 200
+    locale.post("/impostazioni/sistema", data={"rete": "con_pin"})
+    assert altro.get("/fatture").status_code == 302
