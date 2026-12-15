@@ -207,6 +207,10 @@ def leggi_xml(dati: bytes) -> list[dict]:
     testa = radice.find("FatturaElettronicaHeader")
     cedente = _soggetto(testa.find("CedentePrestatore"))
     cessionario = _soggetto(testa.find("CessionarioCommittente"))
+    trasm = testa.find("DatiTrasmissione")
+    sdi = _t(trasm, "CodiceDestinatario")
+    cessionario["sdi"] = sdi if sdi and sdi.strip("0") else ""      # 0000000 = nessun codice
+    cessionario["pec"] = _t(trasm, "PECDestinatario")
     risultati = []
     for corpo in radice.findall("FatturaElettronicaBody"):
         f = _vuota()
@@ -628,6 +632,7 @@ def _nome_fornitore_non_unico(conn) -> None:
 CAMPI_DITTA = [("ditta_nome", "Ragione sociale"), ("ditta_nome_breve", "Nome nella barra in alto"), ("ditta_piva", "Partita IVA"), ("ditta_cf", "Codice fiscale"),
                ("ditta_indirizzo", "Sede legale"), ("ditta_sede_operativa", "Sede operativa"),
                ("ditta_telefono", "Telefono"), ("ditta_email", "Email"), ("ditta_pec", "PEC"),
+               ("ditta_sdi", "Codice destinatario SDI"),
                ("ditta_sito", "Sito web")]
 
 
@@ -658,6 +663,59 @@ def imposta(conn, chiave: str, valore: str) -> None:
     conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) "
                  "ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", (chiave, valore))
     conn.commit()
+
+
+_FORME = {"srl", "srls", "snc", "sas", "spa", "sa", "di", "e", "c", "ditta", "impresa", "individuale", "societa", "s", "r", "l"}
+
+
+def _parole(t: str | None, togli: set = frozenset()) -> set:
+    return {w for w in re.findall(r"[a-z0-9]+", (t or "").lower().replace("'", " ")) if w not in togli}
+
+
+def _simili(a: str, b: str, togli: set = frozenset()) -> bool:
+    """Nomi/indirizzi scritti in modo diverso ma uguali (ordine, punteggiatura, forma societaria)."""
+    x, y = _parole(a, togli), _parole(b, togli)
+    if not x or not y:
+        return True
+    return len(x & y) / min(len(x), len(y)) >= 0.75
+
+
+# dati della ditta da controllare nelle fatture: (campo nella fattura, impostazione, etichetta)
+CONTROLLO_DITTA = [("piva", "ditta_piva", "Partita IVA"), ("cf", "ditta_cf", "Codice fiscale"),
+                   ("nome", "ditta_nome", "Ragione sociale"), ("indirizzo", "ditta_indirizzo", "Sede legale"),
+                   ("sdi", "ditta_sdi", "Codice destinatario SDI"), ("pec", "ditta_pec", "PEC")]
+
+
+def controllo_ditta(conn, f: dict, tipo: str) -> list[dict]:
+    """Confronta i dati della ditta scritti in fattura (cliente negli acquisti, fornitore nelle vendite)
+    con quelli salvati in Impostazioni. 'diverso' = da controllare, 'vuoto' = si puo' salvare con una spunta."""
+    mia = f.get("cessionario" if tipo == "acquisto" else "cedente") or {}
+    out = []
+    for campo, chiave, etichetta in CONTROLLO_DITTA:
+        val = (mia.get(campo) or "").strip()
+        if not val:
+            continue
+        salvato = impostazione(conn, chiave).strip()
+        if not salvato:
+            out.append({"campo": campo, "chiave": chiave, "etichetta": etichetta, "salvato": "", "fattura": val,
+                        "stato": "vuoto"})
+            continue
+        if campo == "piva":
+            uguale = piva_pulita(val) == piva_pulita(salvato)
+        elif campo in ("cf", "sdi"):
+            uguale = val.upper().replace(" ", "") == salvato.upper().replace(" ", "")
+        elif campo == "pec":
+            uguale = val.lower() == salvato.lower()
+        elif campo == "nome":
+            breve = impostazione(conn, "ditta_nome_breve")
+            uguale = _simili(val, salvato, _FORME) or bool(breve and _simili(val, breve, _FORME))
+        else:
+            sede2 = impostazione(conn, "ditta_sede_operativa")
+            uguale = _simili(val, salvato) or bool(sede2 and _simili(val, sede2))
+        if not uguale:
+            out.append({"campo": campo, "chiave": chiave, "etichetta": etichetta, "salvato": salvato, "fattura": val,
+                        "stato": "diverso"})
+    return out
 
 
 def tipo_probabile(conn, f: dict) -> str:
@@ -866,6 +924,7 @@ def analizza(conn, f: dict, tipo: str | None = None, soggetto_id: int | None = N
             "simili": simili_per_fattura(
                 conn, "uscita" if (tipo == "acquisto") != (f.get("tipo_documento") == "TD04") else "entrata",
                 contro.get("nome"), f.get("scadenze") or [], f.get("totale"), f.get("data") or ""),
+            "ditta": controllo_ditta(conn, f, tipo),
             "elenco_soggetti": conn.execute(f"SELECT id, nome, piva FROM {ANAGRAFICA[tipo]} "
                                             "ORDER BY nome").fetchall(),
             "prezzi": differenze_prezzi(f["righe"])}
@@ -878,7 +937,8 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
           file_percorso: str | None = None, note: str | None = None,
           sostituisci_id: int | None = None, gruppo_lavoro_id: int | None = None,
           sostituisci_movimenti: list[int] | None = None, collega: dict | None = None,
-          tipo_spesa: str | None = None, ricorrente: dict | None = None) -> dict:
+          tipo_spesa: str | None = None, ricorrente: dict | None = None,
+          dati_ditta: dict | None = None) -> dict:
     """Salva la fattura e la collega a Bilancio, prezzi fornitore, magazzino e commessa.
     Ogni riga con 'aggiorna' = True aggiorna il prezzo (e crea l'articolo se manca).
     Con sostituisci_id la fattura gia' in archivio viene aggiornata con questi dati:
@@ -1022,8 +1082,13 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
         if pagati:
             esito["avvisi"].append("Alcuni pagamenti già registrati avevano una scadenza che non c'è più: "
                                    "controlla le scadenze di questa fattura nel Bilancio.")
-        # la prima fattura d'acquisto insegna la partita IVA della ditta
-        if not impostazione(conn, "ditta_piva"):
+        # dati della ditta ancora vuoti: si salvano quelli confermati con la spunta nell'anteprima
+        for chiave, valore in (dati_ditta or {}).items():
+            if chiave in {k for _, k, _ in CONTROLLO_DITTA} and valore and not impostazione(conn, chiave):
+                conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) ON CONFLICT(chiave) "
+                             "DO UPDATE SET valore = excluded.valore", (chiave, valore))
+        # senza anteprima (import automatico): la prima fattura d'acquisto insegna la partita IVA della ditta
+        if dati_ditta is None and not impostazione(conn, "ditta_piva"):
             mia = f["cessionario"] if tipo == "acquisto" else f["cedente"]
             if mia.get("piva"):
                 conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES (?,?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore", ("ditta_piva", mia["piva"]))

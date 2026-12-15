@@ -26,6 +26,13 @@
   </div>
   {% if f.ddt %}<p class="muto" style="margin-bottom:0">DDT: {{ f.ddt|join(', ') }}</p>{% endif %}
 </div>
+{% set dd = an.ditta|selectattr('stato', 'equalto', 'diverso')|list %}{% set dv = an.ditta|selectattr('stato', 'equalto', 'vuoto')|list %}
+{% if dd %}<div class="msg avviso" id="controllo-ditta">⚠ <b>I dati della tua ditta in questa fattura non coincidono con quelli salvati.</b>
+  <table style="margin:8px 0;background:transparent"><thead><tr><th>Dato</th><th>Salvato</th><th>In fattura</th></tr></thead><tbody>
+  {% for d in dd %}<tr><td>{{ d.etichetta }}</td><td><b>{{ d.salvato }}</b></td><td>{{ d.fattura }}</td></tr>{% endfor %}</tbody></table>
+  <div style="font-size:13px">Di solito è un errore del {{ 'fornitore' if tipo == 'acquisto' else 'cliente' }}: i tuoi dati non cambiano. Se invece il giusto è quello in fattura, correggilo in <a href="{{ url_for('strumenti', sezione='ditta') }}" target="_blank" rel="noopener">Impostazioni → Dati della ditta</a>.</div></div>{% endif %}
+{% if dv %}<div class="msg" style="background:#eef4fb;color:var(--testo)">La fattura contiene dati della tua ditta che in Impostazioni mancano. Spunta quelli da salvare:
+  {% for d in dv %}<p style="margin:6px 0 0"><label class="riga" style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="salva_ditta_{{ d.chiave }}" value="{{ d.fattura }}" {{ 'checked' if not op or d.chiave in (op.dati_ditta or {}) }}> {{ d.etichetta }}: <b>{{ d.fattura }}</b></label></p>{% endfor %}</div>{% endif %}
 
 <div class="card" style="border-color:var(--blu)">
   <h2>Passo 1 · {{ contro_nome|capitalize }}</h2>

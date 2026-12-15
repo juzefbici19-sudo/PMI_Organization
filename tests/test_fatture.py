@@ -487,3 +487,29 @@ def test_elimina_fattura_toglie_anche_i_pagamenti_salvo_scelta():
     c.commit()
     fa.migra(c)
     assert c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE fattura_id = 999").fetchone()[0] == 0
+
+
+def test_controllo_dati_della_ditta_in_fattura(tmp_path):
+    c = connetti(":memory:")
+    fa.imposta(c, "ditta_piva", "IT09876543210")
+    fa.imposta(c, "ditta_nome", "Prova Ditta Srl")
+    x = XML.replace(b"<FatturaElettronicaHeader>", b"<FatturaElettronicaHeader><DatiTrasmissione><CodiceDestinatario>ABC1234</CodiceDestinatario></DatiTrasmissione>")
+    f = fa.leggi_file("f.xml", x)[0]
+    an = fa.analizza(c, f)
+    stati = {d["campo"]: d["stato"] for d in an["ditta"]}
+    assert stati == {"sdi": "vuoto"}            # P.IVA e nome coincidono (forma societaria a parte)
+    f2 = fa.leggi_file("f.xml", x.replace(b"Ditta Prova", b"Mario Verdi"))[0]
+    d = {d["campo"]: d for d in fa.analizza(c, f2)["ditta"]}
+    assert d["nome"]["stato"] == "diverso" and d["nome"]["salvato"] == "Prova Ditta Srl"
+    # salvataggio: solo i campi vuoti spuntati, mai sovrascritti quelli salvati
+    fa.salva(c, f2, tipo="acquisto", categoria_id=None,
+             dati_ditta={"ditta_sdi": "ABC1234", "ditta_nome": "Mario Verdi"})
+    assert fa.impostazione(c, "ditta_sdi") == "ABC1234" and fa.impostazione(c, "ditta_nome") == "Prova Ditta Srl"
+    # nella pagina dell'anteprima: avviso col valore salvato e link a Impostazioni
+    app = crea_app(tmp_path / "t.db")
+    cc = connetti(tmp_path / "t.db")
+    fa.imposta(cc, "ditta_piva", "IT11111111111")
+    cl = app.test_client()
+    url = cl.post("/fatture/importa", data={"file": (io.BytesIO(x), "f.xml")}, content_type="multipart/form-data").location
+    h = cl.get(url).get_data(as_text=True)
+    assert "non coincidono" in h and "IT11111111111" in h and 'name="salva_ditta_ditta_sdi"' in h

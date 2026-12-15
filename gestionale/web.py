@@ -1671,6 +1671,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         dati["data"] = f.get("data", "").strip()
         for parte in ("cedente", "cessionario"):
             dati[parte] = {k: f.get(f"{parte}_{k}", "").strip() for k in ("nome", "piva", "cf", "indirizzo")}
+            dati[parte].update({k: (originale.get(parte) or {}).get(k) or "" for k in ("sdi", "pec")})
         for k in ("imponibile", "imposta", "totale"):
             dati[k] = _num_form(f.get(k))
         righe = []
@@ -1810,7 +1811,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                            soggetto_id=int(f["soggetto_id"]) if f.get("soggetto_id") else None,
                            gruppo_lavoro_id=int(f["gruppo_lavoro_id"]) if f.get("gruppo_lavoro_id") else None,
                            tipo_spesa=(f.get("tipo_spesa") or "materiale") if tipo == "acquisto" else None,
-                           ricorrente=_ricorrente_da_form(f))
+                           ricorrente=_ricorrente_da_form(f),
+                           dati_ditta={k[len("salva_ditta_"):]: v for k, v in f.items() if k.startswith("salva_ditta_")})
             if f.get("azione") == "salva":
                 if nuova_cat is not None:
                     if not nuova_cat["nome"]:
