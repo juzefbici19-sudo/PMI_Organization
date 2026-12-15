@@ -577,6 +577,10 @@ def migra(conn: sqlite3.Connection) -> None:
     if "cf" not in {r[1] for r in conn.execute("PRAGMA table_info(fornitori)")}:
         conn.execute("ALTER TABLE fornitori ADD COLUMN cf TEXT")
     _nome_fornitore_non_unico(conn)
+    # voci del Bilancio rimaste da fatture eliminate con le versioni vecchie: vanno via con la fattura
+    if "fattura_id" in {r[1] for r in conn.execute("PRAGMA table_info(movimenti_bilancio)")}:
+        conn.execute("DELETE FROM movimenti_bilancio WHERE fattura_id IS NOT NULL "
+                     "AND fattura_id NOT IN (SELECT id FROM fatture)")
     # 'materiale' (va in magazzino/prezzi) o 'generale' (luce, acqua, affitto...): il fornitore ricorda l'ultima scelta
     for tab in ("fatture", "fornitori"):
         if "tipo_spesa" not in {r[1] for r in conn.execute(f"PRAGMA table_info({tab})")}:
@@ -1279,10 +1283,16 @@ def citata(conn, f: dict, tipo: str) -> sqlite3.Row | None:
     return None
 
 
-def elimina(conn, fid: int) -> None:
-    """Toglie la fattura con i suoi prezzi, carichi di magazzino e movimenti di Bilancio
-    ancora da pagare (quelli gia' pagati restano nel Bilancio)."""
-    _togli(conn, fid, anche_pagati=False)
+def elimina(conn, fid: int, *, tieni_pagati: bool = False) -> None:
+    """Toglie la fattura con tutto quello che ha creato: prezzi, carichi di magazzino, voci del Bilancio.
+    Con tieni_pagati i pagamenti gia' fatti restano nel Bilancio come voci a mano (senza la fattura)."""
+    if tieni_pagati:
+        conn.execute("UPDATE scadenze_fattura SET movimento_id = NULL WHERE fattura_id = ? AND movimento_id IN "
+                     "(SELECT id FROM movimenti_bilancio WHERE pagato = 1)", (fid,))
+        conn.execute("UPDATE movimenti_bilancio SET fattura_id = NULL, note = NULL WHERE fattura_id = ? AND pagato = 1",
+                     (fid,))
+    _togli(conn, fid, anche_pagati=True)
+    conn.execute("DELETE FROM movimenti_bilancio WHERE fattura_id = ?", (fid,))
     conn.execute("DELETE FROM fatture_collegate WHERE fattura_id = ? OR collegata_id = ?", (fid, fid))
     conn.commit()
 

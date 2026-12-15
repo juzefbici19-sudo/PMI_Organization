@@ -95,7 +95,7 @@
         </div>
         {% endfor %}
         <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-          <a class="bottone" href="{{ url_for('bilancio', anno=anno, mese=mese or None, categoria='g:' ~ g.gruppo, tipo=g.tipo) }}#elenco" data-vai-gruppo>Vai a {{ g.gruppo }}</a>
+          <a class="bottone" href="{{ url_for('bilancio', **dict(request.args, anno=anno, mese=mese, categoria='g:' ~ g.gruppo, tipo=g.tipo)) }}#elenco" data-vai-gruppo>Vai a {{ g.gruppo }}</a>
           {% if g.tipo == 'uscita' %}<a class="bottone secondario" href="{{ url_for('fatture', categoria='g:' ~ g.gruppo) }}">Le sue fatture</a>{% endif %}</p>
       </div>
     </template>
@@ -137,7 +137,7 @@
       <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="valore" value="{{ '0' if r.pagato else '1' }}"><button class="link">{{ 'annulla' if r.pagato else ('segna incassato' if r.tipo=='entrata' else 'segna pagato') }}</button></form>
       · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" onsubmit="return confirm('Eliminare questa voce?')"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form>
     </td></tr>
-  {% else %}<tr><td colspan="10" class="muto">Nessun movimento.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="10" class="muto">Nessun movimento {{ 'di ' ~ cat[2:] ~ ' ' if cat is string }}in {{ MESI[mese]|lower ~ ' ' ~ anno if mese else "tutto il " ~ anno }}{% if filtrato %} con questi filtri · <a href="{{ url_for('bilancio', anno=anno, mese=mese) }}#elenco">togli i filtri</a> · <a href="{{ url_for('bilancio', **dict(request.args, anno=anno, mese=0)) }}#elenco">guarda tutto l'anno</a>{% endif %}.</td></tr>{% endfor %}
   </tbody></table>
   </div>
 </div>

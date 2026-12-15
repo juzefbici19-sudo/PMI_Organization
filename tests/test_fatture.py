@@ -470,3 +470,20 @@ def test_ditte_riconosciute_dalla_partita_iva(tmp_path):
     c.execute("INSERT INTO fornitori (nome) VALUES ('Vetri Nuovi Srl')")
     f3 = fa.leggi_file("h.xml", XML.replace(b"Alluminio Test Srl", b"Vetri Nuovi Srl").replace(b"01234567890", b"07777777777"))[0]
     assert not fa.analizza(c, f3)["anagrafica"]["nuovo"]
+
+
+def test_elimina_fattura_toglie_anche_i_pagamenti_salvo_scelta():
+    c = connetti(":memory:")
+    for num, tieni in (("A/15", False), ("A/16", True)):
+        f = fa.leggi_file("f.xml", XML.replace(b"A/15", num.encode()))[0]
+        fid = fa.salva(c, f, tipo="acquisto", categoria_id=fa.analizza(c, f)["categoria_id"])["id"]
+        c.execute("UPDATE movimenti_bilancio SET pagato = 1 WHERE fattura_id = ? AND data = '2026-12-31'", (fid,))
+        fa.elimina(c, fid, tieni_pagati=tieni)
+        assert c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE fattura_id = ?", (fid,)).fetchone()[0] == 0
+    # solo il pagamento tenuto apposta resta, come voce a mano
+    assert c.execute("SELECT COUNT(*), MAX(fattura_id) FROM movimenti_bilancio").fetchone()[:] == (1, None)
+    # resti di versioni vecchie (voce con una fattura che non c'e' piu') vengono puliti
+    c.execute("INSERT INTO movimenti_bilancio (data, tipo, categoria_id, importo, fattura_id) VALUES ('2026-11-30','uscita',1,10,999)")
+    c.commit()
+    fa.migra(c)
+    assert c.execute("SELECT COUNT(*) FROM movimenti_bilancio WHERE fattura_id = 999").fetchone()[0] == 0

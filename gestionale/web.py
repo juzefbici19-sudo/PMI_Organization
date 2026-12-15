@@ -1928,8 +1928,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def fattura(fid):
         c = db()
         if request.method == "POST" and request.form.get("azione") == "elimina":
-            fa.elimina(c, fid)
-            flash("Fattura eliminata, con i suoi prezzi, carichi e scadenze non ancora pagate.", "ok")
+            tieni = bool(request.form.get("tieni_pagati"))
+            fa.elimina(c, fid, tieni_pagati=tieni)
+            flash("Fattura eliminata, con i suoi prezzi, carichi e voci del Bilancio" +
+                  (" (i pagamenti già fatti restano come voci a mano)." if tieni else "."), "ok")
             return redirect(url_for("fatture"))
         testa, righe, scad = fa.dettaglio(c, fid)
         if testa is None:
