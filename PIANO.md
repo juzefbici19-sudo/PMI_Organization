@@ -1,6 +1,6 @@
 # Piano del gestionale
 
-Stato aggiornato al 14/12/2026.
+Stato aggiornato al 15/12/2026.
 
 ## Fatto
 
@@ -15,6 +15,8 @@ Stato aggiornato al 14/12/2026.
 - **Gruppi di lavoro e costi/ricavi unificati** (fase 1 ERP): gruppi e sottogruppi (Serramenti, Zanzariere, Tende, Ferro, Manutenzioni, Generali); ogni voce con gruppo, imponibile, IVA, totale, documento di origine, costo diretto/indiretto; margini per gruppo e periodo; controllo dei doppioni tra fatture e voci a mano.
 - **Commesse** (fase 3 ERP): stati dalla richiesta alla chiusura (sopralluogo, preventivo, accettata, produzione, posa, lavori finiti, fatturata, chiusa, annullata) con data, nota e storico; nuova commessa dall'app; conto economico previsto e a oggi (ricavi, materiali e acquisti, manodopera, margine); fatture e voci collegate.
 - **Preventivi** (fase 4 ERP): voci di materiali, lavorazioni, posa e altro con costo e prezzo, materiali dalla distinta, ricarico, sconto, IVA, margine, revisioni, stampa/PDF con i dati della ditta; accettato → commessa con i valori previsti per il confronto con il consuntivo.
+- **Magazzino avanzato** (fase 5 ERP): materiale impegnato dalle commesse accettate, in produzione o in posa (distinta meno il prelevato), disponibile e da ordinare con Excel per fornitore preferito; prelievo dal magazzino per la commessa con anteprima e conferma; reso al fornitore e reso dal cantiere; elenco movimenti e resi con filtri.
+- **Nome della ditta nella barra in alto** (es. SBF Serramenti) da Impostazioni › Dati della ditta, se non c'è un logo caricato.
 - **Documenti nel pannello laterale**: PDF e fatture XML (vista leggibile) a destra, linguetta Estendi, apertura in nuova scheda.
 - **Solidità**: percorsi relativi alla cartella del programma, pagina d'errore con registro, copia di sicurezza giornaliera, niente file doppi, database pronto per la sincronizzazione (uid e data di modifica su ogni riga, registro delle eliminazioni), eseguibile GestionalePMI.exe.
 - **Filtri automatici** ovunque: alla scelta si aggiornano solo i risultati, senza pulsante e senza ricaricare la pagina; periodi rapidi Questo mese, Trimestre, Anno precedente/corrente/successivo, Tutto.
@@ -34,6 +36,8 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 | V3 | **Più PC con database online** e funzionamento anche senza connessione | 14/12/2026 | Fattibile: database locale su ogni PC più uno online che si sincronizzano. Il database è già pronto (codice unico e data di modifica su ogni riga). | più avanti |
 | V4 | **Password d'accesso e più aziende** | 14/12/2026 | Da fare insieme alla V3. | più avanti |
 | V6 | **Account e personalizzazione per cliente**: il master (tu) crea i clienti; ogni cliente è moderatore e crea gli utenti per i suoi operai; logo e colori presi dal sito del cliente quando viene aggiunto | 14/12/2026 | Va fatto insieme a V3 e V4 (password, più aziende, database online). I colori dal sito li proporrei in automatico, ma con anteprima e conferma, perché non tutti i colori di un sito sono leggibili su un gestionale. Ruoli: master > moderatore (cliente) > utente (operaio), con permessi per sezione (per esempio l'operaio vede commesse e ore, non il bilancio). | più avanti |
+| V7 | **Impegno anche dai preventivi inviati** (materiale "in trattativa") | 15/12/2026 | Proposta mia. Oggi impegnano solo le commesse accettate. Si potrebbe mostrare a parte quanto servirebbe se i preventivi inviati venissero accettati, senza toglierlo dal disponibile. Utile per ordinare in anticipo i profili con tempi lunghi. | da decidere |
+| V8 | **Ordini ai fornitori** dal "da ordinare" | 15/12/2026 | Proposta mia. Oggi c'è l'Excel per fornitore. Il passo dopo è l'ordine registrato (materiale "in arrivo"), che si chiude da solo quando arriva la fattura. | da decidere |
 | V5 | **Storico delle modifiche** (chi ha cambiato cosa e quando) | 14/12/2026 | Confermato nella fase 6 (Report). | fase 6 |
 
 ## Da fare

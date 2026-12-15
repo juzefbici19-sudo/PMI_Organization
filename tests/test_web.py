@@ -35,7 +35,7 @@ def test_flusso_completo(client):
     r = client.post("/magazzino/movimento", data={"tipo": "carico", "codice": "402.001.01",
                     "quantita": "200", "magazzino": "SEDE", "data": "2026-02-01"}, follow_redirects=True)
     assert "Movimento registrato" in r.get_data(as_text=True)
-    r = client.get("/magazzino?data=2026-12-31")
+    r = client.get("/magazzino?vista=inventario&data=2026-12-31")
     assert "110,00" in r.get_data(as_text=True)
     r = client.get("/commesse/1?data=2026-09-24")
     testo = r.get_data(as_text=True)

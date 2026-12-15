@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block titolo %}Preleva materiale · {{ co.numero }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('commessa', cid=co.id) }}">← Commessa {{ co.numero }}</a></p>
+<h1>Preleva dal magazzino per la commessa {{ co.numero }}{% if co.cliente %} · {{ co.cliente }}{% endif %}</h1>
+<div class="card">
+  <form class="riga" method="get" data-auto-invia>
+    <label>Dal magazzino<select name="magazzino">{% for m in magazzini_codici %}<option {{ 'selected' if m==mag }}>{{ m }}</option>{% endfor %}</select></label>
+    <button class="applica">Mostra</button>
+  </form>
+  <p class="muto" style="font-size:13px">Controlla le quantità: puoi correggerle o svuotare una riga per non prelevarla. Niente viene scaricato finché non premi Conferma.</p>
+  {% if righe %}
+  <form method="post">
+    <input type="hidden" name="magazzino" value="{{ mag }}">
+    <table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Da prelevare</th><th class="n">In {{ mag }}</th><th class="n">Preleva ora</th><th>UM</th><th class="n">Mancante</th></tr></thead><tbody>
+    {% for r in righe %}<tr>
+      <td>{{ r.codice }}</td><td>{{ r.descrizione or '' }}</td>
+      <td class="n">{{ r.da_prelevare|num(3) }}</td>
+      <td class="n {{ 'neg' if r.nel_magazzino < r.da_prelevare - 1e-9 }}">{{ r.nel_magazzino|num(3) }}</td>
+      <td class="n"><input name="q_{{ r.articolo_id }}" value="{{ ('%.3f'|format(r.prelevabile)).rstrip('0').rstrip('.')|replace('.', ',') if r.prelevabile > 0 else '' }}" inputmode="decimal" style="width:90px;text-align:right"></td>
+      <td>{{ r.um }}</td>
+      <td class="n">{% if r.mancante > 1e-9 %}<span class="neg">{{ r.mancante|num(3) }}</span>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody></table>
+    {% set manca = righe|selectattr('mancante', 'gt', 0.000000001)|list %}
+    {% if manca %}<p class="msg avviso">{{ manca|length }} articoli non bastano in {{ mag }}: la parte mancante resta impegnata e compare in Magazzino › Disponibilità › Da ordinare.</p>{% endif %}
+    <div class="riga" style="margin-top:12px">
+      <label>Data del prelievo<input type="date" name="data" value="{{ oggi }}"></label>
+      <span style="flex:1"></span>
+      <a class="bottone secondario" href="{{ url_for('commessa', cid=co.id) }}">Annulla</a>
+      <button name="azione" value="conferma">Conferma prelievo</button>
+    </div>
+  </form>
+  {% else %}<p class="muto">{% if mag %}Niente da prelevare: il materiale della distinta è già stato prelevato.{% else %}Crea prima un magazzino.{% endif %}</p>{% endif %}
+</div>
+{% endblock %}

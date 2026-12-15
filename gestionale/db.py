@@ -44,6 +44,8 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     migra_commesse(conn)
     from .preventivi import migra as migra_preventivi
     migra_preventivi(conn)
+    from .magazzino import migra as migra_magazzino
+    migra_magazzino(conn)
     from .sincro import migra as migra_sincro
     migra_sincro(conn)      # per ultima: copre tutte le tabelle
     return conn

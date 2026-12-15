@@ -124,6 +124,26 @@
   {% else %}<p class="muto">Nessuna distinta caricata. Puoi importarla da Impostazioni › Importa file, oppure scrivere il costo previsto dei materiali qui sotto.</p>{% endif %}
 </div>
 
+{% if fabbisogno %}{% set da_prel = fabbisogno|sum(attribute='da_prelevare') %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">Materiale dal magazzino</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      {% if da_prel > 1e-9 %}<a class="bottone" href="{{ url_for('commessa_preleva', cid=co.id) }}">Preleva dal magazzino</a>{% endif %}
+      <a class="bottone secondario" href="{{ url_for('magazzino', vista='movimenti', registra='reso_cantiere', commessa=co.numero) }}">Reso dal cantiere</a>
+    </div>
+  </div>
+  <p class="muto" style="font-size:13px">{% if impegna %}{% if da_prel > 1e-9 %}Il materiale ancora da prelevare è <b>impegnato</b>: nel Magazzino non risulta disponibile per altre commesse.{% else %}Tutto il materiale della distinta è stato prelevato.{% endif %}{% else %}Il materiale si impegna quando la commessa è accettata, in produzione o in posa.{% endif %}</p>
+  <details {{ 'open' if da_prel > 1e-9 and impegna }}><summary>Articoli ({{ fabbisogno|length }})</summary>
+  <table style="margin-top:8px"><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Distinta</th><th class="n">Prelevato</th><th class="n">Da prelevare</th><th class="n">In magazzino</th><th>UM</th></tr></thead><tbody>
+  {% for r in fabbisogno %}<tr><td>{{ r.codice }}</td><td>{{ r.descrizione or '' }}</td><td class="n">{{ r.richiesto|num(3) }}</td><td class="n">{{ r.prelevato|num(3) if r.prelevato else '–' }}</td>
+    <td class="n">{{ r.da_prelevare|num(3) if r.da_prelevare > 1e-9 else '✓' }}</td>
+    <td class="n {{ 'neg' if r.da_prelevare > r.giacenza + 1e-9 }}">{{ r.giacenza|num(3) }}</td><td>{{ r.um }}</td></tr>{% endfor %}
+  </tbody></table>
+  </details>
+</div>
+{% endif %}
+
 <div class="card">
   <h2>Dati commessa</h2>
   <form method="post">
