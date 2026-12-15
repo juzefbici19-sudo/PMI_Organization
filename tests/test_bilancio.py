@@ -168,3 +168,10 @@ def test_categorie_riordinate_come_conto_economico():
     b.registra(c, data="2026-03-10", categoria_id=luce, importo=80)
     assert len(b.movimenti(c, "2026-03-01", "2026-03-31", categoria_id="g:Servizi")) == 1
     assert len(b.movimenti(c, "2026-03-01", "2026-03-31", categoria_id="g:Mezzi")) == 0
+
+
+def test_fette_massimo_cinque_piu_altro():
+    f = b.fette([(f"F{i}", 10 - i) for i in range(8)])
+    assert len(f) == 6 and f[-1]["nome"] == "Altro (3)" and f[-1]["colore"] == b.GRIGIO_ALTRO
+    assert abs(sum(x["pct"] for x in f) - 100) < 1e-9 and f[1]["inizio"] == f[0]["pct"]
+    assert b.fette([]) == []

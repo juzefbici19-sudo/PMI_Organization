@@ -315,9 +315,39 @@ def per_gruppo(righe) -> list[dict]:
                                                          "totale": 0.0, "categorie": {}})
         g["totale"] += r["importo"]
         g["categorie"][r["categoria"]] = g["categorie"].get(r["categoria"], 0) + r["importo"]
+        chi = (r["controparte"] or "").strip() or "Senza fornitore / cliente"
+        g.setdefault("controparti", {})
+        g["controparti"][chi] = g["controparti"].get(chi, 0) + r["importo"]
     out = sorted(gruppi.values(), key=lambda g: (g["tipo"] != "entrata", -g["totale"]))
     for g in out:
         g["categorie"] = sorted(g["categorie"].items(), key=lambda kv: -kv[1])
+        g["fette_chi"] = fette(g.pop("controparti", {}).items())
+        g["fette_cat"] = fette(g["categorie"])
+    return out
+
+
+# colori delle fette in ordine fisso (palette controllata per daltonismo), "Altro" sempre grigio
+COLORI_FETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
+GRIGIO_ALTRO = "#9aa4ae"
+
+
+def fette(voci, massimo: int = 5) -> list[dict]:
+    """Per il grafico ad anello: le voci piu' grandi (al massimo 5) piu' 'Altro', con percentuale
+    e posizione sull'anello (in centesimi della circonferenza)."""
+    voci = sorted(((n, v) for n, v in voci if v > 0), key=lambda kv: -kv[1])
+    tot = sum(v for _, v in voci)
+    if not tot:
+        return []
+    if len(voci) > massimo + 1:
+        resto = voci[massimo:]
+        voci = voci[:massimo] + [(f"Altro ({len(resto)})", sum(v for _, v in resto))]
+    out, inizio = [], 0.0
+    for i, (nome, v) in enumerate(voci):
+        pct = v / tot * 100
+        altro = nome.startswith("Altro (")
+        out.append({"nome": nome, "valore": v, "pct": pct, "inizio": inizio,
+                    "colore": GRIGIO_ALTRO if altro else COLORI_FETTE[i % len(COLORI_FETTE)]})
+        inizio += pct
     return out
 
 

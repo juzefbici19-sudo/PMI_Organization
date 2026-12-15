@@ -8,7 +8,9 @@
   :root { --blu:#1f4e79; --blu2:#e8f0f8; --grigio:#f5f6f8; --bordo:#dde1e6; --testo:#1d2329; --verde:#1e7b45; --rosso:#b3261e; --giallo:#8a6100; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; color:var(--testo); background:var(--grigio); font-size:15px; }
-  header { background:var(--blu); color:#fff; display:flex; align-items:center; gap:28px; padding:0 24px; height:56px; }
+  header { background:var(--blu); color:#fff; display:flex; align-items:center; gap:28px; padding:0 24px; height:56px;
+           position:sticky; top:0; z-index:30; box-shadow:0 1px 6px rgba(0,0,0,.12); }   /* il menu resta sempre in vista */
+  html { scroll-padding-top:70px; }
   header .logo { display:flex; align-items:center; text-decoration:none; } header .logo img { height:30px; width:auto; display:block; }
   header .logo .nome-ditta { color:#fff; font-weight:700; font-size:17px; letter-spacing:.2px; }
   nav a { color:#cfe0f1; text-decoration:none; padding:18px 4px; margin-right:14px; display:inline-block; border-bottom:3px solid transparent; }
@@ -141,6 +143,7 @@
   /* telefono: menu su una seconda riga che scorre, pannello a scomparsa più discreto */
   @media (max-width:700px) {
     header { flex-wrap:wrap; height:auto; padding:8px 12px 0; gap:10px; }
+    html { scroll-padding-top:110px; }
     header nav { order:3; width:100%; }
     header nav a { padding:10px 6px; }
     header .logo img { height:26px; }

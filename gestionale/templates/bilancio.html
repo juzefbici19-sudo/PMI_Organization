@@ -67,11 +67,38 @@
   <h2>Dove vanno i soldi <span class="muto" style="font-size:14px;font-weight:400">· {{ MESI[mese] ~ ' ' ~ anno if mese else 'anno ' ~ anno }}{% if filtrato %} · con i filtri dell'elenco{% endif %}</span></h2>
   {% set max_g = (gruppi|map(attribute='totale')|max) if gruppi else 1 %}
   {% for g in gruppi %}
-    <div style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between"><b>{{ g.gruppo }}</b><span class="{{ 'pos' if g.tipo=='entrata' else 'neg' }}">{{ g.totale|euro }}</span></div>
+    <button type="button" class="voce-gruppo" data-dettaglio-gruppo="{{ loop.index }}" title="Vedi il dettaglio di {{ g.gruppo }}">
+      <div style="display:flex;justify-content:space-between"><b>{{ g.gruppo }} <span class="freccia">›</span></b><span class="{{ 'pos' if g.tipo=='entrata' else 'neg' }}">{{ g.totale|euro }}</span></div>
       <div class="barra"><div style="width:{{ (g.totale/max_g*100)|round(1) }}%;background:{{ '#1e7b45' if g.tipo=='entrata' else '#1f4e79' }}"></div></div>
       <div class="muto">{% for nome, v in g.categorie %}{{ nome }} {{ v|euro }}{{ ' · ' if not loop.last }}{% endfor %}</div>
-    </div>
+    </button>
+    <template id="dg-{{ loop.index }}">
+      <div class="testa"><h2>{{ g.gruppo }}</h2><button type="button" class="chiudi" data-chiudi-g aria-label="Chiudi">×</button></div>
+      <div class="corpo">
+        <div class="muto" style="margin-bottom:8px">{{ 'Entrate' if g.tipo == 'entrata' else 'Uscite' }} · {{ MESI[mese] ~ ' ' ~ anno if mese else 'anno ' ~ anno }}{% if filtrato %} · con i filtri{% endif %}</div>
+        <div class="dg-schede" role="tablist">
+          <button type="button" class="attiva" data-scheda="chi">Per {{ 'cliente' if g.tipo == 'entrata' else 'fornitore' }}</button>
+          <button type="button" data-scheda="cat">Per categoria</button></div>
+        {% for chiave, fs in [('chi', g.fette_chi), ('cat', g.fette_cat)] %}
+        <div class="dg-vista" data-vista="{{ chiave }}" {{ 'hidden' if chiave == 'cat' }}>
+          <svg viewBox="0 0 42 42" class="anello" role="img" aria-label="Divisione di {{ g.gruppo }}">
+            <circle cx="21" cy="21" r="15.915" fill="none" stroke="#eef1f4" stroke-width="6"></circle>
+            {% for f in fs %}<circle cx="21" cy="21" r="15.915" fill="none" stroke="{{ f.colore }}" stroke-width="6"
+              stroke-dasharray="{{ [f.pct - (0.6 if fs|length > 1 else 0), 0.1]|max|round(3) }} {{ (100 - f.pct + (0.6 if fs|length > 1 else 0))|round(3) }}"
+              stroke-dashoffset="{{ (25 - f.inizio)|round(3) }}"><title>{{ f.nome }}: {{ f.valore|euro }} ({{ f.pct|round|int }}%)</title></circle>{% endfor %}
+            <text x="21" y="20.2" text-anchor="middle" class="anello-tot">{{ g.totale|euro }}</text>
+            <text x="21" y="25" text-anchor="middle" class="anello-lab">totale</text>
+          </svg>
+          <table class="dg-lista"><tbody>{% for f in fs %}
+            <tr><td><span class="pallino" style="background:{{ f.colore }}"></span>{{ f.nome }}</td><td class="n">{{ f.valore|euro }}</td><td class="n muto">{{ f.pct|round|int }}%</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+        {% endfor %}
+        <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+          <a class="bottone" href="{{ url_for('bilancio', anno=anno, mese=mese or None, categoria='g:' ~ g.gruppo, tipo=g.tipo) }}#elenco" data-vai-gruppo>Vai a {{ g.gruppo }}</a>
+          {% if g.tipo == 'uscita' %}<a class="bottone secondario" href="{{ url_for('fatture', categoria='g:' ~ g.gruppo) }}">Le sue fatture</a>{% endif %}</p>
+      </div>
+    </template>
   {% else %}<p class="muto">Nessun movimento nel periodo{{ ' con questi filtri' if filtrato }}.</p>{% endfor %}
   </div>
 </div>
@@ -114,4 +141,32 @@
   </tbody></table>
   </div>
 </div>
+<aside class="drawer" id="drawer-gruppo" aria-hidden="true" aria-label="Dettaglio del gruppo"></aside>
+<style>
+.voce-gruppo { display:block; width:100%; text-align:left; background:none; border:0; border-radius:8px; padding:8px 10px; margin:0 -10px 4px; width:calc(100% + 20px); color:var(--testo); font:inherit; cursor:pointer; }
+.voce-gruppo:hover, .voce-gruppo:focus-visible { background:var(--blu2); }
+.voce-gruppo .freccia { color:var(--blu); opacity:.5; } .voce-gruppo:hover .freccia { opacity:1; }
+.dg-schede { display:inline-flex; border:1px solid var(--bordo); border-radius:8px; overflow:hidden; margin-bottom:10px; }
+.dg-schede button { background:#fff; color:var(--testo); border:0; padding:6px 12px; font-size:13px; border-radius:0; }
+.dg-schede button.attiva { background:var(--blu); color:#fff; }
+.anello { width:220px; height:220px; display:block; margin:6px auto 12px; }
+.anello-tot { font-size:3.5px; font-weight:600; fill:var(--testo); } .anello-lab { font-size:2.8px; fill:#5b6670; }
+.dg-lista td { padding:6px 4px; } .pallino { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; vertical-align:middle; }
+</style>
+<script>
+(function(){
+  var d = document.getElementById('drawer-gruppo');
+  function chiudi(){ d.classList.remove('aperto'); d.setAttribute('aria-hidden', 'true'); document.body.classList.remove('drawer-aperto'); }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-dettaglio-gruppo]');
+    if (b) { var t = document.getElementById('dg-' + b.dataset.dettaglioGruppo); if (!t) return;
+      d.innerHTML = ''; d.appendChild(t.content.cloneNode(true));
+      document.body.classList.add('drawer-aperto'); d.classList.add('aperto'); d.setAttribute('aria-hidden', 'false'); return; }
+    if (e.target.closest('[data-chiudi-g]') || e.target.closest('[data-vai-gruppo]') && location.pathname === new URL(e.target.closest('a').href).pathname) { chiudi(); return; }
+    var s = e.target.closest('#drawer-gruppo [data-scheda]');
+    if (s) { d.querySelectorAll('[data-scheda]').forEach(function(x){ x.classList.toggle('attiva', x === s); });
+      d.querySelectorAll('[data-vista]').forEach(function(v){ v.hidden = v.dataset.vista !== s.dataset.scheda; }); }
+  });
+})();
+</script>
 {% endblock %}
