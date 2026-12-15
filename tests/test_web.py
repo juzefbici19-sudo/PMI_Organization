@@ -186,3 +186,10 @@ def test_nome_ditta_nella_barra(client):
     client.post("/fatture/ditta", data={"ditta_nome_breve": "SBF Serramenti", "torna": "/strumenti"})
     pagina = client.get("/").data.decode()
     assert '<span class="nome-ditta">SBF Serramenti</span>' in pagina and 'alt="SBF Serramenti"' not in pagina
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 20), "black").save(buf, "PNG")
+    client.post("/fatture/ditta", data={"torna": "/strumenti", "logo": (io.BytesIO(buf.getvalue()), "logo.png")},
+                content_type="multipart/form-data")
+    pagina = client.get("/").data.decode()
+    assert 'alt="SBF Serramenti"' in pagina and 'class="nome-ditta"' not in pagina   # con il logo, solo il logo
