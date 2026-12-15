@@ -214,10 +214,12 @@ def prezzo_valido(conn, articolo_id: int, alla_data: Data | None = None,
 
 def storico_prezzi(conn, codice: str) -> list[sqlite3.Row]:
     return conn.execute(
-        "SELECT p.valido_dal, p.prezzo, p.um_prezzo, p.finitura, f.nome AS fornitore, "
-        "c.file_nome, p.inserito_il FROM prezzi p JOIN articoli a ON a.id = p.articolo_id "
+        "SELECT p.id, p.valido_dal, p.prezzo, p.um_prezzo, p.finitura, p.fornitore_id, f.nome AS fornitore, "
+        "c.file_nome, p.inserito_il, fa.id AS fattura_id, fa.numero AS fattura_numero "
+        "FROM prezzi p JOIN articoli a ON a.id = p.articolo_id "
         "LEFT JOIN fornitori f ON f.id = p.fornitore_id "
         "LEFT JOIN caricamenti c ON c.id = p.caricamento_id "
+        "LEFT JOIN fatture fa ON fa.caricamento_id = p.caricamento_id AND p.caricamento_id IS NOT NULL "
         "WHERE a.codice = ? ORDER BY p.valido_dal, p.id",
         (codice,),
     ).fetchall()

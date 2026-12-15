@@ -404,3 +404,101 @@ def elimina_esempi(conn) -> None:
                  (ESEMPIO + "%",))
     conn.execute("DELETE FROM fornitori WHERE nome LIKE ?", (ESEMPIO + "%",))
     conn.commit()
+
+
+# ------------------------------------------------------------------ storico prezzi e fornitori
+def _fattura_del_prezzo(conn, pid: int):
+    return conn.execute("SELECT fa.id, fa.numero FROM prezzi p JOIN fatture fa ON fa.caricamento_id = p.caricamento_id "
+                        "WHERE p.id = ? AND p.caricamento_id IS NOT NULL", (pid,)).fetchone()
+
+
+def modifica_prezzo(conn, pid: int, prezzo: float, um_prezzo: str, valido_dal: str, fornitore: str | None) -> bool:
+    """Corregge un prezzo dello storico. Quelli nati da una fattura si correggono dalla fattura.
+    Ritorna True se e' cambiato qualcosa."""
+    from .servizi import assicura_fornitore
+    fa = _fattura_del_prezzo(conn, pid)
+    if fa:
+        raise ValueError(f"Il prezzo viene dalla fattura {fa['numero']}: si corregge dalla fattura.")
+    if prezzo is None or prezzo < 0:
+        raise ValueError("Prezzo non valido.")
+    fid = assicura_fornitore(conn, (fornitore or "").strip() or None)
+    cur = conn.execute("UPDATE prezzi SET prezzo = ?, um_prezzo = ?, valido_dal = ?, fornitore_id = ? WHERE id = ? "
+                       "AND NOT (abs(prezzo - ?) < 0.000001 AND um_prezzo = ? AND valido_dal = ? "
+                       "AND fornitore_id IS ?)", (prezzo, um_prezzo, valido_dal, fid, pid,
+                                                  prezzo, um_prezzo, valido_dal, fid))
+    return cur.rowcount > 0
+
+
+def elimina_prezzo(conn, pid: int) -> int | None:
+    """Toglie un prezzo dallo storico. Ritorna il fornitore della riga (per proporre di eliminarlo)."""
+    r = conn.execute("SELECT fornitore_id FROM prezzi WHERE id = ?", (pid,)).fetchone()
+    if r is None:
+        return None
+    fa = _fattura_del_prezzo(conn, pid)
+    if fa:
+        raise ValueError(f"Il prezzo viene dalla fattura {fa['numero']}: si toglie eliminando o correggendo la fattura.")
+    conn.execute("DELETE FROM prezzi WHERE id = ?", (pid,))
+    conn.commit()
+    return r["fornitore_id"]
+
+
+def dipendenze_fornitore(conn, fid: int, *, anche_prezzi: bool = True) -> list[dict]:
+    """Dove e' usato il fornitore. Fatture e movimenti bloccano l'eliminazione (si disattiva);
+    i prezzi no: si eliminano con lui (vedi anteprima_elimina_fornitore)."""
+    out = []
+    for uno, tanti, sql in ([("prezzo", "prezzi", "SELECT COUNT(*) FROM prezzi WHERE fornitore_id = ?")] if anche_prezzi else []) + [
+        ("fattura", "fatture", "SELECT COUNT(*) FROM fatture WHERE fornitore_id = ?"),
+        ("movimento di magazzino", "movimenti di magazzino", "SELECT COUNT(*) FROM movimenti WHERE fornitore_id = ?"),
+    ]:
+        n = conn.execute(sql, (fid,)).fetchone()[0]
+        if n:
+            out.append({"cosa": uno if n == 1 else tanti, "n": n})
+    return out
+
+
+def anteprima_elimina_fornitore(conn, fid: int) -> dict:
+    """Cosa succede eliminando il fornitore con i suoi prezzi:
+    - articoli che ha solo lui: eliminati, o disattivati se usati altrove;
+    - articoli che hanno anche altri fornitori: perdono solo i suoi prezzi."""
+    blocchi = dipendenze_fornitore(conn, fid, anche_prezzi=False)
+    arts = conn.execute("SELECT DISTINCT a.* FROM articoli a WHERE a.fornitore_id = ? "
+                        "OR a.id IN (SELECT articolo_id FROM prezzi WHERE fornitore_id = ?) ORDER BY a.codice",
+                        (fid, fid)).fetchall()
+    eliminati, disattivati, restano = [], [], []
+    for a in arts:
+        altri = [r[0] or "senza fornitore" for r in conn.execute(
+            "SELECT DISTINCT f.nome FROM prezzi p LEFT JOIN fornitori f ON f.id = p.fornitore_id "
+            "WHERE p.articolo_id = ? AND COALESCE(p.fornitore_id, 0) != ? ORDER BY f.nome", (a["id"], fid))]
+        if altri:
+            restano.append({"a": a, "altri": altri})
+        elif dipendenze_articolo(conn, a["id"]):
+            disattivati.append({"a": a, "dove": ", ".join(f"{d['n']} {d['cosa']}" for d in dipendenze_articolo(conn, a["id"]))})
+        else:
+            eliminati.append({"a": a})
+    n_prezzi = conn.execute("SELECT COUNT(*) FROM prezzi WHERE fornitore_id = ?", (fid,)).fetchone()[0]
+    return {"blocchi": blocchi, "eliminati": eliminati, "disattivati": disattivati, "restano": restano,
+            "n_prezzi": n_prezzi}
+
+
+def elimina_fornitore(conn, fid: int) -> dict:
+    """Elimina il fornitore e i suoi prezzi (vedi anteprima_elimina_fornitore). Con fatture o movimenti no."""
+    an = anteprima_elimina_fornitore(conn, fid)
+    if an["blocchi"]:
+        raise ValueError("Il fornitore ha " + ", ".join(f"{d['n']} {d['cosa']}" for d in an["blocchi"])
+                         + ": si può solo disattivare.")
+    with conn:
+        for r in an["restano"]:      # il preferito passa al fornitore con il prezzo piu' recente
+            if r["a"]["fornitore_id"] == fid:
+                nuovo = conn.execute("SELECT fornitore_id FROM prezzi WHERE articolo_id = ? AND fornitore_id IS NOT NULL "
+                                     "AND fornitore_id != ? ORDER BY valido_dal DESC, id DESC LIMIT 1",
+                                     (r["a"]["id"], fid)).fetchone()
+                conn.execute("UPDATE articoli SET fornitore_id = ? WHERE id = ?", (nuovo[0] if nuovo else None, r["a"]["id"]))
+        conn.execute("DELETE FROM prezzi WHERE fornitore_id = ?", (fid,))
+        for r in an["eliminati"]:
+            conn.execute("DELETE FROM prezzi WHERE articolo_id = ?", (r["a"]["id"],))
+            conn.execute("DELETE FROM articoli WHERE id = ?", (r["a"]["id"],))
+        for r in an["disattivati"]:
+            conn.execute("UPDATE articoli SET attivo = 0 WHERE id = ?", (r["a"]["id"],))
+        conn.execute("UPDATE articoli SET fornitore_id = NULL WHERE fornitore_id = ?", (fid,))
+        conn.execute("DELETE FROM fornitori WHERE id = ?", (fid,))
+    return an

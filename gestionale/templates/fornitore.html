@@ -3,8 +3,26 @@
 <p><a href="{{ url_for('fornitori') }}">← Fornitori</a></p>
 <div style="display:flex;align-items:center;justify-content:space-between">
   <h1>{{ fo.nome }}{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}</h1>
-  <form method="post">{% if fo.attivo %}<button name="azione" value="disattiva" class="secondario" onclick="return confirm('Disattivare il fornitore? Prezzi e storico restano.')">Disattiva fornitore</button>{% else %}<button name="azione" value="riattiva">Riattiva fornitore</button>{% endif %}</form>
+  <form method="post" style="display:flex;gap:8px">{% if fo.attivo %}<button name="azione" value="disattiva" class="secondario" onclick="return confirm('Disattivare il fornitore? Prezzi e storico restano.')">Disattiva fornitore</button>{% else %}<button name="azione" value="riattiva">Riattiva fornitore</button>{% endif %}
+    {% if da_eliminare.blocchi %}<span class="suggerimento" data-tip="Ha {% for d in da_eliminare.blocchi %}{{ d.n }} {{ d.cosa }}{{ ', ' if not loop.last }}{% endfor %}: si può solo disattivare"><button type="button" class="secondario" disabled>Elimina</button></span>
+    {% else %}<button type="button" class="secondario" style="color:var(--rosso);border-color:var(--rosso)" onclick="document.getElementById('dlg_elimina').showModal()">Elimina</button>{% endif %}</form>
 </div>
+{% set de = da_eliminare %}
+<dialog class="popup" id="dlg_elimina">
+  <div class="testa">Eliminare {{ fo.nome }}?</div>
+  <div class="corpo">
+    {% if de.eliminati %}<p style="margin:0 0 4px"><b>Articoli eliminati</b> <span class="muto">(li ha solo {{ fo.nome }})</span></p>
+    <ul style="margin:0 0 12px">{% for r in de.eliminati %}<li>{{ r.a.codice }} <span class="muto">{{ r.a.descrizione }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if de.disattivati %}<p style="margin:0 0 4px"><b>Articoli disattivati</b> <span class="muto">(li ha solo {{ fo.nome }}, ma sono usati altrove)</span></p>
+    <ul style="margin:0 0 12px">{% for r in de.disattivati %}<li>{{ r.a.codice }} <span class="muto">{{ r.a.descrizione }} · {{ r.dove }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if de.restano %}<p style="margin:0 0 4px"><b>Articoli che restano</b> <span class="muto">(perdono solo i prezzi di {{ fo.nome }})</span></p>
+    <ul style="margin:0 0 12px">{% for r in de.restano %}<li>{{ r.a.codice }} <span class="muto">{{ r.a.descrizione }}</span> → {{ r.altri|join(', ') }}</li>{% endfor %}</ul>{% endif %}
+    {% if not (de.eliminati or de.disattivati or de.restano) %}<p>Nessun articolo collegato.</p>{% endif %}
+    {% if de.n_prezzi %}<p class="muto" style="margin-bottom:0">Si tolgono {{ de.n_prezzi }} prezzi dallo storico.</p>{% endif %}
+  </div>
+  <div class="piede"><form method="dialog"><button class="secondario">Annulla</button></form>
+    <form method="post"><button name="azione" value="elimina" style="background:var(--rosso);border-color:var(--rosso)">Elimina</button></form></div>
+</dialog>
 <div class="card" style="border-color:#1f4e79">
   <h2>Aumenta il listino</h2>
   <form class="riga" method="post">

@@ -54,12 +54,48 @@
 </div>
 </div>
 <div class="due">
-<div class="card">
-  <h2>Storico prezzi</h2>
-  <table><thead><tr><th>Valido dal</th><th class="n">Prezzo</th><th>UM</th><th>Fornitore</th><th>Origine</th></tr></thead><tbody>
-  {% for p in storico|reverse %}<tr><td>{{ p.valido_dal|data }}</td><td class="n">{{ p.prezzo|euro }}</td><td>{{ p.um_prezzo }}</td><td>{{ p.fornitore or '–' }}</td><td class="muto">{{ p.file_nome or 'a mano' }}</td></tr>
-  {% else %}<tr><td colspan="5" class="muto">Nessun prezzo.</td></tr>{% endfor %}
+<div class="card" id="storico">
+  <div style="display:flex;align-items:center;justify-content:space-between"><h2>Storico prezzi</h2>
+    {% if storico %}<button type="button" class="link sp-penna" title="Modifica lo storico" onclick="document.getElementById('storico').classList.toggle('in-modifica')" style="font-size:18px;text-decoration:none">✎</button>{% endif %}</div>
+  {% if fornitore_libero %}<div class="msg avviso" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <span><b>{{ fornitore_libero.nome }}</b> non ha più prezzi né fatture.</span>
+    <form method="post" style="display:flex;gap:8px"><input type="hidden" name="azione" value="elimina_fornitore"><input type="hidden" name="fornitore_id" value="{{ fornitore_libero.id }}">
+      <button onclick="return confirm('Eliminare il fornitore {{ fornitore_libero.nome }}?')">Elimina fornitore</button>
+      <a class="bottone secondario" href="{{ url_for('articolo', aid=a.id) }}#storico">Tienilo</a></form></div>{% endif %}
+  <form method="post" class="sp-form"><input type="hidden" name="azione" value="storico_prezzi">
+  <table><thead><tr><th class="sp-m" style="width:28px"></th><th>Valido dal</th><th class="n">Prezzo</th><th>UM</th><th>Fornitore</th><th>Origine</th></tr></thead><tbody>
+  {% for p in storico|reverse %}<tr>
+    <td class="sp-m">{% if p.fattura_id %}<span class="suggerimento" data-tip="Viene dalla fattura {{ p.fattura_numero }}: si corregge dalla fattura">🔒</span>
+      {% else %}<button class="sp-x" name="elimina_prezzo" value="{{ p.id }}" title="Togli dallo storico" onclick="return confirm('Togliere questo prezzo dallo storico?')">−</button><input type="hidden" name="pid" value="{{ p.id }}" disabled>{% endif %}</td>
+    {% if p.fattura_id %}
+    <td>{{ p.valido_dal|data }}</td><td class="n">{{ p.prezzo|euro }}</td><td>{{ p.um_prezzo }}</td><td>{{ p.fornitore or '–' }}</td>
+    {% else %}
+    <td><span class="sp-v">{{ p.valido_dal|data }}</span><input class="sp-e" type="date" name="dal_{{ p.id }}" value="{{ p.valido_dal }}" disabled></td>
+    <td class="n"><span class="sp-v">{{ p.prezzo|euro }}</span><input class="sp-e" name="prezzo_{{ p.id }}" value="{{ ('%g'|format(p.prezzo))|replace('.', ',') }}" size="7" inputmode="decimal" style="text-align:right" disabled></td>
+    <td><span class="sp-v">{{ p.um_prezzo }}</span><select class="sp-e" name="um_{{ p.id }}" disabled>{% for u in (UM if p.um_prezzo in UM else UM + [p.um_prezzo]) %}<option {{ 'selected' if u == p.um_prezzo }}>{{ u }}</option>{% endfor %}</select></td>
+    <td><span class="sp-v">{{ p.fornitore or '–' }}</span><input class="sp-e" name="forn_{{ p.id }}" value="{{ p.fornitore or '' }}" list="lista_fornitori" size="12" disabled></td>
+    {% endif %}
+    <td class="muto">{% if p.fattura_id %}<a class="muto" href="{{ url_for('fattura', fid=p.fattura_id) }}">fattura {{ p.fattura_numero }}</a>{% else %}{{ p.file_nome or 'a mano' }}{% endif %}</td></tr>
+  {% else %}<tr><td></td><td colspan="5" class="muto">Nessun prezzo.</td></tr>{% endfor %}
   </tbody></table>
+  <div class="sp-piede" style="gap:8px;margin-top:10px"><button>Salva</button>
+    <button type="button" class="secondario" onclick="document.getElementById('storico').classList.remove('in-modifica')">Annulla</button></div>
+  </form>
+  <style>
+    #storico .sp-m, #storico .sp-e, #storico .sp-piede { display:none; }
+    #storico.in-modifica .sp-m { display:table-cell; } #storico.in-modifica .sp-e { display:inline-block; padding:3px 6px; font-size:13px; }
+    #storico.in-modifica .sp-v { display:none; } #storico.in-modifica .sp-piede { display:flex; }
+    #storico.in-modifica .sp-penna { color:var(--blu); background:#eef4fb; border-radius:6px; }
+    .sp-x { width:22px; height:22px; border-radius:50%; border:0; background:var(--rosso); color:#fff; font-weight:700; line-height:20px; padding:0; cursor:pointer; }
+  </style>
+  <script>
+  (function () {
+    const box = document.getElementById('storico');
+    const sync = () => box.querySelectorAll('.sp-e, input[name=pid]').forEach(x => x.disabled = !box.classList.contains('in-modifica'));
+    new MutationObserver(sync).observe(box, {attributes: true, attributeFilter: ['class']});
+    {% if modifica and storico %}box.classList.add('in-modifica');{% endif %} sync();
+  })();
+  </script>
 </div>
 <div class="card">
   <h2>Giacenza per magazzino</h2>

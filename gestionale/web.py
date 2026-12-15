@@ -489,6 +489,17 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         if request.method == "POST":
             azione = f.get("azione")
             try:
+                if azione == "elimina":
+                    an = m.elimina_fornitore(c, fid)
+                    parti = [f"Fornitore {fo['nome']} eliminato"]
+                    if an["n_prezzi"]:
+                        parti.append(f"{an['n_prezzi']} " + ("prezzo tolto" if an["n_prezzi"] == 1 else "prezzi tolti"))
+                    if an["eliminati"]:
+                        parti.append(f"{len(an['eliminati'])} " + ("articolo eliminato" if len(an["eliminati"]) == 1 else "articoli eliminati"))
+                    if an["disattivati"]:
+                        parti.append(f"{len(an['disattivati'])} " + ("articolo disattivato" if len(an["disattivati"]) == 1 else "articoli disattivati"))
+                    flash(", ".join(parti) + ".", "ok")
+                    return redirect(url_for("fornitori"))
                 if azione in ("disattiva", "riattiva"):
                     m.imposta_fornitore_attivo(c, fid, azione == "riattiva")
                     flash("Fornitore riattivato." if azione == "riattiva" else
@@ -516,7 +527,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                             "ORDER BY id DESC LIMIT 20", (f"%listino {fo['nome']}",)).fetchall()
         gruppi_f = sorted({p["a"]["gruppo"] for p in m.articoli_fornitore(c, fid) if p["a"]["gruppo"]})
         return render_template("fornitore.html", fo=fo, prodotti=prodotti, gruppo=gruppo, gruppi=gruppi_f,
-                               anteprima=anteprima, aumenti=aumenti)
+                               anteprima=anteprima, aumenti=aumenti,
+                               da_eliminare=m.anteprima_elimina_fornitore(c, fid))
 
     @app.route("/articoli/<int:aid>", methods=["GET", "POST"])
     def articolo(aid):
@@ -555,6 +567,25 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                        _float(f["valore"]) if f.get("valore") else None,
                                        _float(f["iva_pct"]) if f.get("iva_pct") else None)
                     flash("Ricarico salvato.", "ok")
+                elif azione == "storico_prezzi":
+                    if f.get("elimina_prezzo"):
+                        fid = m.elimina_prezzo(c, int(f["elimina_prezzo"]))
+                        flash("Prezzo tolto dallo storico.", "ok")
+                        if fid and not m.dipendenze_fornitore(c, fid):
+                            return redirect(url_for("articolo", aid=aid, fornitore_libero=fid) + "#storico")
+                        return redirect(url_for("articolo", aid=aid, modifica=1) + "#storico")
+                    cambiati = 0
+                    for pid in f.getlist("pid"):
+                        cambiati += m.modifica_prezzo(c, int(pid), _float(f.get(f"prezzo_{pid}")), f.get(f"um_{pid}"),
+                                                      f.get(f"dal_{pid}"), f.get(f"forn_{pid}"))
+                    c.commit()
+                    flash(f"{cambiati} {'prezzo corretto' if cambiati == 1 else 'prezzi corretti'}." if cambiati
+                          else "Nessuna modifica.", "ok")
+                    return redirect(url_for("articolo", aid=aid) + "#storico")
+                elif azione == "elimina_fornitore":
+                    fo = c.execute("SELECT nome FROM fornitori WHERE id = ?", (int(f["fornitore_id"]),)).fetchone()
+                    m.elimina_fornitore(c, int(f["fornitore_id"]))
+                    flash(f"Fornitore {fo['nome'] if fo else ''} eliminato.", "ok")
                 elif azione == "preferito":
                     c.execute("UPDATE articoli SET fornitore_id = ? WHERE id = ?",
                               (int(f["fornitore_id"]) or None, aid))
@@ -586,7 +617,16 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                n_prezzi=len(storico),
                                prezzo=prezzo, confronto=m.prezzi_per_fornitore(c, aid),
                                vendita_netto=netto, vendita_lordo=lordo, TIPI=m.TIPI_RICARICO,
-                               gruppi=m.gruppi(c), fornitori=m.fornitori(c))
+                               gruppi=m.gruppi(c), fornitori=m.fornitori(c),
+                               modifica=bool(request.args.get("modifica")),
+                               fornitore_libero=_fornitore_libero(c, request.args.get("fornitore_libero")))
+
+    def _fornitore_libero(c, fid):
+        """Fornitore rimasto senza prezzi, fatture e movimenti: si propone di eliminarlo."""
+        if not (fid or "").isdigit():
+            return None
+        fo = c.execute("SELECT id, nome FROM fornitori WHERE id = ?", (int(fid),)).fetchone()
+        return fo if fo and not m.dipendenze_fornitore(c, fo["id"]) else None   # anche senza prezzi
 
     # ------------------------------------------------------------- magazzino
     @app.route("/magazzino")

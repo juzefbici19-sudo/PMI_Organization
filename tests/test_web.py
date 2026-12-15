@@ -236,3 +236,68 @@ def test_ripristino_tiene_le_modifiche_scelte(tmp_path):
     copia = next((tmp_path / "dati" / "copie_sicurezza").glob("prima_di_import_*.db")).name
     h = cl.post(f"/impostazioni/copie/{copia}/ripristina").get_data(as_text=True)
     assert "Importa database" in h
+
+
+def test_storico_prezzi_modifica_elimina_e_fornitore(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    from gestionale import servizi as s
+    aid = c.execute("INSERT INTO articoli (codice, descrizione, famiglia, um) VALUES ('X1', 'Vite', 'accessorio', 'pz')").lastrowid
+    s.aggiungi_prezzo(c, "X1", 1.0, "pz", "2026-01-01", fornitore="Pippo")
+    s.aggiungi_prezzo(c, "X1", 2.0, "pz", "2026-02-01", fornitore="Vero Srl")
+    car = c.execute("INSERT INTO caricamenti (tipo, data_riferimento) VALUES ('fattura', '2026-03-01')").lastrowid
+    c.execute("INSERT INTO fatture (tipo, numero, data, totale, caricamento_id) VALUES ('acquisto', 'F1', '2026-03-01', 3, ?)", (car,))
+    s.aggiungi_prezzo(c, "X1", 3.0, "pz", "2026-03-01", caricamento_id=car)
+    c.commit()
+    ids = {r["prezzo"]: r["id"] for r in c.execute("SELECT id, prezzo FROM prezzi")}
+    h = cl.get(f"/articoli/{aid}").get_data(as_text=True)
+    assert "✎" in h and "Viene dalla fattura F1" in h
+    # correzione di una riga manuale
+    cl.post(f"/articoli/{aid}", data={"azione": "storico_prezzi", "pid": [ids[2.0]], f"prezzo_{ids[2.0]}": "2,5",
+                                      f"um_{ids[2.0]}": "pz", f"dal_{ids[2.0]}": "2026-02-01", f"forn_{ids[2.0]}": "Vero Srl"})
+    assert c.execute("SELECT prezzo FROM prezzi WHERE id = ?", (ids[2.0],)).fetchone()[0] == 2.5
+    # quella della fattura no
+    r = cl.post(f"/articoli/{aid}", data={"azione": "storico_prezzi", "elimina_prezzo": ids[3.0]}, follow_redirects=True)
+    assert "si toglie eliminando o correggendo la fattura" in r.get_data(as_text=True)
+    # tolgo Pippo: propone di eliminare il fornitore
+    r = cl.post(f"/articoli/{aid}", data={"azione": "storico_prezzi", "elimina_prezzo": ids[1.0]}, follow_redirects=True)
+    assert "non ha più prezzi né fatture" in r.get_data(as_text=True)
+    pippo = c.execute("SELECT id FROM fornitori WHERE nome = 'Pippo'").fetchone()[0]
+    cl.post(f"/articoli/{aid}", data={"azione": "elimina_fornitore", "fornitore_id": pippo})
+    assert c.execute("SELECT COUNT(*) FROM fornitori WHERE nome = 'Pippo'").fetchone()[0] == 0
+    # un fornitore con prezzi non si elimina
+    vero = c.execute("SELECT id FROM fornitori WHERE nome = 'Vero Srl'").fetchone()[0]
+    c.execute("UPDATE fatture SET fornitore_id = ?", (vero,)); c.commit()
+    r = cl.post(f"/fornitori/{vero}", data={"azione": "elimina"}, follow_redirects=True)
+    assert "si può solo disattivare" in r.get_data(as_text=True)
+    # storico vuoto: niente matita
+    aid2 = c.execute("INSERT INTO articoli (codice, descrizione, famiglia, um) VALUES ('X2', 'Dado', 'accessorio', 'pz')").lastrowid
+    c.commit()
+    assert "✎" not in cl.get(f"/articoli/{aid2}").get_data(as_text=True)
+
+
+def test_elimina_fornitore_con_i_suoi_prodotti(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    from gestionale import servizi as s
+    for cod in ("A", "B", "C"):
+        c.execute("INSERT INTO articoli (codice, descrizione, famiglia, um) VALUES (?, 'x', 'accessorio', 'pz')", (cod,))
+    s.aggiungi_prezzo(c, "A", 1, "pz", "2026-01-01", fornitore="Pippo")
+    s.aggiungi_prezzo(c, "B", 1, "pz", "2026-01-01", fornitore="Pippo")
+    s.aggiungi_prezzo(c, "B", 2, "pz", "2026-02-01", fornitore="Pluto")
+    s.aggiungi_prezzo(c, "C", 1, "pz", "2026-01-01", fornitore="Pippo")
+    pippo = c.execute("SELECT id FROM fornitori WHERE nome = 'Pippo'").fetchone()[0]
+    c.execute("UPDATE articoli SET fornitore_id = ?", (pippo,))
+    cid = c.execute("SELECT id FROM articoli WHERE codice = 'C'").fetchone()[0]
+    mag = c.execute("INSERT INTO magazzini (codice) VALUES ('SEDE')").lastrowid
+    c.execute("INSERT INTO movimenti (articolo_id, magazzino_id, tipo, quantita, data) VALUES (?, ?, 'carico', 1, '2026-01-02')", (cid, mag))
+    c.commit()
+    h = cl.get(f"/fornitori/{pippo}").get_data(as_text=True)
+    assert "Articoli eliminati" in h and "Articoli disattivati" in h and "→ Pluto" in h
+    r = cl.post(f"/fornitori/{pippo}", data={"azione": "elimina"}, follow_redirects=True).get_data(as_text=True)
+    assert "1 articolo eliminato" in r
+    rest = {x["codice"]: x for x in c.execute("SELECT a.codice, a.attivo, f.nome FROM articoli a LEFT JOIN fornitori f ON f.id = a.fornitore_id")}
+    assert set(rest) == {"B", "C"} and rest["B"]["nome"] == "Pluto" and rest["C"]["attivo"] == 0
+    assert c.execute("SELECT COUNT(*) FROM prezzi").fetchone()[0] == 1

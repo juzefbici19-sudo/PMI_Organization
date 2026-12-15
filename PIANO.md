@@ -31,6 +31,8 @@ Stato aggiornato al 15/12/2026.
 - **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
 - **Fatture collegate**: sulla fattura il riquadro "Fatture collegate" (integrazione, nota di credito, saldo, variante) con la catena e il totale di tutto il lavoro, visibile su tutte le fatture della catena; la commessa passa da una all'altra; 🔗 nell'elenco; all'import, se l'XML cita una fattura già in archivio, propone il collegamento.
 - **Ripristino che tiene le differenze**: caricando un database (.db/.zip) o premendo Ripristina su una copia di sicurezza, prima di sostituire mostra le modifiche fatte qui dopo il file (nuove, modificate, eliminate), divise per tipo e già spuntate; si tengono quelle scelte, con quello che serve loro (es. il fornitore di una fattura). Se non ci sono differenze, sostituzione diretta come prima.
+- **Storico prezzi modificabile**: matita per correggere data, prezzo, UM e fornitore, cerchio rosso per togliere una riga; le righe nate da una fattura sono bloccate (si corregge la fattura). Se un fornitore resta senza prezzi né fatture, propone di eliminarlo.
+- **Elimina fornitore con i suoi prodotti**: riepilogo prima di confermare (articoli che ha solo lui eliminati, o disattivati se usati altrove; gli altri perdono solo i suoi prezzi e il preferito passa a un altro fornitore). Con fatture o movimenti si può solo disattivare.
 
 ## Da valutare
 
