@@ -57,6 +57,20 @@ def _chiave_sessioni(percorso_db: str) -> str:
         return secrets.token_hex(32)
 
 
+# menu delle Impostazioni, nell'ordine: (chiave, gruppo, titolo)
+SEZIONI_IMPOSTAZIONI = {
+    "ditta": ("Azienda", "Dati dell'azienda"),
+    "iva": ("Contabilità", "Aliquote IVA"),
+    "categorie": ("Contabilità", "Categorie di spesa e ricavo"),
+    "gruppi": ("Contabilità", "Gruppi di lavoro"),
+    "file": ("Dati", "Importa file"),
+    "backup": ("Dati", "Copie di sicurezza e condivisione"),
+    "storico": ("Dati", "Storico delle modifiche"),
+    "rete": ("Sistema", "Accesso da telefono e altri PC"),
+    "sistema": ("Sistema", "Cartelle e assistenza"),
+}
+
+
 def _cat_filtro(v):
     """Filtro categoria: un id, oppure 'g:<voce>' per tutta una macro-voce (es. g:Servizi)."""
     v = (v or "").strip()
@@ -1133,7 +1147,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 fa.imposta(c, "rete_pin", rete.nuovo_pin())
                 flash("Nuovo PIN: i telefoni e i PC già collegati dovranno inserirlo di nuovo.", "ok")
             c.commit()
-            return redirect(url_for("strumenti", sezione="sistema") + "#rete")
+            return redirect(url_for("strumenti", sezione="rete"))
         if "assistenza_email" in f:
             fa.imposta(db(), "assistenza_email", f.get("assistenza_email", "").strip())
             fa.imposta(db(), "assistenza_telefono", f.get("assistenza_telefono", "").strip())
@@ -1147,7 +1161,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             flash(f"Terrò le ultime {n} copie automatiche.", "ok")
         except ValueError:
             flash("Scrivi un numero da 1 a 365.", "errore")
-        return redirect(url_for("strumenti", sezione="sistema"))
+        return redirect(url_for("strumenti", sezione="backup"))
 
     @app.route("/impostazioni/iva", methods=["POST"])
     def impostazioni_iva():
@@ -2146,13 +2160,15 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
     @app.route("/impostazioni")
     @app.route("/impostazioni/<sezione>")
-    def strumenti(sezione="backup"):
+    def strumenti(sezione="ditta"):
         c = db()
         cart = _cartella_dati()
         if request.args.get("errore"):
             flash(request.args["errore"], "errore")
-        if sezione not in ("backup", "ditta", "file", "gruppi", "iva", "sistema", "storico"):
-            sezione = "backup"
+        if sezione == "categorie":
+            return redirect(url_for("bilancio_categorie"))
+        if sezione not in SEZIONI_IMPOSTAZIONI:
+            sezione = "ditta"       # si apre sempre sulla prima voce del menu
         extra = {}
         if sezione == "storico":
             a = request.args
@@ -2165,7 +2181,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
                                aliquote_iva=pv.aliquote(c, tutte=True),
                                n_copie=fa.impostazione(c, "copie_automatiche", "14"),
-                               RETE=_info_rete(c) if sezione == "sistema" else None,
+                               RETE=_info_rete(c) if sezione == "rete" else None,
+                               SEZIONI=SEZIONI_IMPOSTAZIONI,
                                logo_personale=bool(_logo_file() and _logo_file().exists()),
                                cartelle=_cartelle_sistema(),
                                uso_aliquote={r[0]: r[1] for r in c.execute(

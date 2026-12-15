@@ -1,21 +1,12 @@
-{% extends "base.html" %}{% block titolo %}Strumenti{% endblock %}
+{% extends "base.html" %}{% block titolo %}Impostazioni{% endblock %}
 {% block corpo %}
 <h1>Impostazioni</h1>
 <div class="impostazioni">
 <div style="align-self:start">
 <div class="card menu-lat" style="padding:10px">
-  <div class="muto voce-gruppo">Azienda</div>
-  <a href="{{ url_for('strumenti', sezione='ditta') }}" class="{{ 'attivo' if sezione=='ditta' }}">Dati della ditta</a>
-  <div class="muto voce-gruppo">Contabilità</div>
-  <a href="{{ url_for('strumenti', sezione='iva') }}" class="{{ 'attivo' if sezione=='iva' }}">Aliquote IVA</a>
-  <a href="{{ url_for('strumenti', sezione='gruppi') }}" class="{{ 'attivo' if sezione=='gruppi' }}">Gruppi di lavoro</a>
-  <a href="{{ url_for('bilancio_categorie') }}">Categorie di costi e ricavi</a>
-  <div class="muto voce-gruppo">Dati</div>
-  <a href="{{ url_for('strumenti', sezione='file') }}" class="{{ 'attivo' if sezione=='file' }}">Importa file</a>
-  <a href="{{ url_for('strumenti', sezione='backup') }}" class="{{ 'attivo' if sezione=='backup' }}">Backup e condivisione</a>
-  <a href="{{ url_for('strumenti', sezione='storico') }}" class="{{ 'attivo' if sezione=='storico' }}">Storico delle modifiche</a>
-  <div class="muto voce-gruppo">Sistema</div>
-  <a href="{{ url_for('strumenti', sezione='sistema') }}" class="{{ 'attivo' if sezione=='sistema' }}">Cartelle, copie e assistenza</a>
+  {% for k, (gruppo, titolo) in SEZIONI.items() %}{% if loop.first or gruppo != loop.previtem[1][0] %}<div class="muto voce-gruppo">{{ gruppo }}</div>{% endif %}
+  {% if k == 'categorie' %}<a href="{{ url_for('bilancio_categorie') }}" title="Si apre nel Bilancio">{{ titolo }} <span class="muto">↗</span></a>
+  {% else %}<a href="{{ url_for('strumenti', sezione=k) }}" class="{{ 'attivo' if sezione == k }}">{{ titolo }}</a>{% endif %}{% endfor %}
 </div>
 <div class="firma-bci">
   <img src="{{ url_for('static', filename='logo_bci_pmi_scuro.png') }}" alt="BCI PMI">
@@ -120,7 +111,7 @@
   </div>
   <p class="muto" style="font-size:13px;margin-top:10px">{{ n_storico }} eventi registrati. Chi ha fatto la modifica comparirà quando ci saranno gli accessi con password.</p>
 </div>
-{% elif sezione == 'sistema' %}
+{% elif sezione == 'rete' %}
 <div class="card" id="rete">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
     <h2 style="margin:0">Accesso da telefono e altri PC</h2>
@@ -150,6 +141,7 @@
   <p class="muto" style="margin:8px 0 0">Spento: il gestionale si apre solo da questo PC.</p>
   {% endif %}
 </div>
+{% elif sezione == 'sistema' %}
 <div class="card">
   <h2>Cartelle del gestionale</h2>
   <p class="muto">Tutto sta dentro la cartella del programma: per spostarlo su un altro PC basta copiarla intera.</p>
@@ -166,14 +158,6 @@
     <button>Salva</button>
   </form>
 </div>
-<div class="card">
-  <h2>Copie di sicurezza automatiche</h2>
-  <p class="muto">All'avvio, una volta al giorno, il gestionale salva una copia del database in <code>dati\copie_sicurezza</code>. Le più vecchie si cancellano da sole.</p>
-  <form class="riga" method="post" action="{{ url_for('impostazioni_sistema') }}">
-    <label>Quante copie tenere<input name="copie_automatiche" value="{{ n_copie }}" inputmode="numeric" style="width:90px"></label>
-    <button>Salva</button>
-  </form>
-</div>
 {% elif sezione == 'file' %}
 <div class="card">
   <h2>Importa file</h2>
@@ -182,12 +166,22 @@
 </div>
 {% else %}
 <div class="card">
-  <h2>Cosa c'è nel database adesso</h2>
-  <table>{% for c in rie.conteggi if c.n %}<tr><td>{{ c.etichetta }}</td><td class="n">{{ c.n }}</td></tr>{% else %}<tr><td class="muto">Il database è vuoto.</td></tr>{% endfor %}</table>
-  {% if rie.ultimo %}<p class="muto" style="margin-bottom:0">Ultima modifica registrata: {{ rie.ultimo|data }}</p>{% endif %}
+  <h2>Copie di sicurezza automatiche</h2>
+  <p class="muto">All'avvio, una volta al giorno, il gestionale salva una copia del database in <code>dati\copie_sicurezza</code>. Le più vecchie si cancellano da sole.</p>
+  <form class="riga" method="post" action="{{ url_for('impostazioni_sistema') }}">
+    <label>Quante copie tenere<input name="copie_automatiche" value="{{ n_copie }}" inputmode="numeric" style="width:90px"></label>
+    <button>Salva</button>
+  </form>
 </div>
-
-<h2 style="margin:6px 0 12px;font-size:19px">Backup e condivisione del database</h2>
+<div class="card">
+  <h2>Copie di sicurezza</h2>
+  <p class="muto">Create in automatico prima di ogni importazione.{% if percorso_db %} Il database in uso è <code>{{ percorso_db }}</code>.{% endif %} Per tornare a una copia premi Ripristina: prima vedi cosa cambia e scegli cosa tenere.</p>
+  <table><thead><tr><th>File</th><th>Creata il</th><th class="n">Dimensione</th><th></th></tr></thead><tbody>
+  {% for c in copie %}<tr><td>{{ c.nome }}</td><td>{{ c.data.strftime('%d/%m/%Y %H:%M') }}</td><td class="n">{{ (c.dimensione / 1024)|num(0) }} KB</td><td style="white-space:nowrap"><form method="post" action="{{ url_for('strumenti_copia_ripristina', nome=c.nome) }}" style="display:inline"><button class="link">ripristina</button></form> · <a href="{{ url_for('strumenti_copia', nome=c.nome) }}">scarica</a></td></tr>
+  {% else %}<tr><td colspan="4" class="muto">Nessuna copia per ora.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<h2 style="margin:6px 0 12px;font-size:19px">Condividi o sposta il database</h2>
 <div class="due">
 <div class="card">
   <h2>Esporta</h2>
@@ -211,13 +205,11 @@
 </div>
 </div>
 <div class="card">
-  <h2>Copie di sicurezza</h2>
-  <p class="muto">Create in automatico prima di ogni importazione.{% if percorso_db %} Il database in uso è <code>{{ percorso_db }}</code>.{% endif %} Per tornare a una copia premi Ripristina: prima vedi cosa cambia e scegli cosa tenere.</p>
-  <table><thead><tr><th>File</th><th>Creata il</th><th class="n">Dimensione</th><th></th></tr></thead><tbody>
-  {% for c in copie %}<tr><td>{{ c.nome }}</td><td>{{ c.data.strftime('%d/%m/%Y %H:%M') }}</td><td class="n">{{ (c.dimensione / 1024)|num(0) }} KB</td><td style="white-space:nowrap"><form method="post" action="{{ url_for('strumenti_copia_ripristina', nome=c.nome) }}" style="display:inline"><button class="link">ripristina</button></form> · <a href="{{ url_for('strumenti_copia', nome=c.nome) }}">scarica</a></td></tr>
-  {% else %}<tr><td colspan="4" class="muto">Nessuna copia per ora.</td></tr>{% endfor %}
-  </tbody></table>
+  <h2>Cosa c'è nel database adesso</h2>
+  <table>{% for c in rie.conteggi if c.n %}<tr><td>{{ c.etichetta }}</td><td class="n">{{ c.n }}</td></tr>{% else %}<tr><td class="muto">Il database è vuoto.</td></tr>{% endfor %}</table>
+  {% if rie.ultimo %}<p class="muto" style="margin-bottom:0">Ultima modifica registrata: {{ rie.ultimo|data }}</p>{% endif %}
 </div>
+
 {% endif %}
 </div>
 </div>

@@ -49,7 +49,9 @@ def test_strumenti_esporta_e_importa_database(tmp_path):
     app = crea_app(tmp_path / "a" / "t.db")
     cl = app.test_client()
     cl.post("/magazzino/nuovo", data={"codice": "SEDE"})
-    assert "Backup e condivisione" in cl.get("/impostazioni").get_data(as_text=True)
+    h = cl.get("/impostazioni").get_data(as_text=True)
+    assert "Dati della ditta" in h and 'class="attivo">Dati dell&#39;azienda' in h      # si apre sulla prima voce
+    assert "Condividi o sposta il database" in cl.get("/impostazioni/backup").get_data(as_text=True)
     r = cl.get("/impostazioni/esporta")
     dati = r.data
     assert r.status_code == 200 and dati.startswith(b"SQLite format 3")
@@ -309,11 +311,11 @@ def test_accesso_dalla_rete_con_pin(tmp_path):
     fuori = app.test_client()
     fuori.environ_base["REMOTE_ADDR"] = "192.168.1.50"
     assert fuori.get("/").status_code == 403                       # spento di base
-    assert "Accendi" in locale.get("/impostazioni/sistema").get_data(as_text=True)
+    assert "Accendi" in locale.get("/impostazioni/rete").get_data(as_text=True)
     locale.post("/impostazioni/sistema", data={"rete": "accendi"})
     c = connetti(tmp_path / "dati" / "g.db")
     pin = c.execute("SELECT valore FROM impostazioni WHERE chiave = 'rete_pin'").fetchone()[0]
-    assert len(pin) == 6 and pin in locale.get("/impostazioni/sistema").get_data(as_text=True)
+    assert len(pin) == 6 and pin in locale.get("/impostazioni/rete").get_data(as_text=True)
     r = fuori.get("/fatture")
     assert r.status_code == 302 and "/accesso" in r.headers["Location"]
     assert "PIN sbagliato" in fuori.post("/accesso", data={"pin": "000000" if pin != "000000" else "111111"}).get_data(as_text=True)

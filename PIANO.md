@@ -63,3 +63,12 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 3. **Fatture, prossimi passi**: invio delle fatture di vendita allo SdI (oggi si importano quelle già emesse), lettura di PDF con layout diversi.
 4. **Certificazioni**: archivio dei documenti consegnati al cliente per commessa (DoP, etichette CE, conformità energetica, asseverazioni, verbale di posa, manuale) e certificazioni aziendali con scadenza.
 6. **Clienti e fornitori**: anagrafiche complete (oggi si creano dalle fatture).
+7. **Preventivi come configuratore di prodotti** (richiesto il 15/12/2026)
+   - Prodotti pronti (finestra, porta da definire, altro) dove si inseriscono le misure e le caratteristiche.
+   - Vendita a pacchetto o rivendita: "Finestra X" senza il dettaglio dei materiali.
+   - Accessori opzionali come parte del prodotto (da capire se compaiono nel preventivo).
+   - Il PDF stampa misure e caratteristiche di ogni prodotto.
+8. **Materiali dei lavori e distinta materiali** (richiesto il 15/12/2026)
+   - Gestione dei materiali per lavoro/commessa (previsti, usati, scaricati dal magazzino).
+   - Distinta materiali generata dal prodotto o dal lavoro, quando serve.
+9. **Server di produzione** (richiesto il 15/12/2026): passaggio a Waitress, con ritorno semplice al server attuale.
