@@ -185,7 +185,7 @@ def costo_articolo(conn, codice: str, alla_data: str | None = None) -> dict | No
     if art["ricarico_tipo"] in ("pct", "euro") and costo is not None:
         prezzo = m.prezzo_vendita(art, costo)[0]
     return {"articolo_id": art["id"], "codice": art["codice"], "descrizione": art["descrizione"] or "",
-            "um": art["um"], "costo": costo, "prezzo": prezzo}
+            "um": art["um"], "costo": costo, "prezzo": prezzo, "attivo": bool(art["attivo"])}
 
 
 def aggiungi_riga(conn, pid: int, *, tipo: str = "materiale", descrizione: str = "", quantita: float = 1,

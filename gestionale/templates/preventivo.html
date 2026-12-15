@@ -176,6 +176,8 @@
     if (!cod.value.trim()) return;
     fetch('{{ url_for("preventivo_articolo") }}?codice=' + encodeURIComponent(cod.value)).then(function(r){ return r.ok ? r.json() : null; }).then(function(a){
       if (!a) return;
+      cod.setCustomValidity(a.attivo ? '' : 'Articolo disattivato: riattivalo dalla sua scheda per usarlo nei preventivi.');
+      if (!a.attivo) { cod.reportValidity(); return; }
       var it = function(n){ return n === null || n === undefined ? '' : n.toLocaleString('it-IT', {maximumFractionDigits:4}); };
       if (!document.getElementById('n-desc').value) document.getElementById('n-desc').value = a.descrizione;
       document.getElementById('n-um').value = a.um || ''; document.getElementById('n-costo').value = it(a.costo); document.getElementById('n-prezzo').value = it(a.prezzo);

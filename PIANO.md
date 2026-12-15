@@ -19,6 +19,7 @@ Stato aggiornato al 15/12/2026.
 - **Pannello "Da tenere d'occhio"** a sinistra su ogni pagina (si chiude e si riapre): scaduti, scadenze dei prossimi 7 giorni, materiale da ordinare e sotto scorta, commesse in consegna, preventivi inviati in scadenza.
 - **Scorta minima** per articolo (colonna modificabile in Articoli e nella scheda dell'articolo): sotto la scorta l'articolo va tra quelli da ordinare.
 - **Preventivi e magazzino**: interruttore "Impegna il materiale in magazzino" per preventivo (le revisioni non contano doppio; ad accettazione la commessa lo preleva) e controllo di cosa manca o va rifornito per restare alla scorta minima; Excel di tutto il magazzino.
+- **Eliminare o disattivare un articolo**: si elimina solo se non è usato; altrimenti si disattiva (resta nello storico, sparisce da Articoli e dai nuovi preventivi) e si riattiva dalla scheda; se torna in una fattura, avviso sulla riga con "Riattiva" applicato alla conferma.
 - **Report e storico** (fase 6 ERP): report del periodo (stessi filtri del Riepilogo) e report commesse previsto/consuntivo, da stampare o salvare in PDF e in Excel con più fogli; storico di ogni inserimento, modifica ed eliminazione con i valori prima e dopo, filtrabile, e link "Storico delle modifiche" su commessa, preventivo, fattura e articolo.
 - **Nome della ditta nella barra in alto** (es. SBF Serramenti) da Impostazioni › Dati della ditta, se non c'è un logo caricato.
 - **Documenti nel pannello laterale**: PDF e fatture XML (vista leggibile) a destra, linguetta Estendi, apertura in nuova scheda.

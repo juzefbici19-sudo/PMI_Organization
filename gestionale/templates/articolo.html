@@ -1,7 +1,10 @@
 {% extends "base.html" %}{% block titolo %}{{ a.codice }}{% endblock %}
 {% block corpo %}
 <p><a href="{{ url_for('articoli') }}">← Articoli</a></p>
-<h1>{{ a.codice }} <span class="muto">{{ a.descrizione }}</span></h1>
+<h1>{{ a.codice }} <span class="muto">{{ a.descrizione }}</span>{% if not a.attivo %} <span class="etichetta" style="background:#fdecea;color:#8a1c14">disattivato</span>{% endif %}</h1>
+{% if not a.attivo %}<div class="msg avviso" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+  <span>Articolo disattivato: resta nello storico (movimenti, fatture, distinte) ma non si può usare nei nuovi preventivi.</span>
+  <form method="post"><input type="hidden" name="azione" value="riattiva"><button>Riattiva</button></form></div>{% endif %}
 <p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='articoli', riga=a.id) }}">Storico delle modifiche</a></p>
 <div class="griglia">
   <div class="card kpi"><div class="val">{% if prezzo %}{{ prezzo.prezzo|euro }}<span class="muto">/{{ prezzo.um_prezzo }}</span>{% else %}–{% endif %}</div><div class="lab">Costo d'acquisto{% if prezzo %} · {{ prezzo.fornitore or 'senza fornitore' }} dal {{ prezzo.valido_dal|data }}{% endif %}</div></div>
@@ -74,6 +77,35 @@
   </tbody></table>
 </div>
 </div>
+{% if a.attivo %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <div><h2 style="margin:0">Non lo usi più?</h2>
+      <p class="muto" style="margin:4px 0 0;font-size:13px">{% if dipendenze %}È usato altrove, quindi si può solo disattivare: resta nello storico ma sparisce dagli articoli e dai nuovi preventivi.{% else %}Non è usato da nessuna parte: si può eliminare.{% endif %}</p></div>
+    <button type="button" class="secondario" onclick="document.getElementById('dlg-elimina').showModal()">{{ 'Disattiva…' if dipendenze else 'Elimina…' }}</button>
+  </div>
+</div>
+<dialog id="dlg-elimina" style="border:0;border-radius:12px;padding:22px;max-width:520px;width:92%">
+  <form method="post">
+  {% if dipendenze %}
+    <h2 style="margin-top:0">Disattivare {{ a.codice }}?</h2>
+    <p>Non si può eliminare perché è usato in:</p>
+    <ul>{% for d in dipendenze %}<li>{{ d.n }} {{ d.cosa }}</li>{% endfor %}</ul>
+    <p class="muto">Disattivato resta nello storico, non compare più tra gli articoli né nei nuovi preventivi. Se arriva di nuovo in una fattura te lo segnalo e puoi riattivarlo. Puoi riattivarlo anche da qui quando vuoi.</p>
+    <input type="hidden" name="azione" value="disattiva">
+  {% else %}
+    <h2 style="margin-top:0">Eliminare {{ a.codice }}?</h2>
+    <p>Non è usato in movimenti, fatture, distinte o preventivi.{% if n_prezzi %} Con l'articolo si eliminano anche i suoi {{ n_prezzi }} prezzi in storico.{% endif %}</p>
+    <p class="muto">L'eliminazione resta nello Storico delle modifiche.</p>
+    <input type="hidden" name="azione" value="elimina">
+  {% endif %}
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+      <button style="{{ '' if dipendenze else 'background:#c0392b' }}">{{ 'Disattiva' if dipendenze else 'Elimina' }}</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 <datalist id="lista_gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
 <datalist id="lista_fornitori">{% for f in fornitori %}<option value="{{ f.nome }}">{% endfor %}</datalist>
 {% endblock %}

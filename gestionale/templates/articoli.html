@@ -17,6 +17,7 @@
     <label>Fornitore<select name="fornitore"><option value="">Tutti i fornitori</option>{% for f in fornitori %}<option value="{{ f.id }}" {{ 'selected' if f.id==fornitore }}>{{ f.nome }}</option>{% endfor %}</select></label>
     <label>Gruppo<select name="gruppo"><option value="">Tutti</option>{% for g in gruppi %}<option {{ 'selected' if g==gruppo }}>{{ g }}</option>{% endfor %}</select></label>
     <label>Famiglia<select name="famiglia"><option value="">Tutte</option>{% for f in FAMIGLIE %}<option {{ 'selected' if f==famiglia }}>{{ f }}</option>{% endfor %}</select></label>
+    <label>Mostra<select name="disattivati"><option value="">Solo attivi</option><option value="1" {{ 'selected' if disattivati }}>Anche i disattivati{{ ' (' ~ n_disattivati ~ ')' if n_disattivati }}</option></select></label>
     <button class="applica">Filtra</button>
     <span class="filtri-azioni" data-zona="togli">{% if q or fornitore or gruppo or famiglia %}<a class="link-reset" href="{{ url_for('articoli') }}">togli filtri</a>{% endif %}</span>
   </form>
@@ -28,7 +29,7 @@
     <th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Giacenza</th><th class="n" title="Sotto questa quantità l'articolo va tra quelli da ordinare">Scorta min.</th><th>Fornitore</th><th class="n">Costo d'acquisto attuale</th><th>Ricarico</th><th class="n">Vendita netto</th><th class="n">Vendita lordo</th></tr></thead><tbody>
   {% for r in righe %}<tr style="{{ '' if r.primo else 'border-top:0' }}">
     <td>{% if r.primo %}<input type="checkbox" class="sel" name="ids" value="{{ r.a.id }}">{% endif %}</td>
-    <td>{% if r.primo %}<a href="{{ url_for('articolo', aid=r.a.id) }}">{{ r.a.codice }}</a>{% endif %}</td>
+    <td>{% if r.primo %}<a href="{{ url_for('articolo', aid=r.a.id) }}">{{ r.a.codice }}</a>{% if not r.a.attivo %}<div><span class="etichetta" style="background:#fdecea;color:#8a1c14">disattivato</span></div>{% endif %}{% endif %}</td>
     <td>{% if r.primo %}{{ r.a.descrizione }}<div class="muto">{{ r.a.famiglia }}{% if r.n_fornitori > 1 %} · {{ r.n_fornitori }} fornitori{% endif %}</div>{% endif %}</td>
     <td>{% if r.primo and r.a.gruppo %}<span class="etichetta">{{ r.a.gruppo }}</span>{% endif %}</td>
     <td class="n {{ 'neg' if (r.a.giacenza or 0) < 0 or (r.a.scorta_minima and (r.a.giacenza or 0) < r.a.scorta_minima) }}">{% if r.primo %}{{ r.a.giacenza|num(3) if r.a.giacenza is not none else '–' }} <span class="muto">{{ r.a.um }}</span>{% endif %}</td>

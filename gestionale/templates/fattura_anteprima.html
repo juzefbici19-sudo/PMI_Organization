@@ -71,7 +71,10 @@
       {% if r.sconto %}<div class="muto">listino {{ r.prezzo_listino|num(4) }}, sconto {{ r.sconto|euro }}</div>{% endif %}</td>
     <td class="n"><input name="{{ k }}importo" value="{{ r.importo|campo }}" size="7" style="text-align:right"></td>
     <td class="n"><input name="{{ k }}iva_pct" value="{{ r.iva_pct|campo }}" size="3" style="text-align:right"></td>
-    <td class="muto">{% if r.articolo_id %}<a href="{{ url_for('articolo', aid=r.articolo_id) }}" target="_blank">in anagrafica</a>
+    <td class="muto">{% if r.articolo_disattivo %}<div class="disattivo-avviso" style="min-width:170px;background:#fdecea;color:#8a1c14;border-radius:6px;padding:4px 7px;margin-bottom:3px;font-size:12px">
+        ⚠ <a href="{{ url_for('articolo', aid=r.articolo_id) }}" target="_blank" style="color:inherit">articolo disattivato</a>{% if an.controparte and an.controparte.nome %}, ora arriva da {{ an.controparte.nome }}{% endif %}
+        <label style="flex-direction:row;gap:5px;align-items:center;color:#8a1c14;margin-top:3px"><input type="checkbox" name="riattiva" value="{{ r.codice }}" style="width:auto" {{ 'checked' if r.codice in riattiva_scelti }}> Riattiva</label></div>{% endif %}
+      {% if r.articolo_id %}<a href="{{ url_for('articolo', aid=r.articolo_id) }}" target="_blank">in anagrafica</a>
       {% if r.prezzo_attuale %}<div>ora {{ r.prezzo_attuale.prezzo|num(4) }} €/{{ r.prezzo_attuale.um_prezzo }}</div>{% endif %}
       {% elif r.codice %}nuovo{% endif %}</td>
   </tr>{% endfor %}
@@ -91,6 +94,8 @@
 </div>
 <div class="card">
   <h2>Cosa fare con questa fattura</h2>
+  {% set disattivi = f.righe|selectattr('articolo_disattivo')|list %}
+  {% if disattivi %}<p class="msg avviso">{{ disattivi|length }} {{ 'articolo' if disattivi|length == 1 else 'articoli' }} della fattura {{ 'è disattivato' if disattivi|length == 1 else 'sono disattivati' }} ({{ disattivi|map(attribute='codice')|join(', ') }}). Spunta "Riattiva" sulla riga per usarlo di nuovo nei preventivi: lo riattivo quando confermi. Prezzi e carico in magazzino si registrano comunque.</p>{% endif %}
   {% set op_ok = op if op else {'registra_bilancio': True, 'aggiorna_prezzi': True, 'crea_articoli': True} %}
   <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="registra_bilancio" value="1" {{ 'checked' if op_ok.registra_bilancio }}> Metti le scadenze nel Bilancio come {{ 'uscite da pagare' if tipo == 'acquisto' else 'entrate da incassare' }}</label></p>
   <p><label>Categoria del Bilancio<select name="categoria_id">

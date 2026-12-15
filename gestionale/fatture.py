@@ -757,6 +757,7 @@ def analizza(conn, f: dict, tipo: str | None = None, soggetto_id: int | None = N
             if r.get("codice") else None
         r["articolo_id"] = art["id"] if art else None
         r["articolo_um"] = art["um"] if art else None
+        r["articolo_disattivo"] = bool(art and not art["attivo"])
         r["prezzo_attuale"] = None
         if art and forn:
             p = conn.execute("SELECT prezzo, um_prezzo, valido_dal FROM prezzi WHERE articolo_id = ? "

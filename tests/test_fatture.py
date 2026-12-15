@@ -220,3 +220,45 @@ def test_precompila_ditta(tmp_path):
     fa.imposta(c, "ditta_nome", "Gia' scritta")
     fa.precompila_ditta(c, f)
     assert fa.impostazione(c, "ditta_nome") == "Gia' scritta" and fa.impostazione(c, "ditta_telefono") == "123"
+
+
+def test_articolo_elimina_disattiva_e_riattiva_da_fattura(tmp_path):
+    from gestionale import materiali as m
+    from gestionale import preventivi as pv
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    # articolo mai usato: si elimina
+    m.nuovo_articolo(c, codice="LIBERO", descrizione="Mai usato")
+    libero = c.execute("SELECT id FROM articoli WHERE codice = 'LIBERO'").fetchone()[0]
+    assert m.dipendenze_articolo(c, libero) == []
+    cl.post(f"/articoli/{libero}", data={"azione": "elimina"})
+    assert c.execute("SELECT COUNT(*) FROM articoli WHERE codice = 'LIBERO'").fetchone()[0] == 0
+    # articolo arrivato con una fattura: si puo' solo disattivare
+    url = cl.post("/fatture/importa", data={"file": (io.BytesIO(XML), "f.xml")},
+                  content_type="multipart/form-data").location
+    d = _campi(cl.get(url).get_data(as_text=True)); d["azione"] = "salva"
+    cl.post(url, data=d)
+    acc = c.execute("SELECT id FROM articoli WHERE codice = 'ACC-9'").fetchone()[0]
+    assert "riga di fattura" in [x["cosa"] for x in m.dipendenze_articolo(c, acc)]
+    assert "Disattiva…" in cl.get(f"/articoli/{acc}").get_data(as_text=True)
+    cl.post(f"/articoli/{acc}", data={"azione": "elimina"})
+    assert c.execute("SELECT COUNT(*) FROM articoli WHERE id = ?", (acc,)).fetchone()[0] == 1   # non eliminato
+    cl.post(f"/articoli/{acc}", data={"azione": "disattiva"})
+    assert c.execute("SELECT attivo FROM articoli WHERE id = ?", (acc,)).fetchone()[0] == 0
+    assert "ACC-9" not in cl.get("/articoli").get_data(as_text=True).split("<tbody>")[1]
+    assert "ACC-9" in cl.get("/articoli?disattivati=1").get_data(as_text=True)
+    # non si usa nei nuovi preventivi
+    pid = pv.crea(c, cliente="Rossi")
+    h = cl.post(f"/preventivi/{pid}", data={"azione": "aggiungi", "n_codice": "ACC-9"}, follow_redirects=True)
+    assert "disattivato" in h.get_data(as_text=True) and not pv.righe(c, pid)
+    # torna in una nuova fattura: avviso sulla riga e Riattiva (spenta finche' non la spunti)
+    url = cl.post("/fatture/importa", data={"file": (io.BytesIO(XML.replace(b"A/15", b"A/30")), "g.xml")},
+                  content_type="multipart/form-data").location
+    h = cl.get(url).get_data(as_text=True)
+    assert "articolo disattivato" in h and 'name="riattiva" value="ACC-9"' in h
+    d = _campi(h); assert "riattiva" not in d
+    d.update(azione="salva", riattiva="ACC-9")
+    r = cl.post(url, data=d, follow_redirects=True).get_data(as_text=True)
+    assert "riattivato ACC-9" in r
+    assert c.execute("SELECT attivo FROM articoli WHERE id = ?", (acc,)).fetchone()[0] == 1

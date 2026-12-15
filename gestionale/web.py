@@ -370,12 +370,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         f = request.args
         forn = int(f.get("fornitore") or 0) or None
         righe = m.elenco(c, q=f.get("q", "").strip(), famiglia=f.get("famiglia", ""),
-                         gruppo=f.get("gruppo", ""), fornitore_id=forn)
+                         gruppo=f.get("gruppo", ""), fornitore_id=forn, disattivati=bool(f.get("disattivati")))
         n_esempi = c.execute("SELECT COUNT(*) FROM articoli WHERE descrizione LIKE ?",
                              (m.ESEMPIO + "%",)).fetchone()[0]
         return render_template("articoli.html", righe=righe, q=f.get("q", ""), famiglia=f.get("famiglia", ""),
                                gruppo=f.get("gruppo", ""), fornitore=forn or 0, gruppi=m.gruppi(c),
                                fornitori=m.fornitori(c), TIPI=m.TIPI_RICARICO, n_esempi=n_esempi,
+                               disattivati=bool(f.get("disattivati")),
+                               n_disattivati=c.execute("SELECT COUNT(*) FROM articoli WHERE attivo = 0").fetchone()[0],
                                filtri=request.query_string.decode())
 
     @app.route("/articoli/<int:aid>/scorta", methods=["POST"])
@@ -531,6 +533,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                      famiglia=f["famiglia"], gruppo=f.get("gruppo", "").strip(),
                                      um=f["um"], fornitore=f.get("fornitore", "").strip() or None)
                     flash("Articolo salvato.", "ok")
+                elif azione == "elimina":
+                    m.elimina_articolo(c, aid)
+                    flash(f"Articolo {a['codice']} eliminato.", "ok")
+                    return redirect(url_for("articoli"))
+                elif azione in ("disattiva", "riattiva"):
+                    m.imposta_articolo_attivo(c, aid, azione == "riattiva")
+                    flash(f"Articolo {a['codice']} " + ("riattivato: si può di nuovo usare nei preventivi." if azione == "riattiva"
+                          else "disattivato: resta nello storico ma non si usa più nei nuovi preventivi."), "ok")
                 elif azione == "scorta":
                     v = f.get("scorta_minima", "").strip()
                     q = _float(v) if v else None
@@ -570,7 +580,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         prezzo = s.prezzo_valido(c, aid)
         netto, lordo = m.prezzo_vendita(a, prezzo["prezzo"] if prezzo else None)
         disp = next((r for r in mg.disponibilita(c) if r["articolo_id"] == aid), None)
-        return render_template("articolo.html", a=a, storico=storico, giac=giac, movimenti=movimenti, disp=disp,
+        dipendenze = m.dipendenze_articolo(c, aid)
+        return render_template("articolo.html", a=a, storico=storico, giac=giac, movimenti=movimenti, disp=disp, dipendenze=dipendenze,
+                               n_prezzi=len(storico),
                                prezzo=prezzo, confronto=m.prezzi_per_fornitore(c, aid),
                                vendita_netto=netto, vendita_lordo=lordo, TIPI=m.TIPI_RICARICO,
                                gruppi=m.gruppi(c), fornitori=m.fornitori(c))
@@ -852,6 +864,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                         for i, rid in enumerate(ids)])
                 if azione == "aggiungi":
                     info = pv.costo_articolo(c, f["n_codice"]) if f.get("n_codice", "").strip() else None
+                    if info and not info["attivo"]:
+                        raise ValueError(f"l'articolo {info['codice']} è disattivato. Riattivalo dalla sua scheda "
+                                         "per usarlo nei preventivi.")
                     pv.aggiungi_riga(
                         c, pid, tipo=f.get("n_tipo", "materiale"),
                         descrizione=f.get("n_desc", "").strip() or (info["descrizione"] if info else ""),
@@ -892,7 +907,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                revisioni=c.execute("SELECT id, numero, stato FROM preventivi WHERE id != ? AND "
                                                    "(origine_id = ? OR id = ? OR (origine_id IS NOT NULL AND origine_id = ?))",
                                                    (pid, pid, p["origine_id"] or 0, p["origine_id"] or 0)).fetchall(),
-                               articoli=c.execute("SELECT codice, descrizione FROM articoli ORDER BY codice").fetchall(),
+                               articoli=c.execute("SELECT codice, descrizione FROM articoli WHERE attivo = 1 "
+                                                  "ORDER BY codice").fetchall(),
                                clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
 
     def _aliquote_per(c, p):
@@ -1612,6 +1628,11 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     voce["fattura"] = dati | {"file_percorso": originale.get("file_percorso")}
                     _attesa_scrivi(token, attesa)
                     return redirect(url_for("fattura_anteprima", token=token, i=i))
+                riattivati = [cod for cod in f.getlist("riattiva") if cod]
+                for cod in riattivati:
+                    c.execute("UPDATE articoli SET attivo = 1 WHERE codice = ?", (cod,))
+                if riattivati:
+                    c.commit()
                 voce["stato"], voce["id"] = "salvata", esito["id"]
                 _attesa_scrivi(token, attesa)
                 parti = [f"Fattura {dati['numero']} " + ("aggiornata" if f.get("aggiorna_esistente") and dup is not None
@@ -1624,6 +1645,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                     parti.append(f"{esito['articoli_creati']} articoli nuovi")
                 if esito["carichi"]:
                     parti.append(f"{esito['carichi']} carichi in magazzino")
+                if riattivati:
+                    parti.append("riattivat" + ("o " if len(riattivati) == 1 else "i ") + ", ".join(riattivati))
                 flash(", ".join(parti) + ".", "ok")
                 for avv in esito["avvisi"]:
                     flash(avv, "avviso")
@@ -1644,6 +1667,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 opzioni["soggetto_id"] = None      # cambiato il tipo: fornitore e cliente si scambiano
             voce["opzioni"] = {k: v for k, v in opzioni.items() if k != "tipo"}
             voce["aggiorna_esistente"] = bool(f.get("aggiorna_esistente"))
+            voce["riattiva"] = [x for x in f.getlist("riattiva") if x]
             _attesa_scrivi(token, attesa)
             originale = voce["fattura"]
             verifica = f.get("azione") == "verifica"
@@ -1659,6 +1683,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return render_template("fattura_anteprima.html", f=originale, an=an, token=token, i=i,
                                coda=attesa["coda"], verifica=verifica, op=voce.get("opzioni") or {},
                                aggiorna_esistente=voce.get("aggiorna_esistente", False),
+                               riattiva_scelti=voce.get("riattiva", []),
                                categorie=b.categorie(c), commesse=commesse_elenco,
                                TIPI_DOC=fa.TIPI_DOCUMENTO, unita=fa.unita)
 

@@ -31,6 +31,39 @@ def migra(conn: sqlite3.Connection) -> None:
     for col in ("piva", "referente", "telefono", "email", "indirizzo", "note"):
         _aggiungi_colonna(conn, "fornitori", col, "TEXT")
     _aggiungi_colonna(conn, "fornitori", "attivo", "INTEGER NOT NULL DEFAULT 1")
+    _aggiungi_colonna(conn, "articoli", "attivo", "INTEGER NOT NULL DEFAULT 1")
+    conn.commit()
+
+
+# ------------------------------------------------------------ elimina / disattiva
+
+def dipendenze_articolo(conn, aid: int) -> list[dict]:
+    """Dove e' usato l'articolo. Se c'e' qualcosa, non si elimina: si disattiva (resta nello storico)."""
+    out = []
+    for uno, tanti, sql in [
+        ("movimento di magazzino", "movimenti di magazzino", "SELECT COUNT(*) FROM movimenti WHERE articolo_id = ?"),
+        ("riga di fattura", "righe di fattura", "SELECT COUNT(*) FROM righe_fattura WHERE articolo_id = ?"),
+        ("riga di distinta (commesse)", "righe di distinta (commesse)",
+         "SELECT COUNT(*) FROM righe_distinta WHERE articolo_id = ?"),
+        ("voce di preventivo", "voci di preventivo", "SELECT COUNT(*) FROM righe_preventivo WHERE articolo_id = ?"),
+    ]:
+        n = conn.execute(sql, (aid,)).fetchone()[0]
+        if n:
+            out.append({"cosa": uno if n == 1 else tanti, "n": n})
+    return out
+
+
+def elimina_articolo(conn, aid: int) -> None:
+    """Elimina l'articolo e i suoi prezzi, solo se non e' usato altrove."""
+    if dipendenze_articolo(conn, aid):
+        raise ValueError("L'articolo è usato in movimenti, fatture, distinte o preventivi: si può solo disattivare.")
+    with conn:
+        conn.execute("DELETE FROM prezzi WHERE articolo_id = ?", (aid,))
+        conn.execute("DELETE FROM articoli WHERE id = ?", (aid,))
+
+
+def imposta_articolo_attivo(conn, aid: int, attivo: bool) -> None:
+    conn.execute("UPDATE articoli SET attivo = ? WHERE id = ?", (1 if attivo else 0, aid))
     conn.commit()
 
 
@@ -139,13 +172,15 @@ def aumenta_listino(conn, articolo_ids: list[int], *, pct: float | None = None,
 # ------------------------------------------------------------------ elenco
 
 def elenco(conn, *, q: str = "", famiglia: str = "", gruppo: str = "", fornitore_id: int | None = None,
-           alla_data=None) -> list[dict]:
+           alla_data=None, disattivati: bool = False) -> list[dict]:
     """Una riga per ogni coppia articolo-fornitore (con il prezzo di quel fornitore).
     Con un fornitore scelto, solo i suoi prezzi. Articoli senza prezzo: una riga sola."""
     sql = ("SELECT a.*, f.nome AS fornitore_pref, "
            "(SELECT SUM(quantita) FROM movimenti m WHERE m.articolo_id = a.id AND m.data <= ?) AS giacenza "
            "FROM articoli a LEFT JOIN fornitori f ON f.id = a.fornitore_id WHERE 1=1 ")
     par: list = [s._d(alla_data)]
+    if not disattivati:
+        sql += "AND a.attivo = 1 "
     if q:
         sql += "AND (a.codice LIKE ? OR a.descrizione LIKE ?) "
         par += [f"%{q}%", f"%{q}%"]
