@@ -363,3 +363,6 @@ def test_carica_preventivo_da_pdf(tmp_path):
     p = c.execute("SELECT * FROM preventivi").fetchone()
     assert p["numero"] == "P9/2026" and p["stato"] == "inviato" and p["condizioni"] == "Tempi di consegna 2 mesi"
     assert c.execute("SELECT quantita * prezzo_unitario FROM righe_preventivo").fetchone()[0] == 3600
+    cid = c.execute("SELECT id FROM clienti WHERE nome = 'Mirco'").fetchone()[0]      # creato dal preventivo
+    pag = cl.get(f"/clienti/{cid}").get_data(as_text=True)
+    assert "P9/2026" in pag and "Nessuna commessa" in pag

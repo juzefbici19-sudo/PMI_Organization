@@ -18,7 +18,7 @@
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
     <label>Numero<input name="{{ k }}numero" value="{{ x.numero }}" style="width:110px"></label>
     <label>Data<input type="date" name="{{ k }}data" value="{{ x.data }}"></label>
-    <label style="flex:1;min-width:160px">Cliente<input name="{{ k }}cliente" value="{{ x.cliente }}" list="elenco-clienti" required></label>
+    <label style="flex:1;min-width:160px">Cliente{% if x.cliente_nuovo %} <span class="muto" style="font-size:12px">(nuovo: lo aggiungo ai clienti)</span>{% endif %}<input name="{{ k }}cliente" value="{{ x.cliente }}" list="elenco-clienti" required></label>
     <label style="flex:1;min-width:160px">Oggetto<input name="{{ k }}oggetto" value="{{ x.oggetto }}"></label>
     <label>Stato<select name="{{ k }}stato">{% for s, n in STATI %}<option value="{{ s }}" {{ 'selected' if s == 'inviato' }}>{{ n }}</option>{% endfor %}</select></label>
     <label>IVA<select name="{{ k }}aliquota_id">{% for a in ALIQUOTE_IVA %}<option value="{{ a.id }}">{{ a.pct|num(0) }}% {{ a.descrizione }}</option>{% endfor %}</select></label>

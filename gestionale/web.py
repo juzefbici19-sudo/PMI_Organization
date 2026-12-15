@@ -945,6 +945,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         for i, x in enumerate(letti):
             x["numero"] = f"P{int(pre) + i}/{anno}"
             x["totale"] = round(sum(v["quantita"] * (v["prezzo"] or 0) for v in x["voci"]), 2)
+            x["cliente_nuovo"] = not c.execute("SELECT 1 FROM clienti WHERE LOWER(TRIM(nome)) = LOWER(TRIM(?))",
+                                               (x["cliente"],)).fetchone()
             x["doppio"] = c.execute("SELECT numero FROM preventivi WHERE LOWER(cliente) = LOWER(?) AND data = ?",
                                     (x["cliente"], x["data"])).fetchone()
         return render_template("preventivi_carica.html", letti=letti, STATI=pv.STATI, ALIQUOTE_IVA=pv.aliquote(c),
@@ -1928,9 +1930,29 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def clienti():
         righe = db().execute(
             "SELECT cl.*, COUNT(f.id) AS n, SUM(CASE WHEN f.tipo_documento='TD04' THEN -f.totale ELSE f.totale END) "
-            "AS totale, MAX(f.data) AS ultima FROM clienti cl LEFT JOIN fatture f ON f.cliente_id = cl.id "
+            "AS totale, MAX(f.data) AS ultima, "
+            "(SELECT COUNT(*) FROM preventivi p WHERE p.cliente_id = cl.id OR LOWER(TRIM(p.cliente)) = LOWER(TRIM(cl.nome))) AS n_prev, "
+            "(SELECT COUNT(*) FROM commesse co WHERE co.cliente_id = cl.id OR LOWER(TRIM(co.cliente)) = LOWER(TRIM(cl.nome))) AS n_comm "
+            "FROM clienti cl LEFT JOIN fatture f ON f.cliente_id = cl.id "
             "GROUP BY cl.id ORDER BY cl.nome").fetchall()
         return render_template("clienti.html", righe=righe)
+
+    @app.route("/clienti/<int:cid>")
+    def cliente(cid):
+        c = db()
+        cl = c.execute("SELECT * FROM clienti WHERE id = ?", (cid,)).fetchone()
+        if cl is None:
+            return redirect(url_for("clienti"))
+        stesso = "(x.cliente_id = ? OR LOWER(TRIM(x.cliente)) = LOWER(TRIM(?)))"
+        prev = [dict(r) | pv.totali(c, r["id"]) for r in c.execute(
+            f"SELECT x.*, co.numero AS commessa FROM preventivi x LEFT JOIN commesse co ON co.id = x.commessa_id "
+            f"WHERE {stesso} ORDER BY x.data DESC, x.id DESC", (cid, cl["nome"])).fetchall()]
+        comm = c.execute(f"SELECT x.* FROM commesse x WHERE {stesso} ORDER BY x.id DESC", (cid, cl["nome"])).fetchall()
+        fatt = c.execute("SELECT * FROM fatture WHERE cliente_id = ? ORDER BY data DESC", (cid,)).fetchall()
+        return render_template("cliente.html", cl=cl, prev=prev, comm=comm, fatt=fatt,
+                               fatturato=sum(fa.segno(f) * (f["totale"] or 0) for f in fatt),
+                               accettati=sum(p["imponibile"] for p in prev if p["stato"] == "accettato"),
+                               NOMI_STATI=pv.NOMI_STATI, TIPI_DOC=fa.TIPI_DOCUMENTO)
 
     # ------------------------------------------------- strumenti: database
     def _info_rete(c):

@@ -140,6 +140,9 @@ def leggi_pdf(nome_file: str, dati: bytes) -> dict:
 def salva(conn, letto: dict, *, numero: str | None = None, stato: str = "inviato",
           aliquota_id: int | None = None) -> int:
     from . import preventivi as pv
+    nome = (letto.get("cliente") or "").strip()
+    if nome and not conn.execute("SELECT 1 FROM clienti WHERE LOWER(TRIM(nome)) = LOWER(?)", (nome,)).fetchone():
+        conn.execute("INSERT INTO clienti (nome) VALUES (?)", (nome,))      # cosi' lo ritrovi in Clienti
     pid = pv.crea(conn, numero=numero, cliente=letto.get("cliente") or None, oggetto=letto.get("oggetto") or None,
                   data=letto.get("data") or None, condizioni="\n".join(letto.get("condizioni") or []) or None,
                   aliquota_id=aliquota_id)

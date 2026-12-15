@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block titolo %}{{ cl.nome }}{% endblock %}
+{% block corpo %}
+{% include "_stile_preventivi.html" %}
+<p><a href="{{ url_for('clienti') }}">← Clienti</a></p>
+<h1>{{ cl.nome }}</h1>
+<p class="muto" style="margin-top:-6px">{% if cl.piva %}P.IVA {{ cl.piva }} · {% endif %}{% if cl.cf %}C.F. {{ cl.cf }} · {% endif %}{{ cl.indirizzo or '' }}{% if cl.telefono %} · {{ cl.telefono }}{% endif %}{% if cl.email %} · {{ cl.email }}{% endif %}</p>
+<div class="griglia">
+  <div class="card kpi"><div class="val">{{ prev|length }}</div><div class="lab">Preventivi · accettati {{ accettati|euro }}</div></div>
+  <div class="card kpi"><div class="val">{{ comm|length }}</div><div class="lab">Commesse</div></div>
+  <div class="card kpi"><div class="val">{{ fatturato|euro }}</div><div class="lab">Fatturato ({{ fatt|length }} fatture)</div></div>
+</div>
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Preventivi</h2>
+    <a class="bottone secondario" href="{{ url_for('preventivi') }}">Preventivi</a></div>
+  <table style="margin-top:8px"><thead><tr><th>Numero</th><th>Data</th><th>Oggetto</th><th>Stato</th><th>Commessa</th><th class="n">Imponibile</th></tr></thead><tbody>
+  {% for p in prev %}<tr><td><a href="{{ url_for('preventivo', pid=p.id) }}"><b>{{ p.numero }}</b></a></td><td>{{ p.data|data }}</td><td>{{ p.oggetto or '' }}</td>
+    <td>{% with st=p.stato %}{% include "_stato_preventivo.html" %}{% endwith %}</td>
+    <td>{% if p.commessa_id %}<a href="{{ url_for('commessa', cid=p.commessa_id) }}">{{ p.commessa }}</a>{% endif %}</td><td class="n">{{ p.imponibile|euro }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muto">Nessun preventivo.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="due">
+<div class="card"><h2>Commesse</h2>
+  <table><thead><tr><th>Numero</th><th>Descrizione</th><th>Stato</th></tr></thead><tbody>
+  {% for x in comm %}<tr><td><a href="{{ url_for('commessa', cid=x.id) }}"><b>{{ x.numero }}</b></a></td><td>{{ x.descrizione or '' }}</td><td>{{ x.stato or '' }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muto">Nessuna commessa.</td></tr>{% endfor %}
+  </tbody></table></div>
+<div class="card"><h2>Fatture</h2>
+  <table><thead><tr><th>Data</th><th>Numero</th><th class="n">Totale</th></tr></thead><tbody>
+  {% for f in fatt %}<tr><td>{{ f.data|data }}</td><td><a href="{{ url_for('fattura', fid=f.id) }}">{{ TIPI_DOC.get(f.tipo_documento, 'Fattura') }} {{ f.numero }}</a></td><td class="n">{{ f.totale|euro }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muto">Nessuna fattura.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

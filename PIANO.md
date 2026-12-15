@@ -52,6 +52,8 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 | V8 | **Ordini ai fornitori** dal "da ordinare" | 15/12/2026 | Proposta mia. Oggi c'è l'Excel per fornitore. Il passo dopo è l'ordine registrato (materiale "in arrivo"), che si chiude da solo quando arriva la fattura. | da decidere |
 | V5 | **Storico delle modifiche** (chi ha cambiato cosa e quando) | 14/12/2026 | Fatto nella fase 6. "Chi" arriva con le password (V4). | fatto |
 | V9 | **Ripristina dallo storico** un dato eliminato o modificato per sbaglio | 15/12/2026 | Proposta mia. I valori di prima ci sono già. Va fatto con anteprima e conferma e solo per le righe semplici (commessa, voce del Bilancio, articolo). Per una fattura conviene restare sull'Annulla dell'import. | da decidere |
+| V10 | **Costi straordinari** separati da quelli ordinari (es. un guasto, una multa, un acquisto una tantum) | 15/12/2026 | Ha senso. Oggi si mettono in una categoria (es. "Altre uscite" o una nuova) ma il Riepilogo li somma agli altri. Proposta: spunta "Straordinaria" sulla voce del Bilancio e sulla fattura, e nel Riepilogo il risultato "ordinario" (senza straordinari) accanto a quello totale, più un filtro. Niente categorie doppie. | in attesa del tuo ok |
+| V11 | **Preventivi collegati ad articoli e magazzino** anche quando sono caricati da file | 15/12/2026 | Da vedere con calma, come hai detto. Idea: nell'anteprima del caricamento propongo l'articolo più simile per ogni voce (si può lasciare libera); le voci collegate contano per l'impegno di magazzino e per il margine. | da decidere |
 
 ## Da fare
 
