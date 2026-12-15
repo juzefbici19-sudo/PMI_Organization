@@ -8,7 +8,11 @@
     <label>Mese<select name="mese">{% if su_misura %}<option value="" selected>{{ periodo_txt|capitalize }}</option>{% endif %}<option value="0" {{ 'selected' if mese==0 and not su_misura }}>Tutto l'anno</option>{% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==mese }}>{{ MESI[m] }}</option>{% endfor %}</select></label>
     <label>Anno<select name="anno">{% for a in ANNI %}<option {{ 'selected' if a==anno }}>{{ a }}</option>{% endfor %}</select></label>
     <button class="applica">Mostra</button>
-    <div class="chips" style="padding-bottom:6px">{% for nome, d1, d2 in preset %}<a class="chip {{ 'attivo' if d1 == dal and d2 == al }}" href="{{ url_for('bilancio', dal=d1, al=d2) }}">{{ nome }}</a>{% endfor %}</div>
+    {% set oggi_a, oggi_m = oggi[:4]|int, oggi[5:7]|int %}{% set tutto = preset[-1] %}
+    <div class="chips" style="padding-bottom:6px">
+      <a class="chip {{ 'attivo' if not su_misura and anno == oggi_a and mese == oggi_m }}" href="{{ url_for('bilancio', anno=oggi_a, mese=oggi_m) }}">Questo mese</a>
+      <a class="chip {{ 'attivo' if not su_misura and anno == oggi_a and mese == 0 }}" href="{{ url_for('bilancio', anno=oggi_a, mese=0) }}">Anno corrente ({{ oggi_a }})</a>
+      <a class="chip {{ 'attivo' if su_misura and dal == tutto[1] and al == tutto[2] }}" href="{{ url_for('bilancio', dal=tutto[1], al=tutto[2]) }}">Tutto</a></div>
     <a class="bottone secondario" style="margin-bottom:2px" href="{{ url_for('bilancio_excel', dal=dal, al=al) if su_misura else url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
   </form>
 </div>

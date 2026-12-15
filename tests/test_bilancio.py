@@ -187,7 +187,7 @@ def test_bilancio_pulsanti_periodo_e_vai_alla_voce(tmp_path):
     b.registra(c, data="2026-11-10", categoria_id=luce, importo=90, controparte="Enel")
     cl = app.test_client()
     h = cl.get("/bilancio?dal=2026-01-01&al=2026-03-31").get_data(as_text=True)
-    assert "Gennaio – Marzo 2026" in h and "Trimestre" in h and "Scarica Excel" in h
+    assert "Gennaio – Marzo 2026" in h and "Trimestre" not in h and "Anno corrente" in h and "Scarica Excel" in h
     assert h.count('<tr id="mov-') == 1
     # dal pannello: "Vai a Servizi" tiene il periodo e mostra le stesse voci del grafico
     import re
