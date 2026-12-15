@@ -2399,8 +2399,13 @@ def main():
     finally:
         c.close()
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    print(f"Gestionale avviato: {url}\nPer chiudere, chiudi questa finestra.")
-    app.run(host="127.0.0.1", port=8765, debug=False)
+    from . import server
+    srv = server.crea(app, "127.0.0.1", 8765)
+    print(f"Gestionale avviato: {url}  (server {server.nome()})\nPer chiudere, chiudi questa finestra.")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

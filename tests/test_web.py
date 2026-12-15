@@ -386,3 +386,15 @@ def test_bilancio_dove_vanno_i_soldi_segue_filtri_e_avvisa_periodo(tmp_path):
     r = cl.post("/bilancio/movimento", data={"data": "2026-05-01", "categoria_id": usc, "importo": "5", "anno": "2026",
                                              "mese": "3", "conferma_doppione": "1"}, follow_redirects=True)
     assert "fuori dal periodo" in r.get_data(as_text=True)
+
+
+def test_server_waitress_e_ritorno_al_vecchio(monkeypatch):
+    from gestionale import server
+    monkeypatch.delenv("GESTIONALE_SERVER", raising=False)
+    try:
+        import waitress  # noqa: F401
+        assert server.usa_waitress()
+    except ImportError:
+        assert not server.usa_waitress()
+    monkeypatch.setenv("GESTIONALE_SERVER", "flask")
+    assert not server.usa_waitress() and server.nome().startswith("Flask")

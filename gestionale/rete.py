@@ -62,9 +62,9 @@ def avvia(app) -> bool:
     """Apre la porta di rete (in un thread). Ritorna False se non riesce (porta occupata...)."""
     if _server["srv"] is not None:
         return True
-    from werkzeug.serving import make_server
+    from . import server
     try:
-        srv = make_server("0.0.0.0", PORTA_RETE, app, threaded=True)
+        srv = server.crea(app, "0.0.0.0", PORTA_RETE)
     except OSError as e:
         _server["errore"] = f"La porta {PORTA_RETE} è già usata da un altro programma ({e})."
         return False
