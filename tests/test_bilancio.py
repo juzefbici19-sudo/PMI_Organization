@@ -196,3 +196,21 @@ def test_bilancio_pulsanti_periodo_e_vai_alla_voce(tmp_path):
     h2 = cl.get(link).get_data(as_text=True)
     assert h2.count('<tr id="mov-') == 1
     assert cl.get("/bilancio/excel?dal=2026-01-01&al=2026-03-31").status_code == 200
+
+
+def test_segna_pagato_con_data_scelta(tmp_path):
+    from datetime import date as _d
+    from gestionale.web import crea_app
+    from gestionale.db import connetti
+    app = crea_app(tmp_path / "t.db")
+    c = connetti(tmp_path / "t.db")
+    cat = c.execute("SELECT id FROM categorie_bilancio WHERE nome = 'Affitto'").fetchone()[0]
+    mid = b.registra(c, data="2026-03-05", categoria_id=cat, importo=900)
+    cl = app.test_client()
+    assert 'data-paga="/bilancio/%d/pagato"' % mid in cl.get("/bilancio?anno=2026&mese=3").get_data(as_text=True)
+    cl.post(f"/bilancio/{mid}/pagato", data={"valore": "1", "data_pagamento": "2026-03-07"})
+    assert c.execute("SELECT data_pagamento FROM movimenti_bilancio WHERE id = ?", (mid,)).fetchone()[0] == "2026-03-07"
+    h = cl.get("/bilancio?anno=2026&mese=3").get_data(as_text=True)
+    assert "pagato il 07/03/2026" in h and "cambia data" in h
+    cl.post(f"/bilancio/{mid}/pagato", data={"valore": "1", "data_pagamento": "2999-01-01"})   # futuro: diventa oggi
+    assert c.execute("SELECT data_pagamento FROM movimenti_bilancio WHERE id = ?", (mid,)).fetchone()[0] == _d.today().isoformat()

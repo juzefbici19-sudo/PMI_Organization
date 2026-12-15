@@ -1307,7 +1307,12 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
 
     @app.route("/bilancio/<int:mid>/pagato", methods=["POST"])
     def bilancio_pagato(mid):
-        b.segna_pagato(db(), mid, request.form.get("valore") == "1")
+        d = (request.form.get("data_pagamento") or "").strip()
+        try:
+            d = min(date.fromisoformat(d), date.today()).isoformat() if d else None   # niente date future
+        except ValueError:
+            d = None
+        b.segna_pagato(db(), mid, request.form.get("valore") == "1", d)
         return _torna()
 
     @app.route("/bilancio/<int:mid>/gruppo", methods=["POST"])

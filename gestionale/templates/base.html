@@ -223,7 +223,7 @@
       <div class="giorni">scadut{{ 'o' }} il {{ r.data|data }} · da {{ gg }} giorn{{ 'o' if gg == 1 else 'i' }}</div>
       <div class="azioni">
         <a class="bottone" href="{{ url_for('fattura', fid=r.fattura_id) if r.fattura_id else url_for('bilancio', anno=r.data[:4]|int, mese=r.data[5:7]|int) ~ '#mov-' ~ r.id }}">Vai {{ 'alla fattura' if r.fattura_id else 'alla voce' }}</a>
-        <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="valore" value="1"><input type="hidden" name="torna" value="{{ request.full_path }}"><button class="link">segna {{ 'incassato' if r.tipo == 'entrata' else 'pagato' }} oggi</button></form>
+        <button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=r.id) }}" data-torna="{{ request.full_path }}" data-tipo="{{ r.tipo }}" data-data="{{ '' }}">segna {{ 'incassato' if r.tipo == 'entrata' else 'pagato' }}</button>
       </div>
     </div>
     {% else %}<p class="muto">Nessun pagamento o incasso scaduto.</p>{% endfor %}
@@ -260,6 +260,25 @@
     <div class="firma-bci" style="padding:18px 0 0"><img src="{{ url_for('static', filename='logo_bci_pmi_scuro.png') }}" alt="BCI PMI"><div>versione {{ VERSIONE }}</div></div>
   </div>
 </aside>
+<dialog class="popup" id="dlg-paga" style="width:min(380px,94vw)"><form method="post">
+  <div class="testa" id="paga-titolo">Segna pagato</div>
+  <div class="corpo"><input type="hidden" name="valore" value="1"><input type="hidden" name="torna">
+    <label>Data del pagamento<input type="date" name="data_pagamento" required max="{{ oggi }}"></label>
+    <p class="muto" style="font-size:13px;margin:8px 0 0">Di solito oggi: cambiala se hai pagato un altro giorno.</p></div>
+  <div class="piede"><button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button><button>Conferma</button></div>
+</form></dialog>
+<script>
+// "segna pagato": chiede la data (oggi, modificabile, mai nel futuro); "cambia data" la corregge dopo
+document.addEventListener('click', function(e){
+  var b = e.target.closest('[data-paga]'); if (!b) return;
+  e.preventDefault();
+  var d = document.getElementById('dlg-paga'), f = d.querySelector('form');
+  f.action = b.dataset.paga; f.torna.value = b.dataset.torna || (location.pathname + location.search);
+  f.data_pagamento.value = b.dataset.data || '{{ oggi }}';
+  document.getElementById('paga-titolo').textContent = (b.dataset.data ? 'Cambia la data' : (b.dataset.tipo === 'entrata' ? 'Segna incassato' : 'Segna pagato'));
+  d.showModal(); f.data_pagamento.focus();
+});
+</script>
 <button type="button" class="aiuto-fisso" data-apri="contatti" title="Contattaci o segnala un problema" aria-label="Contattaci o segnala un problema">?</button>
 <script>
 (function(){
