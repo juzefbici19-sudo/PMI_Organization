@@ -366,3 +366,21 @@ def test_carica_preventivo_da_pdf(tmp_path):
     cid = c.execute("SELECT id FROM clienti WHERE nome = 'Mirco'").fetchone()[0]      # creato dal preventivo
     pag = cl.get(f"/clienti/{cid}").get_data(as_text=True)
     assert "P9/2026" in pag and "Nessuna commessa" in pag
+
+
+def test_bilancio_dove_vanno_i_soldi_segue_filtri_e_avvisa_periodo(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    usc = c.execute("SELECT id FROM categorie_bilancio WHERE tipo = 'uscita' LIMIT 1").fetchone()[0]
+    ent = c.execute("SELECT id FROM categorie_bilancio WHERE tipo = 'entrata' LIMIT 1").fetchone()[0]
+    for cat, imp in ((usc, "100"), (ent, "300")):
+        cl.post("/bilancio/movimento", data={"data": "2026-03-05", "categoria_id": cat, "importo": imp,
+                                             "pagato": "1", "anno": "2026", "mese": "3", "conferma_doppione": "1"})
+    tutto = cl.get("/bilancio?anno=2026&mese=3").get_data(as_text=True)
+    solo = cl.get("/bilancio?anno=2026&mese=3&tipo=entrata").get_data(as_text=True)
+    box = lambda h: h.split('data-zona="dove-soldi"')[1].split("Andamento")[0]
+    assert "100,00" in box(tutto) and "100,00" not in box(solo) and "con i filtri" in box(solo)
+    r = cl.post("/bilancio/movimento", data={"data": "2026-05-01", "categoria_id": usc, "importo": "5", "anno": "2026",
+                                             "mese": "3", "conferma_doppione": "1"}, follow_redirects=True)
+    assert "fuori dal periodo" in r.get_data(as_text=True)

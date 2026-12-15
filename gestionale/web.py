@@ -1211,7 +1211,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                               dal=date.today().isoformat())
         return render_template(
             "bilancio.html", prossime=prossime, anno=anno, mese=mese, MESI=MESI, righe=righe, tot=b.totali(tutte),
-            gruppi=b.per_gruppo(tutte), andamento=b.andamento_annuale(c, anno),
+            gruppi=b.per_gruppo(righe), filtrato=any([tipo, cat, da_pagare, gruppo, natura, origine]),
+            andamento=b.andamento_annuale(c, anno),
             categorie=b.categorie(c), tipo=tipo or "", cat=cat or 0, da_pagare=da_pagare,
             gruppo=gruppo or 0, natura=natura or "", origine=origine or "",
             scadute=scadute,
@@ -1247,7 +1248,14 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                        metodo=f.get("metodo") or None,
                        commessa_id=int(f["commessa_id"]) if f.get("commessa_id") else None,
                        note=f.get("note") or None)
-            flash("Registrato.", "ok")
+            msg = "Registrato."
+            if f.get("mese") is not None:
+                _, mese_v, dal, al = _periodo()
+                if not dal <= f["data"] <= al:
+                    d = date.fromisoformat(f["data"])
+                    msg += (f" È del {d:%d/%m/%Y}, fuori dal periodo che stai guardando: "
+                            f"lo vedi scegliendo {MESI[d.month]} {d.year}.")
+            flash(msg, "ok")
         except Exception as e:
             flash(f"Errore: {e}", "errore")
         return _torna()

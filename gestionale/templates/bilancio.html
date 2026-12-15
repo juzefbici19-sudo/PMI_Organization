@@ -31,7 +31,7 @@
 <div class="card">
   <h2>Nuova entrata o uscita</h2>
   <form class="riga" method="post" action="{{ url_for('bilancio_movimento') }}">
-    <input type="hidden" name="torna" value="{{ torna }}">
+    <input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">
     <label>Data (anche futura)<input type="date" name="data" value="{{ oggi }}" required></label>
     <label>Categoria{% with sel=0 %}{% include "_select_categoria.html" %}{% endwith %}</label>
     <label>Totale €<input name="importo" required size="9" placeholder="0,00"></label>
@@ -63,7 +63,8 @@
 </div>
 <div class="due">
 <div class="card">
-  <h2>Dove vanno i soldi</h2>
+  <div data-zona="dove-soldi">
+  <h2>Dove vanno i soldi <span class="muto" style="font-size:14px;font-weight:400">· {{ MESI[mese] ~ ' ' ~ anno if mese else 'anno ' ~ anno }}{% if filtrato %} · con i filtri dell'elenco{% endif %}</span></h2>
   {% set max_g = (gruppi|map(attribute='totale')|max) if gruppi else 1 %}
   {% for g in gruppi %}
     <div style="margin-bottom:12px">
@@ -71,7 +72,8 @@
       <div class="barra"><div style="width:{{ (g.totale/max_g*100)|round(1) }}%;background:{{ '#1e7b45' if g.tipo=='entrata' else '#1f4e79' }}"></div></div>
       <div class="muto">{% for nome, v in g.categorie %}{{ nome }} {{ v|euro }}{{ ' · ' if not loop.last }}{% endfor %}</div>
     </div>
-  {% else %}<p class="muto">Nessun movimento nel periodo.</p>{% endfor %}
+  {% else %}<p class="muto">Nessun movimento nel periodo{{ ' con questi filtri' if filtrato }}.</p>{% endfor %}
+  </div>
 </div>
 <div class="card">
   <h2>Andamento {{ anno }}</h2>
