@@ -57,6 +57,14 @@ def _chiave_sessioni(percorso_db: str) -> str:
         return secrets.token_hex(32)
 
 
+def _cat_filtro(v):
+    """Filtro categoria: un id, oppure 'g:<voce>' per tutta una macro-voce (es. g:Servizi)."""
+    v = (v or "").strip()
+    if v.startswith("g:"):
+        return v
+    return int(v) if v.isdigit() and int(v) else None
+
+
 def crea_app(percorso_db: str | Path | None = None) -> Flask:
     app = Flask(__name__)
     app.config["DB"] = str(percorso_db or DB_PREDEFINITO)
@@ -242,7 +250,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             dal, al = al, dal
         filtri = {
             "tipo": a.get("tipo") or None,
-            "categoria_id": int(a.get("categoria") or 0) or None,
+            "categoria_id": _cat_filtro(a.get("categoria")),
             "gruppo_id": int(a.get("gruppo") or 0) or None,
             "controparte": a.get("controparte", "").strip() or None,
             "commessa_id": int(a.get("commessa") or 0) or None,
@@ -1195,7 +1203,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         c = db()
         anno, mese, dal, al = _periodo()
         tipo = request.args.get("tipo") or None
-        cat = int(request.args.get("categoria") or 0) or None
+        cat = _cat_filtro(request.args.get("categoria"))
         da_pagare = bool(request.args.get("da_pagare"))
         gruppo = int(request.args.get("gruppo") or 0) or None
         natura = request.args.get("natura") or None
@@ -1657,9 +1665,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         a = request.args
         anno = int(a["anno"]) if a.get("anno") else None
         righe = fa.elenco(c, tipo=a.get("tipo", ""), anno=anno, q=a.get("q", "").strip(),
-                          stato=a.get("stato", ""))
+                          stato=a.get("stato", ""), categoria=_cat_filtro(a.get("categoria")))
         anni = [int(r[0]) for r in c.execute("SELECT DISTINCT substr(data,1,4) FROM fatture ORDER BY 1 DESC")]
         return render_template("fatture.html", righe=righe, tot=fa.totali(righe), a=a, anni=anni,
+                               categorie=b.categorie(c), cat_sel=_cat_filtro(a.get("categoria")) or 0,
                                TIPI_DOC=fa.TIPI_DOCUMENTO, ditta_piva=fa.impostazione(c, "ditta_piva"),
                                ditta_nome=fa.impostazione(c, "ditta_nome"), segno=fa.segno)
 
@@ -1748,7 +1757,10 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             f = request.form
             dati = _fattura_da_form(f, originale)
             tipo = f.get("tipo") or "acquisto"
-            opzioni = dict(tipo=tipo, categoria_id=int(f["categoria_id"]) if f.get("categoria_id") else None,
+            cat_scelta = f.get("categoria_id") or ""
+            nuova_cat = {"nome": (f.get("nuova_cat_nome") or "").strip(),
+                         "gruppo": (f.get("nuova_cat_gruppo") or "").strip() or "Altro"} if cat_scelta == "nuova" else None
+            opzioni = dict(tipo=tipo, categoria_id=int(cat_scelta) if cat_scelta.isdigit() else None,
                            commessa=f.get("commessa") or None, registra_bilancio=bool(f.get("registra_bilancio")),
                            aggiorna_prezzi=bool(f.get("aggiorna_prezzi")), crea_articoli=bool(f.get("crea_articoli")),
                            carico_magazzino=f.get("carico_magazzino") or None,
@@ -1757,6 +1769,18 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                            tipo_spesa=(f.get("tipo_spesa") or "materiale") if tipo == "acquisto" else None,
                            ricorrente=_ricorrente_da_form(f))
             if f.get("azione") == "salva":
+                if nuova_cat is not None:
+                    if not nuova_cat["nome"]:
+                        flash("Scrivi il nome della nuova categoria.", "errore")
+                        return redirect(url_for("fattura_anteprima", token=token, i=i))
+                    tipo_mov = "uscita" if (tipo == "acquisto") != (dati.get("tipo_documento") == "TD04") else "entrata"
+                    opzioni["categoria_id"] = b.aggiungi_categoria(c, nuova_cat["nome"], tipo_mov, nuova_cat["gruppo"])
+                contro_f = dati["cedente"] if tipo == "acquisto" else dati["cessionario"]
+                abituali = {r["id"] for r in fa.categorie_abituali(c, tipo, contro_f, opzioni["soggetto_id"])}
+                if abituali and opzioni["categoria_id"] and opzioni["categoria_id"] not in abituali \
+                        and not f.get("conferma_categoria"):
+                    flash("Conferma che la categoria nuova vale anche per questo fornitore.", "errore")
+                    return redirect(url_for("fattura_anteprima", token=token, i=i))
                 # scelte del popup sui prezzi: aggiorna / non aggiornare / valore a mano
                 for idx, r in enumerate(dati["righe"]):
                     scelta = f.get(f"pz{idx}_scelta")
@@ -1829,6 +1853,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             voce["aggiorna_esistente"] = bool(f.get("aggiorna_esistente"))
             voce["riattiva"] = [x for x in f.getlist("riattiva") if x]
             voce["collega"] = {"id": f.get("collega_id") or "", "tipo": f.get("collega_tipo") or ""}
+            voce["nuova_cat"] = nuova_cat
             _attesa_scrivi(token, attesa)
             originale = voce["fattura"]
             verifica = f.get("azione") == "verifica"
@@ -1846,6 +1871,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                aggiorna_esistente=voce.get("aggiorna_esistente", False),
                                riattiva_scelti=voce.get("riattiva", []), collega_scelta=voce.get("collega"),
                                TIPI_COLLEGAMENTO=fa.TIPI_COLLEGAMENTO, TIPI_SPESA=fa.TIPI_SPESA, FREQUENZE=b.FREQUENZE,
+                               nuova_cat=voce.get("nuova_cat"), MACRO_USCITE=b.MACRO_USCITE,
+                               MACRO_DIRETTE=b.MACRO_DIRETTE,
                                categorie=b.categorie(c), commesse=commesse_elenco,
                                TIPI_DOC=fa.TIPI_DOCUMENTO, unita=fa.unita)
 
@@ -1976,7 +2003,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def fatture_excel():
         a = request.args
         righe = fa.elenco(db(), tipo=a.get("tipo", ""), anno=int(a["anno"]) if a.get("anno") else None,
-                          q=a.get("q", "").strip(), stato=a.get("stato", ""))
+                          q=a.get("q", "").strip(), stato=a.get("stato", ""), categoria=_cat_filtro(a.get("categoria")))
         return _excel(fa.righe_excel(righe), "fatture.xlsx", "Fatture")
 
     @app.route("/clienti")

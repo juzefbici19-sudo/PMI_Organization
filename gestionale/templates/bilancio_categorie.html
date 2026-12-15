@@ -7,7 +7,7 @@
   <form class="riga" method="post">
     <label>Nome<input name="nome" required placeholder="es. Noleggio ponteggi"></label>
     <label>Tipo<select name="tipo"><option value="uscita">Uscita</option><option value="entrata">Entrata</option></select></label>
-    <label>Gruppo<input name="gruppo" list="gruppi" placeholder="es. Spese fisse sede"></label>
+    <label>Gruppo<input name="gruppo" list="gruppi" placeholder="es. Servizi"></label>
     <label>Per i margini<select name="natura">{% for k, v in NATURE.items() %}<option value="{{ k }}" {{ 'selected' if k=='indiretto' }}>{{ v }}</option>{% endfor %}</select></label>
     <datalist id="gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
     <button>Aggiungi</button>

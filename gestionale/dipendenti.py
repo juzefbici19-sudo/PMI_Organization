@@ -123,7 +123,7 @@ def registra_busta(conn, did: int, anno: int, mese: int, valori: dict | None = N
         "mov_inps_id": (b._cat_id(conn, "Contributi INPS / INAIL", "uscita", "Personale"),
                         f"{pref}F24 contributi INPS {periodo} {nome}", v["inps_dip"] + v["inps_ditta"],
                         _mese_dopo(anno, mese, 16)),
-        "mov_irpef_id": (b._cat_id(conn, "Imposte (F24)", "uscita", "Tasse e banca"),
+        "mov_irpef_id": (b._cat_id(conn, "Imposte (F24)", "uscita", "Imposte e tasse"),
                          f"{pref}F24 ritenute IRPEF {periodo} {nome}", v["irpef"],
                          _mese_dopo(anno, mese, 16)),
     }

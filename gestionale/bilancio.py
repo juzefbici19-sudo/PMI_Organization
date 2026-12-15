@@ -12,41 +12,58 @@ CATEGORIE_PROPOSTE: list[tuple[str, str, str]] = [
     ("entrata", "Ricavi", "Acconti da clienti"),
     ("entrata", "Ricavi", "Crediti d'imposta / cessione bonus"),
     ("entrata", "Ricavi", "Altre entrate"),
-    ("uscita", "Spese fisse sede", "Affitto"),
-    ("uscita", "Utenze", "Energia elettrica"),
-    ("uscita", "Utenze", "Acqua"),
-    ("uscita", "Utenze", "Gas / riscaldamento"),
-    ("uscita", "Utenze", "Telefono e internet"),
-    ("uscita", "Spese fisse sede", "Rifiuti (TARI)"),
-    ("uscita", "Veicoli", "Rata / leasing furgone"),
-    ("uscita", "Veicoli", "Carburante"),
-    ("uscita", "Veicoli", "Assicurazione veicoli"),
-    ("uscita", "Veicoli", "Bollo e revisione"),
-    ("uscita", "Veicoli", "Manutenzione veicoli"),
-    ("uscita", "Veicoli", "Pedaggi e parcheggi"),
-    ("uscita", "Materiali e produzione", "Profili"),
-    ("uscita", "Materiali e produzione", "Accessori e ferramenta"),
-    ("uscita", "Materiali e produzione", "Vetri"),
-    ("uscita", "Materiali e produzione", "Consumabili (silicone, schiume, viteria)"),
-    ("uscita", "Materiali e produzione", "Smaltimento infissi dismessi"),
-    ("uscita", "Materiali e produzione", "Attrezzatura e utensili"),
-    ("uscita", "Materiali e produzione", "Manutenzione macchinari"),
+    # uscite divise come il conto economico (art. 2425 c.c.), cosi' il commercialista ritrova le stesse voci
+    ("uscita", "Materiali", "Profili"),
+    ("uscita", "Materiali", "Accessori e ferramenta"),
+    ("uscita", "Materiali", "Vetri"),
+    ("uscita", "Materiali", "Guarnizioni"),
+    ("uscita", "Materiali", "Consumabili (silicone, schiume, viteria)"),
+    ("uscita", "Materiali", "Attrezzatura e utensili"),
+    ("uscita", "Lavorazioni esterne", "Verniciatura e lavorazioni conto terzi"),
+    ("uscita", "Lavorazioni esterne", "Taglio vetri"),
+    ("uscita", "Lavorazioni esterne", "Collaboratori e posatori esterni"),
+    ("uscita", "Lavorazioni esterne", "Smaltimento infissi dismessi"),
+    ("uscita", "Servizi", "Energia elettrica"),
+    ("uscita", "Servizi", "Gas / riscaldamento"),
+    ("uscita", "Servizi", "Acqua"),
+    ("uscita", "Servizi", "Telefono e internet"),
+    ("uscita", "Servizi", "Commercialista / consulenze"),
+    ("uscita", "Servizi", "Assicurazione RC aziendale"),
+    ("uscita", "Servizi", "Trasporti e spedizioni"),
+    ("uscita", "Servizi", "Manutenzione macchinari"),
+    ("uscita", "Servizi", "Manutenzione sede"),
+    ("uscita", "Servizi", "Software e abbonamenti"),
+    ("uscita", "Servizi", "Certificazioni e prove (CE, ENEA)"),
+    ("uscita", "Servizi", "Pubblicita' e marketing"),
+    ("uscita", "Godimento beni di terzi", "Affitto"),
+    ("uscita", "Godimento beni di terzi", "Rata / leasing furgone"),
+    ("uscita", "Godimento beni di terzi", "Leasing macchinari"),
+    ("uscita", "Godimento beni di terzi", "Noleggi"),
     ("uscita", "Personale", "Stipendi"),
     ("uscita", "Personale", "Contributi INPS / INAIL"),
-    ("uscita", "Personale", "Collaboratori e posatori esterni"),
     ("uscita", "Personale", "Sicurezza (DPI, visite mediche, corsi)"),
-    ("uscita", "Servizi e amministrazione", "Commercialista / consulenze"),
-    ("uscita", "Servizi e amministrazione", "Software e abbonamenti"),
-    ("uscita", "Servizi e amministrazione", "Assicurazione RC aziendale"),
-    ("uscita", "Servizi e amministrazione", "Certificazioni e prove (CE, ENEA)"),
-    ("uscita", "Servizi e amministrazione", "Pubblicita' e marketing"),
-    ("uscita", "Tasse e banca", "IVA da versare"),
-    ("uscita", "Tasse e banca", "Imposte (F24)"),
-    ("uscita", "Tasse e banca", "Diritto camerale e bolli"),
-    ("uscita", "Tasse e banca", "Rate finanziamenti"),
-    ("uscita", "Tasse e banca", "Commissioni bancarie"),
+    ("uscita", "Mezzi", "Carburante"),
+    ("uscita", "Mezzi", "Assicurazione veicoli"),
+    ("uscita", "Mezzi", "Bollo e revisione"),
+    ("uscita", "Mezzi", "Manutenzione veicoli"),
+    ("uscita", "Mezzi", "Pedaggi e parcheggi"),
+    ("uscita", "Oneri finanziari", "Interessi passivi"),
+    ("uscita", "Oneri finanziari", "Rate finanziamenti"),
+    ("uscita", "Oneri finanziari", "Commissioni bancarie"),
+    ("uscita", "Imposte e tasse", "IVA da versare"),
+    ("uscita", "Imposte e tasse", "Imposte (F24)"),
+    ("uscita", "Imposte e tasse", "Diritto camerale e bolli"),
+    ("uscita", "Imposte e tasse", "Rifiuti (TARI)"),
     ("uscita", "Altro", "Altre uscite"),
 ]
+
+# ordine delle macro-voci di spesa; le prime due sono costi diretti (del lavoro), le altre spese generali
+MACRO_USCITE = ["Materiali", "Lavorazioni esterne", "Servizi", "Godimento beni di terzi", "Personale", "Mezzi",
+                "Oneri finanziari", "Imposte e tasse", "Altro"]
+MACRO_DIRETTE = ("Materiali", "Lavorazioni esterne")
+# gruppi dei database vecchi -> macro-voce (per le categorie create dall'utente)
+_GRUPPI_VECCHI = {"Materiali e produzione": "Materiali", "Utenze": "Servizi", "Spese fisse sede": "Servizi",
+                  "Servizi e amministrazione": "Servizi", "Veicoli": "Mezzi", "Tasse e banca": "Imposte e tasse"}
 
 FREQUENZE = {1: "Mensile", 2: "Bimestrale", 3: "Trimestrale", 6: "Semestrale", 12: "Annuale"}
 
@@ -72,6 +89,39 @@ def inizializza(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def riordina_2425(conn) -> None:
+    """Una volta sola: porta le categorie d'uscita nelle macro-voci del conto economico.
+    Le categorie proposte vanno nella loro voce, quelle create a mano seguono il loro gruppo vecchio;
+    aggiunge le categorie proposte nuove. Nomi, movimenti e fatture non cambiano."""
+    if conn.execute("SELECT 1 FROM impostazioni WHERE chiave = 'categorie_2425'").fetchone():
+        return
+    proposte = {nome: gruppo for tipo, gruppo, nome in CATEGORIE_PROPOSTE if tipo == "uscita"}
+    for r in conn.execute("SELECT id, nome, gruppo FROM categorie_bilancio WHERE tipo = 'uscita'").fetchall():
+        nuovo = proposte.get(r["nome"]) if r["gruppo"] in _GRUPPI_VECCHI or r["gruppo"] in proposte.values() \
+            else None
+        nuovo = nuovo or _GRUPPI_VECCHI.get(r["gruppo"])
+        if nuovo and nuovo != r["gruppo"]:
+            conn.execute("UPDATE categorie_bilancio SET gruppo = ? WHERE id = ?", (nuovo, r["id"]))
+    for nome, gruppo in proposte.items():
+        if not conn.execute("SELECT 1 FROM categorie_bilancio WHERE nome = ? AND tipo = 'uscita'", (nome,)).fetchone():
+            conn.execute("INSERT INTO categorie_bilancio (tipo, gruppo, nome) VALUES ('uscita',?,?)", (gruppo, nome))
+    # le categorie dei costi diretti (materiali, lavorazioni) sono costi diretti
+    conn.execute(f"UPDATE categorie_bilancio SET natura = 'diretto' WHERE tipo = 'uscita' AND natura = 'indiretto' "
+                 f"AND gruppo IN ({','.join('?' * len(MACRO_DIRETTE))}) AND nome NOT IN ('Attrezzatura e utensili')",
+                 MACRO_DIRETTE)
+    conn.execute("INSERT INTO impostazioni (chiave, valore) VALUES ('categorie_2425', '1')")
+    conn.commit()
+
+
+def ordina_categorie(righe) -> list:
+    """Uscite nell'ordine del conto economico, poi le entrate."""
+    def chiave(c):
+        g = c["gruppo"]
+        pos = MACRO_USCITE.index(g) if g in MACRO_USCITE else len(MACRO_USCITE) - 1
+        return (0 if c["tipo"] == "uscita" else 1, pos, g, c["nome"])
+    return sorted(righe, key=chiave)
+
+
 def categorie(conn, tipo: str | None = None, solo_attive: bool = True) -> list[sqlite3.Row]:
     sql = "SELECT * FROM categorie_bilancio WHERE 1=1 "
     par: list = []
@@ -80,7 +130,7 @@ def categorie(conn, tipo: str | None = None, solo_attive: bool = True) -> list[s
         par.append(tipo)
     if solo_attive:
         sql += "AND attiva = 1 "
-    return conn.execute(sql + "ORDER BY tipo, gruppo, nome", par).fetchall()
+    return ordina_categorie(conn.execute(sql + "ORDER BY tipo, gruppo, nome", par).fetchall())
 
 
 def aggiungi_categoria(conn, nome: str, tipo: str, gruppo: str = "Altro") -> int:
@@ -94,6 +144,9 @@ def aggiungi_categoria(conn, nome: str, tipo: str, gruppo: str = "Altro") -> int
         return r["id"]
     cid = conn.execute("INSERT INTO categorie_bilancio (nome, tipo, gruppo) VALUES (?,?,?)",
                        (nome, tipo, gruppo.strip() or "Altro")).lastrowid
+    if tipo == "uscita" and gruppo.strip() in MACRO_DIRETTE and \
+            "natura" in {r[1] for r in conn.execute("PRAGMA table_info(categorie_bilancio)")}:
+        conn.execute("UPDATE categorie_bilancio SET natura = 'diretto' WHERE id = ?", (cid,))
     conn.commit()
     return cid
 
@@ -321,18 +374,18 @@ def carica_esempi(conn, anno: int | None = None) -> int:
     conn.execute("DELETE FROM voci_ricorrenti WHERE descrizione LIKE ?", (ESEMPIO + "%",))
     rnd = random.Random(anno)
     fisse = [
-        ("Affitto capannone", "Affitto", "Spese fisse sede", 900, 1, 5),
-        ("Bolletta luce", "Energia elettrica", "Utenze", 380, 2, 20),
-        ("Bolletta acqua", "Acqua", "Utenze", 90, 3, 25),
-        ("Rata furgone", "Rata / leasing furgone", "Veicoli", 450, 1, 15),
+        ("Affitto capannone", "Affitto", "Godimento beni di terzi", 900, 1, 5),
+        ("Bolletta luce", "Energia elettrica", "Servizi", 380, 2, 20),
+        ("Bolletta acqua", "Acqua", "Servizi", 90, 3, 25),
+        ("Rata furgone", "Rata / leasing furgone", "Godimento beni di terzi", 450, 1, 15),
     ]
     for descr, cat, gruppo, imp, freq, giorno in fisse:
         aggiungi_ricorrente(conn, descrizione=f"{ESEMPIO} {descr}",
                             categoria_id=_cat_id(conn, cat, "uscita", gruppo), importo=imp,
                             frequenza=freq, giorno=giorno, dal=f"{anno}-01-01",
                             controparte="Fornitore di esempio", variabile=cat in UTENZE)
-    carb = _cat_id(conn, "Carburante", "uscita", "Veicoli")
-    prof = _cat_id(conn, "Profili", "uscita", "Materiali e produzione")
+    carb = _cat_id(conn, "Carburante", "uscita", "Mezzi")
+    prof = _cat_id(conn, "Profili", "uscita", "Materiali")
     lavori = _cat_id(conn, "Lavori e forniture (fatture emesse)", "entrata", "Ricavi")
     for m in range(1, ultimo_mese + 1):
         genera_ricorrenti(conn, anno, m)

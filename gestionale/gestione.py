@@ -53,6 +53,8 @@ def migra(conn: sqlite3.Connection) -> None:
                      f"({','.join('?' * len(DIRETTI))})", DIRETTI)
         conn.execute(f"UPDATE categorie_bilancio SET natura = 'escluso' WHERE nome IN "
                      f"({','.join('?' * len(ESCLUSI))})", ESCLUSI)
+    from .bilancio import riordina_2425
+    riordina_2425(conn)
     # imponibile e IVA calcolati da soli (le fatture li scrivono gia' dai loro totali)
     conn.executescript("""
     CREATE TRIGGER IF NOT EXISTS tr_mov_imponibile_ins AFTER INSERT ON movimenti_bilancio
@@ -180,7 +182,10 @@ def movimenti(conn, dal: str, al: str, *, tipo: str | None = None, categoria_id:
     if tipo:
         sql += "AND m.tipo = ? "
         par.append(tipo)
-    if categoria_id:
+    if isinstance(categoria_id, str) and categoria_id.startswith("g:"):   # tutta una macro-voce
+        sql += "AND c.gruppo = ? "
+        par.append(categoria_id[2:])
+    elif categoria_id:
         sql += "AND m.categoria_id = ? "
         par.append(categoria_id)
     if solo_da_pagare:

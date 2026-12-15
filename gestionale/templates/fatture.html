@@ -23,6 +23,7 @@
     <label>Tipo<select name="tipo"><option value="">Tutte</option><option value="acquisto" {{ 'selected' if a.tipo=='acquisto' }}>Acquisti</option><option value="vendita" {{ 'selected' if a.tipo=='vendita' }}>Vendite</option></select></label>
     <label>Anno<select name="anno"><option value="">Tutti</option>{% for x in anni %}<option {{ 'selected' if a.anno == x|string }}>{{ x }}</option>{% endfor %}</select></label>
     <label>Stato<select name="stato"><option value="">Tutti</option><option value="aperta" {{ 'selected' if a.stato=='aperta' }}>Da pagare / incassare</option><option value="pagata" {{ 'selected' if a.stato=='pagata' }}>Pagate</option></select></label>
+    <label>Categoria{% with sel=cat_sel, facoltativa=true %}{% include "_select_categoria.html" %}{% endwith %}</label>
     <label>Cerca (numero, nome, P.IVA, articolo)<input name="q" value="{{ a.q or '' }}" size="24"></label>
     <button class="applica">Filtra</button>
     <span class="filtri-azioni" data-zona="excel"><a href="{{ url_for('fatture_excel', **a) }}" class="bottone secondario">Esporta Excel</a></span>
@@ -31,7 +32,7 @@
   <table><thead><tr><th>Data</th><th>Numero</th><th>Tipo</th><th>Fornitore / cliente</th><th class="n">Imponibile</th><th class="n">Totale</th><th>Scadenza</th><th>Stato</th><th>Commessa</th></tr></thead><tbody>
   {% for r in righe %}<tr>
     <td>{{ r.data|data }}</td><td><a href="{{ url_for('fattura', fid=r.id) }}"><b>{{ r.numero }}</b></a>{% if r.n_collegate %} <span class="suggerimento" data-tip="Collegata ad altre fatture dello stesso lavoro">🔗</span>{% endif %}</td>
-    <td>{{ 'Acquisto' if r.tipo=='acquisto' else 'Vendita' }}{% if r.tipo_spesa == 'generale' %}<div class="muto">spesa generale</div>{% endif %}{% if r.tipo_documento != 'TD01' %}<div class="muto">{{ TIPI_DOC.get(r.tipo_documento, r.tipo_documento) }}</div>{% endif %}</td>
+    <td>{{ 'Acquisto' if r.tipo=='acquisto' else 'Vendita' }}{% if r.categoria %}<div class="muto">{{ r.categoria }}</div>{% endif %}{% if r.tipo_documento != 'TD01' %}<div class="muto">{{ TIPI_DOC.get(r.tipo_documento, r.tipo_documento) }}</div>{% endif %}</td>
     <td>{{ r.controparte }}<div class="muto">{{ r.controparte_piva or '' }}</div></td>
     <td class="n">{{ (segno(r) * (r.imponibile or 0))|euro }}</td><td class="n"><b>{{ (segno(r) * (r.totale or 0))|euro }}</b></td>
     <td>{{ r.scadenza|data }}</td>

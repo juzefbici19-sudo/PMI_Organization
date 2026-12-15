@@ -36,7 +36,7 @@ def test_totali_e_gruppi(conn):
     assert t == {"entrate": 5000, "uscite": 2000, "saldo": 3000, "da_incassare": 0, "da_pagare": 1200}
     gruppi = b.per_gruppo(b.movimenti(conn, "2026-03-01", "2026-03-31"))
     assert gruppi[0]["tipo"] == "entrata"
-    assert [g["gruppo"] for g in gruppi[1:]] == ["Materiali e produzione", "Spese fisse sede"]
+    assert [g["gruppo"] for g in gruppi[1:]] == ["Materiali", "Godimento beni di terzi"]
     mar = b.andamento_annuale(conn, 2026)[2]
     assert mar["saldo"] == 3000
 
@@ -120,7 +120,7 @@ def test_pagina_scadenze(tmp_path):
 
 def test_utenze_variabili_stima_e_conferma(conn):
     luce = cat(conn, "Energia elettrica")
-    assert conn.execute("SELECT gruppo FROM categorie_bilancio WHERE id=?", (luce,)).fetchone()[0] == "Utenze"
+    assert conn.execute("SELECT gruppo FROM categorie_bilancio WHERE id=?", (luce,)).fetchone()[0] == "Servizi"
     rid = b.aggiungi_ricorrente(conn, descrizione="Luce", categoria_id=luce, importo=300,
                                 dal="2026-01-01", giorno=20, variabile=True)
     b.genera_ricorrenti(conn, 2026, 1)
@@ -149,3 +149,22 @@ def test_migrazione_database_vecchio(tmp_path):
     c = connetti(p)
     cols = {r[1] for r in c.execute("PRAGMA table_info(voci_ricorrenti)")}
     assert "variabile" in cols
+
+
+def test_categorie_riordinate_come_conto_economico():
+    from gestionale.db import connetti
+    c = connetti(":memory:")
+    # database vecchio: gruppi di prima e una categoria creata a mano
+    c.execute("UPDATE categorie_bilancio SET gruppo = 'Utenze' WHERE nome = 'Energia elettrica'")
+    c.execute("UPDATE categorie_bilancio SET gruppo = 'Veicoli' WHERE nome = 'Carburante'")
+    c.execute("INSERT INTO categorie_bilancio (tipo, gruppo, nome) VALUES ('uscita', 'Materiali e produzione', 'Lamiere')")
+    c.execute("DELETE FROM impostazioni WHERE chiave = 'categorie_2425'")
+    b.riordina_2425(c)
+    g = dict(c.execute("SELECT nome, gruppo FROM categorie_bilancio").fetchall())
+    assert g["Energia elettrica"] == "Servizi" and g["Carburante"] == "Mezzi" and g["Lamiere"] == "Materiali"
+    assert c.execute("SELECT natura FROM categorie_bilancio WHERE nome = 'Lamiere'").fetchone()[0] == "diretto"
+    assert [x["gruppo"] for x in b.categorie(c, "uscita")][0] == "Materiali"
+    luce = c.execute("SELECT id FROM categorie_bilancio WHERE nome = 'Energia elettrica'").fetchone()[0]
+    b.registra(c, data="2026-03-10", categoria_id=luce, importo=80)
+    assert len(b.movimenti(c, "2026-03-01", "2026-03-31", categoria_id="g:Servizi")) == 1
+    assert len(b.movimenti(c, "2026-03-01", "2026-03-31", categoria_id="g:Mezzi")) == 0

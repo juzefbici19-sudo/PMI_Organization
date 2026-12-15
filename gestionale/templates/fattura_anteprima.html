@@ -117,10 +117,17 @@
   </fieldset>
   {% endif %}
   <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="registra_bilancio" value="1" {{ 'checked' if op_ok.registra_bilancio }}> Metti le scadenze nel Bilancio come {{ 'uscite da pagare' if tipo == 'acquisto' else 'entrate da incassare' }}</label></p>
-  <p><label>Categoria del Bilancio<select name="categoria_id">
-    {% for tp, nome_tp in [('uscita', 'Uscite'), ('entrata', 'Entrate')] %}<optgroup label="{{ nome_tp }}">
-    {% for cat in categorie if cat.tipo == tp %}<option value="{{ cat.id }}" {{ 'selected' if cat.id == an.categoria_id }}>{{ cat.gruppo }} · {{ cat.nome }}</option>{% endfor %}</optgroup>{% endfor %}
+  {% set cat_attuale = op.categoria_id or an.categoria_id %}{% set ab_ids = an.abituali|map(attribute='id')|list %}
+  <p><label>Categoria{% if an.abituali %} <span class="muto" style="font-weight:normal">(in alto quelle già usate con {{ an.controparte.nome }})</span>{% endif %}<select name="categoria_id" id="sel_cat">
+    {% if an.abituali %}<optgroup label="Già usate con {{ an.controparte.nome }}">{% for cat in an.abituali %}<option value="{{ cat.id }}" data-gruppo="{{ cat.gruppo }}" {{ 'selected' if cat.id == cat_attuale and not nuova_cat }}>{{ cat.gruppo }} · {{ cat.nome }}</option>{% endfor %}</optgroup>{% endif %}
+    {% for cat in categorie if cat.id not in ab_ids %}{% if loop.first or cat.gruppo != loop.previtem.gruppo or cat.tipo != loop.previtem.tipo %}{% if not loop.first %}</optgroup>{% endif %}<optgroup label="{{ 'Uscite' if cat.tipo == 'uscita' else 'Entrate' }} · {{ cat.gruppo }}">{% endif %}
+    <option value="{{ cat.id }}" data-gruppo="{{ cat.gruppo }}" {{ 'selected' if cat.id == cat_attuale and not nuova_cat }}>{{ cat.nome }}</option>{% if loop.last %}</optgroup>{% endif %}{% endfor %}
+    <option value="nuova" {{ 'selected' if nuova_cat }}>+ Nuova categoria…</option>
   </select></label></p>
+  <p id="nuova_cat" class="riga" style="gap:8px;{{ '' if nuova_cat else 'display:none' }}">
+    <label>Nome<input name="nuova_cat_nome" value="{{ nuova_cat.nome if nuova_cat else '' }}" placeholder="es. Noleggio gru"></label>
+    <label>Voce<select name="nuova_cat_gruppo" id="nuova_cat_gruppo">{% set gruppi_cat = MACRO_USCITE if (tipo == 'acquisto') != (f.tipo_documento == 'TD04') else (categorie|selectattr('tipo', 'equalto', 'entrata')|map(attribute='gruppo')|unique|list) %}
+      {% for g in gruppi_cat %}<option {{ 'selected' if nuova_cat and nuova_cat.gruppo == g }}>{{ g }}</option>{% endfor %}</select></label></p>
   <p><label>Gruppo di lavoro{% with gsel=op.gruppo_lavoro_id, vuoto='– (dalla commessa o da assegnare)' %}{% include "_select_gruppo.html" %}{% endwith %}</label></p>
   <p><label>Commessa (facoltativa)<input name="commessa" list="lista_comm" value="{{ op.commessa or '' }}" placeholder="es. 2421/2026"></label></p>
   <datalist id="lista_comm">{% for cm in commesse %}<option value="{{ cm.numero }}">{% endfor %}</datalist>
@@ -162,6 +169,13 @@
       <p><b>{{ an.anagrafica.nome }}</b>: già in anagrafica, dati uguali. Nessuna modifica.</p>
     {% endif %}
 
+    {% if nuova_cat or (an.abituali and op.categoria_id and op.categoria_id not in an.abituali|map(attribute='id')|list) %}
+    {% set nome_cat = nuova_cat.nome if nuova_cat else (cat_sel.nome if cat_sel else '') %}
+    <h2 style="margin-top:16px">Categoria</h2>
+    {% if nuova_cat %}<p>Verrà creata la categoria <b>{{ nuova_cat.nome or '(senza nome)' }}</b> nella voce <b>{{ nuova_cat.gruppo }}</b>.</p>{% endif %}
+    {% if an.abituali %}<p class="msg avviso" style="margin:6px 0">Stai associando a <b>{{ an.controparte.nome }}</b> anche la categoria <b>{{ nome_cat }}</b>. Finora: {{ an.abituali|map(attribute='nome')|join(', ') }}.</p>
+    <p><label class="riga"><input type="checkbox" name="conferma_categoria" value="1" required> Sì, confermo</label></p>{% endif %}
+    {% endif %}
     {% if generale %}
     <h2 style="margin-top:16px">Spesa generale</h2>
     <p>Non tocca magazzino, prezzi e articoli.{% if op.ricorrente and op.registra_bilancio %}
@@ -235,6 +249,20 @@ document.querySelectorAll('.scelta-tipo').forEach(function(sc){
   }
   sc.addEventListener('change', aggiorna); aggiorna();
 });
+(function(){
+  var sel = document.getElementById('sel_cat'); if (!sel) return;
+  var dirette = {{ MACRO_DIRETTE|list|tojson }};
+  function tipoDa(gruppo){
+    var r = document.querySelector('input[name=tipo_spesa][value=' + (dirette.indexOf(gruppo) >= 0 ? 'materiale' : 'generale') + ']');
+    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles: true})); }
+  }
+  sel.addEventListener('change', function(){
+    var nuova = sel.value === 'nuova';
+    document.getElementById('nuova_cat').style.display = nuova ? '' : 'none';
+    tipoDa(nuova ? document.getElementById('nuova_cat_gruppo').value : sel.selectedOptions[0].dataset.gruppo);
+  });
+  document.getElementById('nuova_cat_gruppo').addEventListener('change', function(){ tipoDa(this.value); });
+})();
 </script>
 <form id="annulla" method="post" action="{{ url_for('fattura_annulla', token=token) }}"></form>
 {% endblock %}

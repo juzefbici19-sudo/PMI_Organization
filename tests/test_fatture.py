@@ -400,7 +400,8 @@ def test_riclassifica_fattura_gia_caricata(tmp_path):
     assert c.execute("SELECT COUNT(*) FROM movimenti").fetchone()[0] == 0
     assert c.execute("SELECT COUNT(*) FROM prezzi").fetchone()[0] == 0
     assert c.execute("SELECT tipo_spesa FROM fornitori").fetchone()[0] == "generale"
-    assert "spesa generale" in cl.get("/fatture").get_data(as_text=True)
+    assert "Profili" in cl.get("/fatture?categoria=g:Materiali").get_data(as_text=True)
+    assert "A/15" not in cl.get("/fatture?categoria=g:Servizi").get_data(as_text=True)
 
 
 def test_web_import_bolletta(tmp_path):
@@ -419,3 +420,28 @@ def test_web_import_bolletta(tmp_path):
     d["azione"] = "salva"
     h3 = cl.post(url, data=d, follow_redirects=True).get_data(as_text=True)
     assert "spesa ricorrente creata" in h3
+
+
+def test_categoria_nuova_per_il_fornitore_chiede_conferma(tmp_path):
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    f = fa.leggi_file("f.xml", XML)[0]
+    fa.salva(c, f, tipo="acquisto", categoria_id=fa.analizza(c, f)["categoria_id"])
+    url = cl.post("/fatture/importa", data={"file": (io.BytesIO(XML.replace(b"A/15", b"A/20")), "g.xml")},
+                  content_type="multipart/form-data").location
+    h = cl.get(url).get_data(as_text=True)
+    assert "Già usate con Alluminio Test Srl" in h
+    d = _campi(h)
+    d.update(azione="verifica", categoria_id="nuova", nuova_cat_nome="Noleggio gru", nuova_cat_gruppo="Godimento beni di terzi")
+    h2 = cl.post(url, data=d).get_data(as_text=True)
+    assert "Verrà creata la categoria <b>Noleggio gru</b>" in h2 and "anche la categoria <b>Noleggio gru</b>" in h2
+    d = _campi(h2)
+    d.update(azione="salva", categoria_id="nuova", nuova_cat_nome="Noleggio gru", nuova_cat_gruppo="Godimento beni di terzi")
+    d.pop("conferma_categoria", None)
+    cl.post(url, data=d)
+    assert c.execute("SELECT COUNT(*) FROM fatture").fetchone()[0] == 1       # senza conferma non salva
+    d["conferma_categoria"] = "1"
+    assert "salvata" in cl.post(url, data=d, follow_redirects=True).get_data(as_text=True)
+    ab = fa.categorie_abituali(c, "acquisto", {"nome": "Alluminio Test Srl", "piva": "01234567890"})
+    assert {r["nome"] for r in ab} >= {"Noleggio gru"} and len(ab) == 2

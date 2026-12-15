@@ -766,7 +766,7 @@ def categoria_proposta(conn, f: dict, tipo: str, spesa: dict | None = None) -> i
             nome = "Profili" if kg / tot > 0.5 else "Accessori e ferramenta"
         else:
             nome = "Altre uscite"
-        return b._cat_id(conn, nome, "uscita", "Materiali e produzione" if tipo == "acquisto" else "Altro")
+        return b._cat_id(conn, nome, "uscita", "Materiali" if tipo == "acquisto" else "Altro")
     nome = "Lavori e forniture (fatture emesse)" if tipo == "vendita" else "Altre entrate"
     return b._cat_id(conn, nome, "entrata", "Ricavi")
 
@@ -797,6 +797,7 @@ def analizza(conn, f: dict, tipo: str | None = None, soggetto_id: int | None = N
     cat_id = categoria_proposta(conn, f, tipo, spesa)
     ric = ricorrente_per(conn, contro.get("nome"), cat_id) if spesa else None
     return {"tipo": tipo, "controparte": contro, "fornitore": forn, "spesa": spesa, "ricorrente": ric,
+            "abituali": categorie_abituali(conn, tipo, contro, scelto["id"] if scelto else None),
             "stime": stime_da_sostituire(conn, ric["id"], [x.get("data") for x in f.get("scadenze") or []]
                                          + [f.get("data")]) if ric else [],
             "categoria_id": cat_id,
@@ -986,21 +987,21 @@ def salva(conn, f: dict, *, tipo: str, categoria_id: int | None, commessa: str |
 
 # ===================================================================== spesa generale o materiale
 
-TIPI_SPESA = {"materiale": "Acquisto materiale", "generale": "Spesa generale"}
+TIPI_SPESA = {"materiale": "Materiali e lavorazioni", "generale": "Spesa generale"}
 
 # parole che fanno pensare a una spesa generale -> (categoria, gruppo) del Bilancio
 _SPESE_GENERALI = [
-    (r"energia elettrica|\belettric|\bluce\b|\bkwh\b|\benel\b|\bpod\b", "Energia elettrica", "Utenze"),
-    (r"\bgas\b|\bmetano\b|\bsmc\b|\bpdr\b", "Gas / riscaldamento", "Utenze"),
-    (r"acquedott|servizio idrico|\bacqua\b|depurazion|fognatur", "Acqua", "Utenze"),
-    (r"telefon|\binternet\b|\bfibra\b|\btim\b|vodafone|fastweb|wind ?tre|iliad|telecom|\bsim\b", "Telefono e internet", "Utenze"),
-    (r"locazion|affitto|canone di loc|pigione", "Affitto", "Spese fisse sede"),
-    (r"\btari\b|rifiuti urbani", "Rifiuti (TARI)", "Spese fisse sede"),
-    (r"assicuraz|polizza|premio assic", "Assicurazione RC aziendale", "Servizi e amministrazione"),
-    (r"carburant|gasolio|benzina|\bdiesel\b", "Carburante", "Veicoli"),
-    (r"software|abbonament|licenz|hosting|\bdominio\b|\bcloud\b", "Software e abbonamenti", "Servizi e amministrazione"),
+    (r"energia elettrica|\belettric|\bluce\b|\bkwh\b|\benel\b|\bpod\b", "Energia elettrica", "Servizi"),
+    (r"\bgas\b|\bmetano\b|\bsmc\b|\bpdr\b", "Gas / riscaldamento", "Servizi"),
+    (r"acquedott|servizio idrico|\bacqua\b|depurazion|fognatur", "Acqua", "Servizi"),
+    (r"telefon|\binternet\b|\bfibra\b|\btim\b|vodafone|fastweb|wind ?tre|iliad|telecom|\bsim\b", "Telefono e internet", "Servizi"),
+    (r"locazion|affitto|canone di loc|pigione", "Affitto", "Godimento beni di terzi"),
+    (r"\btari\b|rifiuti urbani", "Rifiuti (TARI)", "Imposte e tasse"),
+    (r"assicuraz|polizza|premio assic", "Assicurazione RC aziendale", "Servizi"),
+    (r"carburant|gasolio|benzina|\bdiesel\b", "Carburante", "Mezzi"),
+    (r"software|abbonament|licenz|hosting|\bdominio\b|\bcloud\b", "Software e abbonamenti", "Servizi"),
     (r"commercialist|consulenz|tenuta contabil|elaborazione (paghe|cedolini)", "Commercialista / consulenze",
-     "Servizi e amministrazione"),
+     "Servizi"),
 ]
 _UM_SERVIZI = {"", "kwh", "kw", "smc", "mc", "m3", "gg", "giorni", "mese", "mesi", "anno", "nr mesi", "ore", "h"}
 _PERIODO = re.compile(r"(?:data inizio:?|dal)\s*(\d{2}/\d{2}/\d{4}).{0,40}?(?:data fine:?|al)\s*(\d{2}/\d{2}/\d{4})", re.I)
@@ -1057,6 +1058,16 @@ def tipo_spesa_proposto(conn, f: dict, tipo: str) -> dict | None:
     else:
         prop["ricordato"] = False
     return prop
+
+
+def categorie_abituali(conn, tipo: str, contro: dict, soggetto_id: int | None = None) -> list[sqlite3.Row]:
+    """Le categorie gia' usate per questo fornitore/cliente (le impara dalle sue fatture), le piu' usate prima."""
+    campo = "fornitore_id" if tipo == "acquisto" else "cliente_id"
+    return conn.execute(
+        f"SELECT cb.id, cb.nome, cb.gruppo, COUNT(*) AS n FROM fatture f JOIN categorie_bilancio cb ON cb.id = f.categoria_id "
+        f"WHERE f.tipo = ? AND (f.{campo} = ? OR f.controparte_piva = ? OR f.controparte = ?) "
+        "GROUP BY cb.id ORDER BY n DESC, MAX(f.id) DESC",
+        (tipo, soggetto_id or -1, contro.get("piva") or "-", contro.get("nome") or "-")).fetchall()
 
 
 def ricorrente_per(conn, controparte: str | None, categoria_id: int | None):
@@ -1248,7 +1259,7 @@ _STATO = ("(SELECT CASE WHEN COUNT(*) = 0 THEN NULL WHEN SUM(COALESCE(m.pagato,0
 
 
 def elenco(conn, *, tipo: str = "", anno: int | None = None, q: str = "", stato: str = "",
-           commessa_id: int | None = None) -> list[sqlite3.Row]:
+           commessa_id: int | None = None, categoria: int | str | None = None) -> list[sqlite3.Row]:
     sql = (f"SELECT f.*, {_STATO} AS stato, c.numero AS commessa, cb.nome AS categoria, "
            "(SELECT COUNT(*) FROM fatture_collegate l WHERE l.fattura_id = f.id OR l.collegata_id = f.id) AS n_collegate, "
            "(SELECT MIN(data) FROM scadenze_fattura WHERE fattura_id = f.id) AS scadenza "
@@ -1269,6 +1280,12 @@ def elenco(conn, *, tipo: str = "", anno: int | None = None, q: str = "", stato:
     if commessa_id:
         sql += " AND f.commessa_id = ?"
         par.append(commessa_id)
+    if isinstance(categoria, str) and categoria.startswith("g:"):     # tutta una macro-voce
+        sql += " AND cb.gruppo = ?"
+        par.append(categoria[2:])
+    elif categoria:
+        sql += " AND f.categoria_id = ?"
+        par.append(categoria)
     righe = conn.execute(sql + " ORDER BY f.data DESC, f.id DESC", par).fetchall()
     if stato:
         righe = [r for r in righe if (r["stato"] or "") == stato or
