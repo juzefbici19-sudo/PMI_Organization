@@ -445,3 +445,28 @@ def test_categoria_nuova_per_il_fornitore_chiede_conferma(tmp_path):
     assert "salvata" in cl.post(url, data=d, follow_redirects=True).get_data(as_text=True)
     ab = fa.categorie_abituali(c, "acquisto", {"nome": "Alluminio Test Srl", "piva": "01234567890"})
     assert {r["nome"] for r in ab} >= {"Noleggio gru"} and len(ab) == 2
+
+
+def test_ditte_riconosciute_dalla_partita_iva(tmp_path):
+    from gestionale import materiali as m
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    a = fa.salva(c, fa.leggi_file("f.xml", XML)[0], tipo="acquisto", categoria_id=None)
+    # stesso nome, partita IVA diversa: e' un'altra ditta
+    f2 = fa.leggi_file("g.xml", XML.replace(b"01234567890", b"05555555555").replace(b"A/15", b"A/15"))[0]
+    an = fa.analizza(c, f2)
+    assert an["anagrafica"]["nuovo"] and an["duplicata"] is None
+    b2 = fa.salva(c, f2, tipo="acquisto", categoria_id=None)
+    assert c.execute("SELECT COUNT(*) FROM fornitori WHERE nome = 'Alluminio Test Srl'").fetchone()[0] == 2
+    assert a["id"] != b2["id"]
+    # fornitore a mano con lo stesso nome: avviso; con una P.IVA gia' presente: porta alla scheda esistente
+    r = cl.post("/fornitori", data={"nome": "Alluminio Test Srl", "piva": "IT 01234567890"}, follow_redirects=True)
+    assert "già Alluminio Test Srl" in r.get_data(as_text=True)
+    assert c.execute("SELECT COUNT(*) FROM fornitori").fetchone()[0] == 2
+    with pytest.raises(ValueError):
+        m.salva_fornitore(c, {"nome": "Altro nome", "piva": "05555555555"})
+    # fornitore inserito col solo nome: la prima fattura gli da' la partita IVA (niente doppione)
+    c.execute("INSERT INTO fornitori (nome) VALUES ('Vetri Nuovi Srl')")
+    f3 = fa.leggi_file("h.xml", XML.replace(b"Alluminio Test Srl", b"Vetri Nuovi Srl").replace(b"01234567890", b"07777777777"))[0]
+    assert not fa.analizza(c, f3)["anagrafica"]["nuovo"]

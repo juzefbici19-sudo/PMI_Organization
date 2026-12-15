@@ -2,7 +2,7 @@
 {% block corpo %}
 {% include "_stile_preventivi.html" %}
 <p><a href="{{ url_for('clienti') }}">← Clienti</a></p>
-<h1>{{ cl.nome }}</h1>
+<h1>{{ cl.nome }}{% if anche %} <a class="etichetta" style="font-size:13px;text-decoration:none" href="{{ url_for('fornitore', fid=anche.id) }}">è anche fornitore →</a>{% endif %}</h1>
 <p class="muto" style="margin-top:-6px">{% if cl.piva %}P.IVA {{ cl.piva }} · {% endif %}{% if cl.cf %}C.F. {{ cl.cf }} · {% endif %}{{ cl.indirizzo or '' }}{% if cl.telefono %} · {{ cl.telefono }}{% endif %}{% if cl.email %} · {{ cl.email }}{% endif %}</p>
 <div class="griglia">
   <div class="card kpi"><div class="val">{{ prev|length }}</div><div class="lab">Preventivi · accettati {{ accettati|euro }}</div></div>

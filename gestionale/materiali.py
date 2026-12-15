@@ -246,11 +246,32 @@ def articoli_fornitore(conn, fornitore_id: int, gruppo: str | None = None) -> li
     return out
 
 
+def fornitore_con_piva(conn, piva: str | None, escludi: int | None = None):
+    """Il fornitore che ha gia' questa partita IVA (confronto senza spazi e prefisso IT)."""
+    from .fatture import piva_pulita
+    p = piva_pulita(piva)
+    if not p:
+        return None
+    for r in conn.execute("SELECT id, nome, piva FROM fornitori WHERE piva IS NOT NULL AND id <> ?", (escludi or -1,)):
+        if piva_pulita(r["piva"]) == p:
+            return r
+    return None
+
+
+def fornitori_omonimi(conn, nome: str | None, escludi: int | None = None) -> list:
+    """Altri fornitori con lo stesso nome (ammessi, ma meglio avvisare)."""
+    return conn.execute("SELECT id, nome, piva FROM fornitori WHERE lower(trim(nome)) = lower(trim(?)) AND id <> ?",
+                        (nome or "", escludi or -1)).fetchall()
+
+
 def salva_fornitore(conn, dati: dict, fid: int | None = None) -> int:
     campi = ("nome", "piva", "referente", "telefono", "email", "indirizzo", "note")
     valori = [(dati.get(c) or None) for c in campi]
     if not valori[0]:
         raise ValueError("Il nome del fornitore e' obbligatorio")
+    gia = fornitore_con_piva(conn, dati.get("piva"), escludi=fid)
+    if gia is not None:      # la partita IVA identifica la ditta: niente doppioni
+        raise ValueError(f"La partita IVA è già di {gia['nome']}.")
     if fid is None:
         fid = conn.execute(f"INSERT INTO fornitori ({', '.join(campi)}) VALUES ({', '.join('?' * len(campi))})",
                            valori).lastrowid

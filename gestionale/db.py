@@ -31,6 +31,8 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(percorso))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    from .fatture import piva_pulita
+    conn.create_function("PIVA", 1, piva_pulita, deterministic=True)   # confronto delle partite IVA
     conn.executescript(SCHEMA.read_text(encoding="utf-8"))
     from .bilancio import inizializza
     from .materiali import migra

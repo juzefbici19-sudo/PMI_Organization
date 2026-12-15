@@ -1,8 +1,10 @@
 {% extends "base.html" %}{% block titolo %}{{ fo.nome }}{% endblock %}
 {% block corpo %}
 <p><a href="{{ url_for('fornitori') }}">← Fornitori</a></p>
+{% if omonimi %}<p class="msg avviso">C'è un altro fornitore con lo stesso nome{% for o in omonimi %}: <a href="{{ url_for('fornitore', fid=o.id) }}">{{ o.nome }}</a> (P.IVA {{ o.piva or '–' }}){% endfor %}. Sono ditte diverse se la partita IVA è diversa.</p>{% endif %}
 <div style="display:flex;align-items:center;justify-content:space-between">
-  <h1>{{ fo.nome }}{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}</h1>
+  <h1>{{ fo.nome }}{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}
+    {% if anche %}<a class="etichetta" style="font-size:13px;text-decoration:none" href="{{ url_for('cliente', cid=anche.id) }}">è anche cliente →</a>{% endif %}</h1>
   <form method="post" style="display:flex;gap:8px">{% if fo.attivo %}<button name="azione" value="disattiva" class="secondario" onclick="return confirm('Disattivare il fornitore? Prezzi e storico restano.')">Disattiva fornitore</button>{% else %}<button name="azione" value="riattiva">Riattiva fornitore</button>{% endif %}
     {% if da_eliminare.blocchi %}<span class="suggerimento" data-tip="Ha {% for d in da_eliminare.blocchi %}{{ d.n }} {{ d.cosa }}{{ ', ' if not loop.last }}{% endfor %}: si può solo disattivare"><button type="button" class="secondario" disabled>Elimina</button></span>
     {% else %}<button type="button" class="secondario" style="color:var(--rosso);border-color:var(--rosso)" onclick="document.getElementById('dlg_elimina').showModal()">Elimina</button>{% endif %}</form>

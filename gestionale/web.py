@@ -497,8 +497,16 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         c = db()
         if request.method == "POST":
             try:
-                fid = m.salva_fornitore(c, _form_fornitore(request.form))
+                dati = _form_fornitore(request.form)
+                gia = m.fornitore_con_piva(c, dati.get("piva"))
+                if gia is not None:
+                    flash(f"Con questa partita IVA c'è già {gia['nome']}: ti porto alla sua scheda.", "avviso")
+                    return redirect(url_for("fornitore", fid=gia["id"]))
+                omonimo = m.fornitori_omonimi(c, dati.get("nome"))
+                fid = m.salva_fornitore(c, dati)
                 flash("Fornitore aggiunto.", "ok")
+                if omonimo:
+                    flash(f"Esiste già un fornitore che si chiama {dati.get('nome')}: controlla che non sia lo stesso.", "avviso")
                 return redirect(url_for("fornitore", fid=fid))
             except Exception as e:
                 flash(f"Errore: {e}", "errore")
@@ -538,6 +546,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                 if azione == "anagrafica":
                     m.salva_fornitore(c, _form_fornitore(f), fid)
                     flash("Dati del fornitore salvati.", "ok")
+                    if m.fornitori_omonimi(c, f.get("nome"), fid):
+                        flash(f"Esiste già un altro fornitore che si chiama {f.get('nome')}: controlla che non sia lo stesso.", "avviso")
                     return redirect(url_for("fornitore", fid=fid))
                 tipo, val, dal = f["tipo"], _float(f["valore"]), f["valido_dal"]
                 ids = [p["a"]["id"] for p in prodotti]
@@ -556,6 +566,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                             "ORDER BY id DESC LIMIT 20", (f"%listino {fo['nome']}",)).fetchall()
         gruppi_f = sorted({p["a"]["gruppo"] for p in m.articoli_fornitore(c, fid) if p["a"]["gruppo"]})
         return render_template("fornitore.html", fo=fo, prodotti=prodotti, gruppo=gruppo, gruppi=gruppi_f,
+                               anche=_stessa_ditta(c, "clienti", fo), omonimi=m.fornitori_omonimi(c, fo["nome"], fid),
                                anteprima=anteprima, aumenti=aumenti,
                                da_eliminare=m.anteprima_elimina_fornitore(c, fid))
 
@@ -1924,6 +1935,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         if testa is None:
             return redirect(url_for("fatture"))
         catena = fa.catena(c, fid)
+        stessa = fa.stessa_controparte({"piva": testa["controparte_piva"], "cf": testa["controparte_cf"],
+                                        "nome": testa["controparte"]})
         spesa = ric = None
         if testa["tipo"] == "acquisto":
             spesa = fa.riconosci_spesa({"cedente": {"nome": testa["controparte"]}, "righe": [dict(r) for r in righe]})
@@ -1941,8 +1954,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                totale_lavoro=sum(fa.segno(x) * (x["imponibile"] or 0) for x in catena),
                                candidate=c.execute(
                                    "SELECT id, numero, data, tipo_documento, totale FROM fatture WHERE id != ? AND tipo = ? "
-                                   "AND (controparte_piva = ? OR controparte = ?) ORDER BY data DESC",
-                                   (fid, testa["tipo"], testa["controparte_piva"] or "-", testa["controparte"] or "-")).fetchall())
+                                   f"AND {stessa[0]} ORDER BY data DESC", (fid, testa["tipo"], *stessa[1])).fetchall())
 
     @app.route("/fatture/<int:fid>/collega", methods=["POST"])
     def fattura_collega(fid):
@@ -2017,6 +2029,11 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             "GROUP BY cl.id ORDER BY cl.nome").fetchall()
         return render_template("clienti.html", righe=righe)
 
+    def _stessa_ditta(c, tabella, sog):
+        """La stessa ditta nell'altra anagrafica (fornitore che e' anche cliente), riconosciuta dalla P.IVA o dal C.F."""
+        return fa.trova_soggetto(c, tabella, {"piva": sog["piva"], "cf": sog["cf"], "nome": None}) \
+            if (sog["piva"] or sog["cf"]) else None
+
     @app.route("/clienti/<int:cid>")
     def cliente(cid):
         c = db()
@@ -2030,6 +2047,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         comm = c.execute(f"SELECT x.* FROM commesse x WHERE {stesso} ORDER BY x.id DESC", (cid, cl["nome"])).fetchall()
         fatt = c.execute("SELECT * FROM fatture WHERE cliente_id = ? ORDER BY data DESC", (cid,)).fetchall()
         return render_template("cliente.html", cl=cl, prev=prev, comm=comm, fatt=fatt,
+                               anche=_stessa_ditta(c, "fornitori", cl),
                                fatturato=sum(fa.segno(f) * (f["totale"] or 0) for f in fatt),
                                accettati=sum(p["imponibile"] for p in prev if p["stato"] == "accettato"),
                                NOMI_STATI=pv.NOMI_STATI, TIPI_DOC=fa.TIPI_DOCUMENTO)

@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS articoli (
 
 CREATE TABLE IF NOT EXISTS fornitori (
     id   INTEGER PRIMARY KEY,
-    nome TEXT NOT NULL UNIQUE
+    nome TEXT NOT NULL          -- non unico: due ditte possono chiamarsi uguali, conta la P.IVA
 );
 
 CREATE TABLE IF NOT EXISTS magazzini (

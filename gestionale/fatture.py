@@ -576,12 +576,49 @@ def migra(conn: sqlite3.Connection) -> None:
     """)
     if "cf" not in {r[1] for r in conn.execute("PRAGMA table_info(fornitori)")}:
         conn.execute("ALTER TABLE fornitori ADD COLUMN cf TEXT")
+    _nome_fornitore_non_unico(conn)
     # 'materiale' (va in magazzino/prezzi) o 'generale' (luce, acqua, affitto...): il fornitore ricorda l'ultima scelta
     for tab in ("fatture", "fornitori"):
         if "tipo_spesa" not in {r[1] for r in conn.execute(f"PRAGMA table_info({tab})")}:
             conn.execute(f"ALTER TABLE {tab} ADD COLUMN tipo_spesa TEXT")
     conn.commit()
     precompila_ditta(conn)
+
+
+def _nome_fornitore_non_unico(conn) -> None:
+    """Database vecchi: il nome del fornitore era unico. Due ditte possono chiamarsi uguali
+    (conta la partita IVA), quindi la tabella viene ricreata senza quel vincolo, dopo una copia di sicurezza."""
+    r = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'fornitori'").fetchone()
+    if r is None or not re.search(r"\bnome\s+TEXT\s+NOT\s+NULL\s+UNIQUE", r[0], re.I):
+        return
+    conn.commit()
+    file_db = next((x[2] for x in conn.execute("PRAGMA database_list") if x[1] == "main"), "")
+    if file_db:
+        from .archivio_db import copia
+        copia(conn, Path(file_db).parent / "copie_sicurezza" /
+              f"prima_aggiornamento_{datetime.now().strftime('%Y-%m-%d_%H%M%S')}.db")
+    nuova = re.sub(r"(\bnome\s+TEXT\s+NOT\s+NULL)\s+UNIQUE", r"\1", r[0], count=1, flags=re.I)
+    nuova = re.sub(r"(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)[\"']?fornitori[\"']?", r"\1fornitori_nuova", nuova,
+                   count=1, flags=re.I)
+    extra = [x[0] for x in conn.execute("SELECT sql FROM sqlite_master WHERE tbl_name = 'fornitori' "
+                                        "AND type IN ('index', 'trigger') AND sql IS NOT NULL")]
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("PRAGMA legacy_alter_table = ON")
+    try:
+        conn.execute("BEGIN")
+        conn.execute(nuova)
+        conn.execute("INSERT INTO fornitori_nuova SELECT * FROM fornitori")
+        conn.execute("DROP TABLE fornitori")
+        conn.execute("ALTER TABLE fornitori_nuova RENAME TO fornitori")
+        for q in extra:
+            conn.execute(q)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.execute("PRAGMA legacy_alter_table = OFF")
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 CAMPI_DITTA = [("ditta_nome", "Ragione sociale"), ("ditta_nome_breve", "Nome nella barra in alto"), ("ditta_piva", "Partita IVA"), ("ditta_cf", "Codice fiscale"),
@@ -639,8 +676,9 @@ def duplicata(conn, f: dict, tipo: str) -> sqlite3.Row | None:
             return r
     for r in conn.execute("SELECT * FROM fatture WHERE tipo = ? AND numero = ? AND data = ?",
                           (tipo, f["numero"], f["data"])):
-        if piva_pulita(r["controparte_piva"]) == piva_pulita(contro["piva"]) or \
-                (r["controparte"] or "").lower() == (contro["nome"] or "").lower():
+        p1, p2 = piva_pulita(r["controparte_piva"]), piva_pulita(contro.get("piva"))
+        if (p1 and p2 and p1 == p2) or (not (p1 and p2) and
+                                       (r["controparte"] or "").strip().lower() == (contro.get("nome") or "").strip().lower()):
             return r
     return None
 
@@ -663,9 +701,25 @@ def trova_soggetto(conn, tabella: str, sog: dict) -> sqlite3.Row | None:
         if r:
             return r
     if sog.get("nome"):
-        return conn.execute(f"SELECT * FROM {tabella} WHERE lower(nome) = lower(?)",
-                            (sog["nome"].strip(),)).fetchone()
+        # il nome da solo non basta: due ditte possono chiamarsi uguali. Vale solo se una delle due
+        # non ha ancora la partita IVA / il codice fiscale (es. fornitore inserito a mano col solo nome)
+        for r in conn.execute(f"SELECT * FROM {tabella} WHERE lower(trim(nome)) = lower(trim(?)) ORDER BY id",
+                              (sog["nome"],)):
+            if not (p or cf) or not ((r["piva"] or "").strip() or (r["cf"] or "").strip()):
+                return r
     return None
+
+
+def stessa_controparte(contro: dict, colonne: str = "") -> tuple[str, list]:
+    """Condizione SQL 'stessa controparte' per le fatture: per partita IVA, o codice fiscale,
+    e solo se mancano entrambi per nome."""
+    p = piva_pulita(contro.get("piva"))
+    if p:
+        return f"PIVA({colonne}controparte_piva) = ?", [p]
+    cf = (contro.get("cf") or "").strip().upper()
+    if cf:
+        return f"upper({colonne}controparte_cf) = ?", [cf]
+    return f"lower(trim({colonne}controparte)) = lower(trim(?))", [contro.get("nome") or "-"]
 
 
 def trova_fornitore(conn, sog: dict) -> sqlite3.Row | None:
@@ -749,11 +803,11 @@ def categoria_proposta(conn, f: dict, tipo: str, spesa: dict | None = None) -> i
     (per una spesa generale quella riconosciuta dalle parole: luce, affitto...)."""
     nota_credito = f.get("tipo_documento") == "TD04"
     contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
+    cond, par = stessa_controparte(contro)
     r = conn.execute("SELECT categoria_id FROM fatture WHERE tipo = ? AND tipo_documento "
                      + ("= 'TD04'" if nota_credito else "<> 'TD04'") +
-                     " AND (controparte_piva = ? OR controparte = ?) AND categoria_id IS NOT NULL "
-                     "ORDER BY id DESC LIMIT 1",
-                     (tipo, contro.get("piva") or "-", contro.get("nome") or "-")).fetchone()
+                     f" AND {cond} AND categoria_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+                     (tipo, *par)).fetchone()
     if r:
         return r["categoria_id"]
     if spesa and spesa.get("tipo") == "generale" and spesa.get("categoria"):
@@ -1063,11 +1117,12 @@ def tipo_spesa_proposto(conn, f: dict, tipo: str) -> dict | None:
 def categorie_abituali(conn, tipo: str, contro: dict, soggetto_id: int | None = None) -> list[sqlite3.Row]:
     """Le categorie gia' usate per questo fornitore/cliente (le impara dalle sue fatture), le piu' usate prima."""
     campo = "fornitore_id" if tipo == "acquisto" else "cliente_id"
+    cond, par = stessa_controparte(contro, "f.")
     return conn.execute(
         f"SELECT cb.id, cb.nome, cb.gruppo, COUNT(*) AS n FROM fatture f JOIN categorie_bilancio cb ON cb.id = f.categoria_id "
-        f"WHERE f.tipo = ? AND (f.{campo} = ? OR f.controparte_piva = ? OR f.controparte = ?) "
+        f"WHERE f.tipo = ? AND (f.{campo} = ? OR {cond}) "
         "GROUP BY cb.id ORDER BY n DESC, MAX(f.id) DESC",
-        (tipo, soggetto_id or -1, contro.get("piva") or "-", contro.get("nome") or "-")).fetchall()
+        (tipo, soggetto_id or -1, *par)).fetchall()
 
 
 def ricorrente_per(conn, controparte: str | None, categoria_id: int | None):
@@ -1215,10 +1270,10 @@ def citata(conn, f: dict, tipo: str) -> sqlite3.Row | None:
     """La fattura in archivio che questa cita (DatiFattureCollegate), stessa controparte."""
     contro = f["cedente"] if tipo == "acquisto" else f["cessionario"]
     for c in f.get("cita") or []:
-        r = conn.execute("SELECT * FROM fatture WHERE tipo = ? AND TRIM(numero) = TRIM(?) AND "
-                         "(controparte_piva = ? OR controparte = ?) ORDER BY (data = ?) DESC LIMIT 1",
-                         (tipo, c["numero"], contro.get("piva") or "-", contro.get("nome") or "-",
-                          c.get("data") or "")).fetchone()
+        cond, par = stessa_controparte(contro)
+        r = conn.execute(f"SELECT * FROM fatture WHERE tipo = ? AND TRIM(numero) = TRIM(?) AND {cond} "
+                         "ORDER BY (data = ?) DESC LIMIT 1",
+                         (tipo, c["numero"], *par, c.get("data") or "")).fetchone()
         if r:
             return r
     return None
