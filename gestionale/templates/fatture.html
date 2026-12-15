@@ -6,9 +6,12 @@
   <h2>Importa fatture</h2>
   <p class="muto">Formati: <b>XML</b> (FatturaPA), <b>XML firmato .p7m</b>, <b>PDF</b> (copia della fattura elettronica) e <b>ZIP</b> con più fatture. Puoi sceglierne tante insieme. Prima di salvare vedi sempre l'anteprima e un riepilogo di cosa cambia.</p>
   <form class="riga" method="post" action="{{ url_for('fatture_importa') }}" enctype="multipart/form-data">
-    <label>File<input type="file" name="file" accept=".xml,.p7m,.pdf,.zip" multiple required></label>
-    <button>Leggi le fatture</button>
+    <label>File<input type="file" name="file" accept=".xml,.p7m,.pdf,.zip" multiple required
+      onchange="var ok = this.files.length > 0; document.getElementById('carica').disabled = !ok;
+                var t = document.getElementById('tip_carica'); if (ok) t.removeAttribute('data-tip'); else t.setAttribute('data-tip', 'Scegli prima un file');"></label>
+    <span class="suggerimento" id="tip_carica" data-tip="Scegli prima un file"><button id="carica" disabled>Carica e leggi</button></span>
   </form>
+  <script>window.addEventListener('pageshow', function(){ var f = document.querySelector('input[name=file]'); if (f) f.onchange(); });</script>
 </div>
 <div class="griglia" data-zona="kpi">
   <div class="card kpi"><div class="lab">Acquisti (fatture in elenco)</div><div class="val neg">{{ tot.acquisto|euro }}</div></div>
