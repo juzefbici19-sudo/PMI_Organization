@@ -161,6 +161,9 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                "telefono": fa.impostazione(db(), "assistenza_telefono")},
                 "magazzini": db().execute("SELECT * FROM magazzini ORDER BY codice").fetchall(),
                 "AVVISI": lambda: av.avvisi(db()),
+                # i dati di esempio si propongono solo finche' la tabella e' vuota (azienda appena iniziata)
+                "VUOTA": lambda t: t in ("articoli", "movimenti_bilancio", "dipendenti") and
+                not db().execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone(),
                 "MARCHIO": {"logo": bool(_logo_file() and _logo_file().exists()),
                             "nome": fa.impostazione(db(), "ditta_nome_breve")}}
 

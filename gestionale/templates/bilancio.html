@@ -16,15 +16,15 @@
     <a class="bottone secondario" style="margin-bottom:2px" href="{{ url_for('bilancio_excel', dal=dal, al=al) if su_misura else url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
   </form>
 </div>
-<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+{% if n_esempi or VUOTA('movimenti_bilancio') %}<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
   {% if n_esempi %}
     <span class="etichetta" style="background:#fff4d6;color:#8a6100">Ci sono {{ n_esempi }} voci di esempio</span>
     <form method="post" action="{{ url_for('bilancio_esempi') }}" onsubmit="return confirm('Eliminare tutti i dati di esempio? I tuoi dati restano.')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina dati di esempio</button></form>
-  {% else %}
+  {% elif VUOTA('movimenti_bilancio') %}
     <form method="post" action="{{ url_for('bilancio_esempi') }}"><button class="secondario">Carica dati di esempio</button></form>
     <span class="muto">Affitto capannone, luce, acqua, rata furgone, carburante, profili e lavori, da gennaio a oggi. Si tolgono con un clic.</span>
   {% endif %}
-</div>
+</div>{% endif %}
 {% if da_confermare %}<div class="msg avviso">Hai {{ da_confermare }} bollette con importo stimato da confermare: scrivi l'importo vero accanto a "stima" e premi conferma.</div>{% endif %}
 {% if scadute[0] %}<div class="msg errore">Hai {{ scadute[0] }} uscite scadute non ancora pagate, per {{ scadute[1]|euro }}. <a href="#" data-apri="scaduti">Vedi</a></div>{% endif %}
 <div class="griglia">

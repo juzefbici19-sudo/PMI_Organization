@@ -18,6 +18,7 @@
   main { max-width:1200px; margin:24px auto; padding:0 24px; }
   h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:17px; margin:0 0 12px; }
   .card { background:#fff; border:1px solid var(--bordo); border-radius:8px; padding:18px 20px; margin-bottom:18px; }
+  .card { overflow-x:auto; } .card:has(.tooltip), .card:has(.suggerimento) { overflow-x:visible; }   /* tabelle larghe: scorrono dentro la scheda, non la pagina */
   .griglia { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:18px; }
   .kpi .val { font-size:26px; font-weight:600; color:var(--blu); } .kpi .lab { color:#5b6670; font-size:13px; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -36,9 +37,9 @@
   .msg.ok { background:#e6f4ea; color:var(--verde); } .msg.errore { background:#fce8e6; color:var(--rosso); } .msg.avviso { background:#fff4d6; color:var(--giallo); }
   .etichetta { display:inline-block; padding:2px 8px; border-radius:10px; background:var(--blu2); color:var(--blu); font-size:12px; }
   .muto { color:#7a858f; font-size:13px; }
-  .due { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:900px){ .due{grid-template-columns:1fr;} }
+  .due { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; } @media (max-width:900px){ .due{grid-template-columns:minmax(0,1fr);} }
   .neg, .kpi .val.neg { color:var(--rosso); } .pos, .kpi .val.pos { color:var(--verde); }
-  .sottonav { display:flex; gap:8px; margin-bottom:16px; }
+  .sottonav { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
   .sottonav a { padding:6px 14px; border-radius:16px; background:#fff; border:1px solid var(--bordo); text-decoration:none; }
   .sottonav a.attivo { background:var(--blu); color:#fff; border-color:var(--blu); }
   button.link { background:none; color:var(--blu); padding:0; border:0; text-decoration:underline; font-size:13px; }
@@ -53,7 +54,7 @@
   table.mini input { padding:4px 6px; font-size:13px; }
   header .ingranaggio { margin-left:auto; color:#cfe0f1; text-decoration:none; display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:6px; }
   header .ingranaggio:hover, header .ingranaggio.attivo { color:#fff; background:rgba(255,255,255,.12); }
-  .impostazioni { display:grid; grid-template-columns:220px 1fr; gap:18px; } @media (max-width:800px){ .impostazioni{grid-template-columns:1fr;} }
+  .impostazioni { display:grid; grid-template-columns:220px minmax(0,1fr); gap:18px; } @media (max-width:800px){ .impostazioni{grid-template-columns:minmax(0,1fr);} }
   .menu-lat a { display:block; padding:9px 14px; border-radius:6px; text-decoration:none; color:var(--testo); margin-bottom:2px; }
   .menu-lat .voce-gruppo { padding:12px 14px 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
   .menu-lat .voce-gruppo:first-child { padding-top:4px; }
@@ -142,7 +143,7 @@
     writing-mode:vertical-rl; transform:rotate(180deg); cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.15); }
   .ps-linguetta b { display:inline-block; background:#c0392b; border-radius:9px; padding:3px 1px; margin-top:6px; font-size:11px; }
   body.ps-chiuso .pannello-avvisi, body:not(.ps-chiuso) .ps-linguetta { display:none; }
-  @media (min-width:1300px) { body:not(.ps-chiuso) main, body.con-panoramica main { margin-left:max(264px, calc((100vw - 1200px) / 2)); } }
+  @media (min-width:1300px) { body:not(.ps-chiuso) main, body.con-panoramica main { margin-left:max(264px, calc((100vw - 1200px) / 2)); max-width:min(1200px, calc(100vw - 280px)); } }
   @media (max-width:1299px) { body:not(.ps-chiuso) .pannello-avvisi { box-shadow:0 8px 30px rgba(0,0,0,.25); } }
   @media print { .colonna-sx, .ps-linguetta, .pan-inline { display:none !important; } }
   /* Panoramica della pagina (Articoli, Magazzino): pannello fisso sotto gli avvisi; sugli schermi stretti va in cima alla pagina */
