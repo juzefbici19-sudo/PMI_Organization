@@ -1,0 +1,2032 @@
+{
+ "nome": "PE75TT HI",
+ "marca": "PR Building System",
+ "anno": 2025,
+ "versione": "2025",
+ "tipo": "sistema",
+ "note": "Letto dal PDF «CATALOGO_PE75TTHI_2025» (PR Building System). Le righe con ⚠ sono da controllare sul catalogo. Misure L e H di luce.",
+ "articoli": [
+  {
+   "codice": "PR78101",
+   "descrizione": "Telaio finestra PE75TT HI",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 1.393
+  },
+  {
+   "codice": "PR75102",
+   "descrizione": "Traverso inferiore telaio portafinestra PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": null
+  },
+  {
+   "codice": "PR78110",
+   "descrizione": "Anta finestra PE75TT HI",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 1.564
+  },
+  {
+   "codice": "PR78111",
+   "descrizione": "Riporto centrale a T PE75TT HI",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 1.604
+  },
+  {
+   "codice": "PR78124",
+   "descrizione": "Traverso anta PE75TT HI",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 1.788
+  },
+  {
+   "codice": "PR78125",
+   "descrizione": "Zoccolo riportato PE75TT HI",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 1.789
+  },
+  {
+   "codice": "PR78200",
+   "descrizione": "Anta pista 16 mm PE75TT HI",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 1.701
+  },
+  {
+   "codice": "PR75201",
+   "descrizione": "Riporto centrale pista 16 mm PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 1.542
+  },
+  {
+   "codice": "PR50550",
+   "descrizione": "Asta di chiusura",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.16
+  },
+  {
+   "codice": "PR50553",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.258
+  },
+  {
+   "codice": "PR50554",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.26
+  },
+  {
+   "codice": "PR50555",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.248
+  },
+  {
+   "codice": "PR50556",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.266
+  },
+  {
+   "codice": "PR50557",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.255
+  },
+  {
+   "codice": "PR50558",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.271
+  },
+  {
+   "codice": "PR50559",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.259
+  },
+  {
+   "codice": "PR50560",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.275
+  },
+  {
+   "codice": "PR50561",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.263
+  },
+  {
+   "codice": "PR50562",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.298
+  },
+  {
+   "codice": "PR50563",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.287
+  },
+  {
+   "codice": "PR50564",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.306
+  },
+  {
+   "codice": "PR50565",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.294
+  },
+  {
+   "codice": "PR50566",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.322
+  },
+  {
+   "codice": "PR50567",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.301
+  },
+  {
+   "codice": "PR50568",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.342
+  },
+  {
+   "codice": "PR50569",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.33
+  },
+  {
+   "codice": "PR50570",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.354
+  },
+  {
+   "codice": "PR50571",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.341
+  },
+  {
+   "codice": "PR50572",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.362
+  },
+  {
+   "codice": "PR50573",
+   "descrizione": "Fermavetro a scatto PE75",
+   "famiglia": "profilo",
+   "um": "barre",
+   "kg_m": 0.35
+  },
+  {
+   "codice": "PRG106",
+   "descrizione": "Guarnizione centrale di tenuta",
+   "famiglia": "guarnizione",
+   "um": "m"
+  },
+  {
+   "codice": "PRG34",
+   "descrizione": "Guarnizione rinforzo pinna",
+   "famiglia": "guarnizione",
+   "um": "m"
+  },
+  {
+   "codice": "PRG33",
+   "descrizione": "Guarnizione rinforzo centrale",
+   "famiglia": "guarnizione",
+   "um": "m"
+  },
+  {
+   "codice": "PRG32",
+   "descrizione": "Guarnizione sottovetro",
+   "famiglia": "guarnizione",
+   "um": "m"
+  },
+  {
+   "codice": "PRG102",
+   "descrizione": "Guarnizione interna battuta anta",
+   "famiglia": "guarnizione",
+   "um": "m"
+  },
+  {
+   "codice": "PRA104",
+   "descrizione": "Guarnizione esterna vetro",
+   "famiglia": "guarnizione",
+   "um": "m"
+  },
+  {
+   "codice": "PRA55",
+   "descrizione": "Angolo stampato per guarnizione centrale",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA200",
+   "descrizione": "Squadretta telaio/anta",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA02",
+   "descrizione": "Squadretta esterna allineamento telaio",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA207",
+   "descrizione": "Squadretta interna allineamento telaio",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA71",
+   "descrizione": "Squadretta anta",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA01",
+   "descrizione": "Squadretta esterna allineamento anta",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA202",
+   "descrizione": "Squadretta interna allineamento anta",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA203",
+   "descrizione": "Squadretta anta esterna",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA73",
+   "descrizione": "Squadretta allineamento anta",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA50",
+   "descrizione": "Basetta regolo mobile",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA52",
+   "descrizione": "Regolo mobile",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "LA2230",
+   "descrizione": "Angolo fermavetri arrotondato",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "LA2144",
+   "descrizione": "Cappetta scarico acqua (1 anta)",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "LA2130",
+   "descrizione": "Cappetta scarico acqua (2-3 ante)",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA204",
+   "descrizione": "Tappi incontro centrale (coppia)",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "PRA90",
+   "descrizione": "Tappi incontro centrale pista 16 (coppia)",
+   "famiglia": "accessorio",
+   "um": "pz"
+  }
+ ],
+ "serie": [
+  {
+   "nome": "PE75TT HI",
+   "materiale": "alluminio",
+   "uf": 1.6,
+   "aletta_mm": 22,
+   "tolleranza_anta_h": -1,
+   "tolleranza_anta_l_mono": -1,
+   "tolleranza_anta_l_multi": -0.5,
+   "extra_fermavetro_45": 44,
+   "angoli_stampati": 1,
+   "sfrido_guarnizioni_pct": 5,
+   "spessore_vetro_mm": 23,
+   "vetro_coperto_mm": 15,
+   "barra_m": 6.5,
+   "note": "Uf 1,6 (nodo IRCCOS, il valore più prudente). Barra da 6,5 m e vetro coperto 15 mm sono valori tipici da verificare. Profili d'anta: −1 mm in altezza, −0,5 mm in larghezza (−1 mm se mono anta).",
+   "varianti": [
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50553"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50554"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50555"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50556"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50557"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50558"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50559"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50560"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50561"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50562"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50563"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50564"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50565"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50566"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50567"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50568"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50569"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50570"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50571"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50572"
+    },
+    {
+     "tipo": "fermavetro",
+     "codice": "PR50573"
+    },
+    {
+     "tipo": "asta",
+     "codice": "PR50550"
+    }
+   ],
+   "schemi": [
+    {
+     "nome": "Finestra 1 anta",
+     "prodotto": "finestra",
+     "n_ante": 1,
+     "apertura": "interna",
+     "ferramenta": "camera_europea",
+     "pagina": "112-113",
+     "variabili": {
+      "Hm": {
+       "descrizione": "Altezza della maniglia dal basso dell'anta",
+       "predefinito": 400
+      }
+     },
+     "righe": [
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "V",
+       "descrizione": "Montante telaio",
+       "codice": "PR78101",
+       "pezzi": "2",
+       "misura": "H+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso superiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso inferiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "V",
+       "descrizione": "Montante anta",
+       "codice": "PR78110",
+       "pezzi": "2",
+       "misura": "H-44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "O",
+       "descrizione": "Traverso anta",
+       "codice": "PR78110",
+       "pezzi": "2",
+       "misura": "L-44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "asta",
+       "direzione": "V",
+       "descrizione": "Asta di chiusura",
+       "codice": "PR50550",
+       "pezzi": "1-NAR",
+       "misura": null,
+       "angolo": 90,
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "V",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro verticale",
+       "pezzi": "2",
+       "misura": "H-184",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "O",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro orizzontale",
+       "pezzi": "2",
+       "misura": "L-184",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "vetro",
+       "gruppo": "altro",
+       "descrizione": "Vetro",
+       "pezzi": "1",
+       "misura": "L-151",
+       "misura2": "H-151",
+       "parte": null
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione centrale di tenuta",
+       "codice": "PRG106",
+       "pezzi": "1",
+       "misura": "2L+2H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo stampato per guarnizione centrale",
+       "codice": "PRA55",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo pinna",
+       "codice": "PRG34",
+       "pezzi": "1",
+       "misura": "2L+2H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo centrale",
+       "codice": "PRG33",
+       "pezzi": "1",
+       "misura": "2L+2H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna battuta anta",
+       "codice": "PRG102",
+       "pezzi": "1",
+       "misura": "2L+2H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione esterna vetro",
+       "codice": "PRA104",
+       "pezzi": "1",
+       "misura": "2L+2H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna vetro",
+       "variante": "guarnizione_vetro",
+       "pezzi": "1",
+       "misura": "2L+2H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta telaio/anta",
+       "codice": "PRA200",
+       "pezzi": "8"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento telaio",
+       "codice": "PRA02",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento telaio",
+       "codice": "PRA207",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta anta",
+       "codice": "PRA71",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento anta",
+       "codice": "PRA01",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento anta",
+       "codice": "PRA202",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Basetta regolo mobile",
+       "codice": "PRA50",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Regolo mobile",
+       "codice": "PRA52",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo fermavetri arrotondato",
+       "codice": "LA2230",
+       "pezzi": "4",
+       "condizione": "angoli_stampati"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cappetta scarico acqua",
+       "codice": "LA2144",
+       "pezzi": "2"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cerniera a 2 ali",
+       "codice": null,
+       "pezzi": "2N-NAR",
+       "nota": "Nell'anta-ribalta una cerniera è compresa nel kit."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cremonese",
+       "codice": null,
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Blocchetti di collegamento",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Terminale",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Incontro",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "kit",
+       "gruppo": "altro",
+       "descrizione": "Kit completo anta-ribalta",
+       "variante": "anta_ribalta",
+       "pezzi": "NAR"
+      }
+     ]
+    },
+    {
+     "nome": "Finestra 2 ante",
+     "prodotto": "finestra",
+     "n_ante": 2,
+     "apertura": "interna",
+     "ferramenta": "camera_europea",
+     "pagina": "114-115",
+     "variabili": {
+      "Hm": {
+       "descrizione": "Altezza della maniglia dal basso dell'anta",
+       "predefinito": 400
+      }
+     },
+     "note": "Nell'elenco accessori del catalogo ci sono due quantità senza descrizione (1 e 2): la prima è probabilmente il kit anta-ribalta, la seconda è da chiarire.",
+     "righe": [
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "V",
+       "descrizione": "Montante telaio",
+       "codice": "PR78101",
+       "pezzi": "2",
+       "misura": "H+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso superiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso inferiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "V",
+       "descrizione": "Montante anta",
+       "codice": "PR78110",
+       "pezzi": "4",
+       "misura": "H-44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "O",
+       "descrizione": "Traverso anta",
+       "codice": "PR78110",
+       "pezzi": "4",
+       "misura": "L/2-24,5",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "riporto",
+       "direzione": "V",
+       "descrizione": "T riporto centrale",
+       "codice": "PR78111",
+       "pezzi": "1",
+       "misura": "H-110",
+       "angolo": 90
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "asta",
+       "direzione": "V",
+       "descrizione": "Asta di chiusura",
+       "codice": "PR50550",
+       "pezzi": "1-NAR",
+       "misura": null,
+       "angolo": 90,
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "V",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro verticale",
+       "pezzi": "4",
+       "misura": "H-184",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "O",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro orizzontale",
+       "pezzi": "4",
+       "misura": "L/2-164,5",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "vetro",
+       "gruppo": "altro",
+       "descrizione": "Vetro",
+       "pezzi": "2",
+       "misura": "L/2-135,5",
+       "misura2": "H-155",
+       "parte": null,
+       "nota": "Misure del catalogo. Con le regole della 1 e della 3 ante verrebbe (L/2-131,5) x (H-151)."
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione centrale di tenuta",
+       "codice": "PRG106",
+       "pezzi": "1",
+       "misura": "2L+3H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo stampato per guarnizione centrale",
+       "codice": "PRA55",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo pinna",
+       "codice": "PRG34",
+       "pezzi": "1",
+       "misura": "2L+3H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo centrale",
+       "codice": "PRG33",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna battuta anta",
+       "codice": "PRG102",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Tappi incontro centrale (coppia sup.+inf.)",
+       "codice": "PRA204",
+       "pezzi": "1"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione esterna vetro",
+       "codice": "PRA104",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna vetro",
+       "variante": "guarnizione_vetro",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta telaio/anta",
+       "codice": "PRA200",
+       "pezzi": "12"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento telaio",
+       "codice": "PRA02",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento telaio",
+       "codice": "PRA207",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta anta",
+       "codice": "PRA71",
+       "pezzi": "8"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento anta",
+       "codice": "PRA01",
+       "pezzi": "8"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento anta",
+       "codice": "PRA202",
+       "pezzi": "8"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Basetta regolo mobile",
+       "codice": "PRA50",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Regolo mobile",
+       "codice": "PRA52",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo fermavetri arrotondato",
+       "codice": "LA2230",
+       "pezzi": "8",
+       "condizione": "angoli_stampati"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cappetta scarico acqua",
+       "codice": "LA2130",
+       "pezzi": "2"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cerniera a 2 ali",
+       "codice": null,
+       "pezzi": "2N-NAR",
+       "nota": "Nell'anta-ribalta una cerniera è compresa nel kit."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cremonese",
+       "codice": null,
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Blocchetti di collegamento",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Terminale",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Incontro doppio",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Catenaccio",
+       "codice": null,
+       "pezzi": "1"
+      },
+      {
+       "tipo": "kit",
+       "gruppo": "altro",
+       "descrizione": "Kit completo anta-ribalta",
+       "variante": "anta_ribalta",
+       "pezzi": "NAR"
+      }
+     ]
+    },
+    {
+     "nome": "Finestra 3 ante",
+     "prodotto": "finestra",
+     "n_ante": 3,
+     "apertura": "interna",
+     "ferramenta": "camera_europea",
+     "pagina": "116-117",
+     "variabili": {
+      "Hm": {
+       "descrizione": "Altezza della maniglia dal basso dell'anta",
+       "predefinito": 400
+      }
+     },
+     "righe": [
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "V",
+       "descrizione": "Montante telaio",
+       "codice": "PR78101",
+       "pezzi": "2",
+       "misura": "H+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso superiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso inferiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "V",
+       "descrizione": "Montante anta",
+       "codice": "PR78110",
+       "pezzi": "6",
+       "misura": "H-44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "O",
+       "descrizione": "Traverso anta",
+       "codice": "PR78110",
+       "pezzi": "6",
+       "misura": "L/3-18",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "riporto",
+       "direzione": "V",
+       "descrizione": "T riporto centrale",
+       "codice": "PR78111",
+       "pezzi": "2",
+       "misura": "H-110",
+       "angolo": 90
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "asta",
+       "direzione": "V",
+       "descrizione": "Asta di chiusura",
+       "codice": "PR50550",
+       "pezzi": "1-NAR",
+       "misura": null,
+       "angolo": 90,
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "V",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro verticale",
+       "pezzi": "6",
+       "misura": "H-184",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "O",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro orizzontale",
+       "pezzi": "6",
+       "misura": "L/3-158",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "vetro",
+       "gruppo": "altro",
+       "descrizione": "Vetro",
+       "pezzi": "3",
+       "misura": "L/3-125",
+       "misura2": "H-151",
+       "parte": null,
+       "da_verificare": 1,
+       "nota": "Il catalogo indica 2 pezzi, ma le ante sono 3."
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione centrale di tenuta",
+       "codice": "PRG106",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo stampato per guarnizione centrale",
+       "codice": "PRA55",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo pinna",
+       "codice": "PRG34",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo centrale",
+       "codice": "PRG33",
+       "pezzi": "1",
+       "misura": "2L+6H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna battuta anta",
+       "codice": "PRG102",
+       "pezzi": "1",
+       "misura": "2L+6H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Tappi incontro centrale (coppia sup.+inf.)",
+       "codice": "PRA204",
+       "pezzi": "1",
+       "da_verificare": 1,
+       "nota": "Il catalogo indica 1 coppia, ma i riporti sono 2."
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione esterna vetro",
+       "codice": "PRA104",
+       "pezzi": "1",
+       "misura": "2L+6H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna vetro",
+       "variante": "guarnizione_vetro",
+       "pezzi": "1",
+       "misura": "2L+6H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta telaio/anta",
+       "codice": "PRA200",
+       "pezzi": "16"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento telaio",
+       "codice": "PRA02",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento telaio",
+       "codice": "PRA207",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta anta",
+       "codice": "PRA71",
+       "pezzi": "12"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento anta",
+       "codice": "PRA01",
+       "pezzi": "12"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento anta",
+       "codice": "PRA202",
+       "pezzi": "12"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Basetta regolo mobile",
+       "codice": "PRA50",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Regolo mobile",
+       "codice": "PRA52",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo fermavetri arrotondato",
+       "codice": "LA2230",
+       "pezzi": "12",
+       "condizione": "angoli_stampati"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cappetta scarico acqua",
+       "codice": "LA2130",
+       "pezzi": "2"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cerniera a 2 ali",
+       "codice": null,
+       "pezzi": "4-NAR",
+       "da_verificare": 1,
+       "nota": "Il catalogo indica 4: tolgo 1 per ogni anta-ribalta (la cerniera è nel kit)."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cerniera a 2 ali 3ª anta",
+       "codice": null,
+       "pezzi": "2"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cremonese",
+       "codice": null,
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Blocchetti di collegamento",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Terminale",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Incontro",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Incontro doppio",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Catenaccio",
+       "codice": null,
+       "pezzi": "2"
+      },
+      {
+       "tipo": "kit",
+       "gruppo": "altro",
+       "descrizione": "Kit completo anta-ribalta",
+       "variante": "anta_ribalta",
+       "pezzi": "NAR"
+      }
+     ]
+    },
+    {
+     "nome": "Portafinestra 2 ante con traverso",
+     "prodotto": "portafinestra",
+     "n_ante": 2,
+     "apertura": "interna",
+     "ferramenta": "camera_europea",
+     "pagina": "118-119",
+     "variabili": {
+      "Ht": {
+       "descrizione": "Altezza del traverso: dal basso della luce all'asse del traverso",
+       "predefinito": 450
+      },
+      "Hm": {
+       "descrizione": "Altezza della maniglia dal basso dell'anta",
+       "predefinito": 400
+      }
+     },
+     "righe": [
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "V",
+       "descrizione": "Montante telaio",
+       "codice": "PR78101",
+       "pezzi": "2",
+       "misura": "H+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso superiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso inferiore telaio (soglia)",
+       "codice": "PR75102",
+       "pezzi": "1",
+       "misura": "L",
+       "angolo": null
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "V",
+       "descrizione": "Montante anta",
+       "codice": "PR78110",
+       "pezzi": "4",
+       "misura": "H-44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "O",
+       "descrizione": "Traverso anta",
+       "codice": "PR78110",
+       "pezzi": "4",
+       "misura": "L/2-24,5",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "riporto",
+       "direzione": "V",
+       "descrizione": "T riporto centrale",
+       "codice": "PR78111",
+       "pezzi": "1",
+       "misura": "H-110",
+       "angolo": 90
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "traverso",
+       "direzione": "O",
+       "descrizione": "Traverso",
+       "codice": "PR78124",
+       "pezzi": "2",
+       "misura": "L/2-110,5",
+       "angolo": 90
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "zoccolo",
+       "direzione": "O",
+       "descrizione": "Zoccolo riportato",
+       "codice": "PR78125",
+       "pezzi": "2",
+       "misura": "L/2-110,5",
+       "angolo": 90
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "asta",
+       "direzione": "V",
+       "descrizione": "Asta di chiusura",
+       "codice": "PR50550",
+       "pezzi": "1-NAR",
+       "misura": null,
+       "angolo": 90,
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "V",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro verticale sup",
+       "pezzi": "4",
+       "misura": "H-Ht-92",
+       "angolo": 90,
+       "parte": "sup"
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "O",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro orizzontale sup",
+       "pezzi": "4",
+       "misura": "L/2-164,5",
+       "angolo": 90,
+       "parte": "sup"
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "V",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro verticale inf",
+       "pezzi": "4",
+       "misura": "Ht-260",
+       "angolo": 90,
+       "parte": "inf"
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "O",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro orizzontale inf",
+       "pezzi": "4",
+       "misura": "L/2-164,5",
+       "angolo": 90,
+       "parte": "inf"
+      },
+      {
+       "tipo": "vetro",
+       "gruppo": "altro",
+       "descrizione": "Vetro superiore",
+       "pezzi": "2",
+       "misura": "L/2-131,5",
+       "misura2": "H-Ht-59",
+       "parte": "sup"
+      },
+      {
+       "tipo": "vetro",
+       "gruppo": "altro",
+       "descrizione": "Vetro inferiore",
+       "pezzi": "2",
+       "misura": "L/2-131,5",
+       "misura2": "Ht-227",
+       "parte": "inf",
+       "da_verificare": 1,
+       "nota": "Manca nel catalogo: ricavato dal fermavetro inferiore (Ht-260)."
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione centrale di tenuta",
+       "codice": "PRG106",
+       "pezzi": "1",
+       "misura": "2L+3H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo stampato per guarnizione centrale",
+       "codice": "PRA55",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo pinna",
+       "codice": "PRG34",
+       "pezzi": "1",
+       "misura": "2L+3H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo centrale",
+       "codice": "PRG33",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna battuta anta",
+       "codice": "PRG102",
+       "pezzi": "1",
+       "misura": "2L+5H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Tappi incontro centrale (coppia sup.+inf.)",
+       "codice": "PRA204",
+       "pezzi": "1"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione esterna vetro",
+       "codice": "PRA104",
+       "pezzi": "1",
+       "misura": "2L+4H",
+       "da_verificare": 1,
+       "nota": "Il catalogo indica 2L+4H, ma con 4 vetri il perimetro è circa 4L+4H."
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna vetro",
+       "variante": "guarnizione_vetro",
+       "pezzi": "1",
+       "misura": "2L+4H",
+       "da_verificare": 1,
+       "nota": "Il catalogo indica 2L+4H, ma con 4 vetri il perimetro è circa 4L+4H."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta telaio/anta",
+       "codice": "PRA200",
+       "pezzi": "12"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento telaio",
+       "codice": "PRA02",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento telaio",
+       "codice": "PRA207",
+       "pezzi": "2"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta anta",
+       "codice": "PRA71",
+       "pezzi": "8"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento anta",
+       "codice": "PRA01",
+       "pezzi": "8"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento anta",
+       "codice": "PRA202",
+       "pezzi": "8"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Basetta regolo mobile",
+       "codice": "PRA50",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Regolo mobile",
+       "codice": "PRA52",
+       "pezzi": "5"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo fermavetri arrotondato",
+       "codice": "LA2230",
+       "pezzi": "16",
+       "condizione": "angoli_stampati"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cappetta scarico acqua",
+       "codice": "LA2130",
+       "pezzi": "2"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cerniera a 2 ali",
+       "codice": null,
+       "pezzi": "6-NAR",
+       "da_verificare": 1,
+       "nota": "Il catalogo indica 6: tolgo 1 per ogni anta-ribalta (la cerniera è nel kit)."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cremonese",
+       "codice": null,
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Blocchetti di collegamento",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Terminale",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Incontro doppio",
+       "codice": null,
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Catenaccio",
+       "codice": null,
+       "pezzi": "1"
+      },
+      {
+       "tipo": "kit",
+       "gruppo": "altro",
+       "descrizione": "Kit completo anta-ribalta",
+       "variante": "anta_ribalta",
+       "pezzi": "NAR"
+      }
+     ]
+    },
+    {
+     "nome": "Finestra 2 ante pista 16",
+     "prodotto": "finestra",
+     "n_ante": 2,
+     "apertura": "interna",
+     "ferramenta": "nastro",
+     "pagina": "120-121",
+     "note": "Ferramenta a nastro (pista 16 mm, interasse 9): il kit viene dal catalogo del ferramentista.",
+     "righe": [
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "V",
+       "descrizione": "Montante telaio",
+       "codice": "PR78101",
+       "pezzi": "2",
+       "misura": "H+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso superiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "telaio",
+       "direzione": "O",
+       "descrizione": "Traverso inferiore telaio",
+       "codice": "PR78101",
+       "pezzi": "1",
+       "misura": "L+44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "V",
+       "descrizione": "Montante anta",
+       "codice": "PR78200",
+       "pezzi": "4",
+       "misura": "H-44",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "anta",
+       "direzione": "O",
+       "descrizione": "Traverso anta",
+       "codice": "PR78200",
+       "pezzi": "4",
+       "misura": "L/2-25",
+       "angolo": 45
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "riporto",
+       "direzione": "V",
+       "descrizione": "T riporto centrale",
+       "codice": "PR75201",
+       "pezzi": "1",
+       "misura": "H-110",
+       "angolo": 90
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "V",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro verticale",
+       "pezzi": "4",
+       "misura": "H-194",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "profilo",
+       "gruppo": "fermavetro",
+       "direzione": "O",
+       "variante": "fermavetro",
+       "descrizione": "Fermavetro orizzontale",
+       "pezzi": "4",
+       "misura": "L/2-174",
+       "angolo": 90,
+       "parte": null
+      },
+      {
+       "tipo": "vetro",
+       "gruppo": "altro",
+       "descrizione": "Vetro",
+       "pezzi": "2",
+       "misura": "L/2-142",
+       "misura2": "H-162",
+       "parte": null
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione centrale di tenuta",
+       "codice": "PRG106",
+       "pezzi": "1",
+       "misura": "2L+3H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo stampato per guarnizione centrale",
+       "codice": "PRA55",
+       "pezzi": "4"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo pinna",
+       "codice": "PRG34",
+       "pezzi": "1",
+       "misura": "2L+3H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione rinforzo centrale",
+       "codice": "PRG33",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione sottovetro",
+       "codice": "PRG32",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna battuta anta",
+       "codice": "PRG102",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Tappi incontro centrale (coppia sup.+inf.)",
+       "codice": "PRA90",
+       "pezzi": "1"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione esterna vetro",
+       "codice": "PRA104",
+       "pezzi": "1",
+       "misura": "2L+4H",
+       "nota": "Qui il catalogo scrive PRG 104: stesso articolo?"
+      },
+      {
+       "tipo": "guarnizione",
+       "gruppo": "altro",
+       "descrizione": "Guarnizione interna vetro",
+       "variante": "guarnizione_vetro",
+       "pezzi": "1",
+       "misura": "2L+4H"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta telaio/anta",
+       "codice": "PRA200",
+       "pezzi": "12",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta allineamento telaio",
+       "codice": "PRA02",
+       "pezzi": "4",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento telaio",
+       "codice": "PRA207",
+       "pezzi": "8",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta anta esterna",
+       "codice": "PRA203",
+       "pezzi": "8",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta esterna allineamento anta",
+       "codice": "PRA01",
+       "pezzi": "8",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta interna allineamento anta",
+       "codice": "PRA202",
+       "pezzi": "8",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Squadretta allineamento anta",
+       "codice": "PRA73",
+       "pezzi": "8",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Basetta regolo mobile",
+       "codice": "PRA50",
+       "pezzi": "8",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Regolo mobile",
+       "codice": "PRA52",
+       "pezzi": "8",
+       "da_verificare": 1,
+       "nota": "Nel PDF la tabella accessori è disallineata: abbinamento codice-quantità da verificare."
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Angolo fermavetri arrotondato",
+       "codice": "LA2230",
+       "pezzi": "8",
+       "condizione": "angoli_stampati"
+      },
+      {
+       "tipo": "accessorio",
+       "gruppo": "altro",
+       "descrizione": "Cappetta scarico acqua",
+       "codice": "LA2130",
+       "pezzi": "2"
+      },
+      {
+       "tipo": "kit",
+       "gruppo": "altro",
+       "descrizione": "Kit ferramenta anta (battente)",
+       "variante": "anta",
+       "pezzi": "NA"
+      },
+      {
+       "tipo": "kit",
+       "gruppo": "altro",
+       "descrizione": "Kit ferramenta anta-ribalta",
+       "variante": "anta_ribalta",
+       "pezzi": "NAR"
+      },
+      {
+       "tipo": "kit",
+       "gruppo": "altro",
+       "descrizione": "Kit ferramenta ribalta",
+       "variante": "ribalta",
+       "pezzi": "NR"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -20,11 +20,42 @@
     {% if de.restano %}<p style="margin:0 0 4px"><b>Articoli che restano</b> <span class="muto">(perdono solo i prezzi di {{ fo.nome }})</span></p>
     <ul style="margin:0 0 12px">{% for r in de.restano %}<li>{{ r.a.codice }} <span class="muto">{{ r.a.descrizione }}</span> → {{ r.altri|join(', ') }}</li>{% endfor %}</ul>{% endif %}
     {% if not (de.eliminati or de.disattivati or de.restano) %}<p>Nessun articolo collegato.</p>{% endif %}
+    {% if de.cataloghi %}<p style="margin:0 0 12px"><b>Cataloghi</b> <span class="muto">(restano, con gli altri fornitori)</span>: si scollega da {{ de.cataloghi|join(', ') }}.</p>{% endif %}
     {% if de.n_prezzi %}<p class="muto" style="margin-bottom:0">Si tolgono {{ de.n_prezzi }} prezzi dallo storico.</p>{% endif %}
   </div>
   <div class="piede"><form method="dialog"><button class="secondario">Annulla</button></form>
     <form method="post"><button name="azione" value="elimina" style="background:var(--rosso);border-color:var(--rosso)">Elimina</button></form></div>
 </dialog>
+<div class="sottonav">
+  <a href="{{ url_for('fornitore', fid=fo.id) }}" class="{{ 'attivo' if vista == 'prodotti' }}">Prodotti e prezzi ({{ prodotti|length }})</a>
+  <a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}" class="{{ 'attivo' if vista == 'cataloghi' }}">Cataloghi ({{ cataloghi|length }})</a>
+</div>
+
+{% if vista == 'cataloghi' %}
+<div class="card">
+  <h2>Cataloghi che vende {{ fo.nome }}</h2>
+  {% if cataloghi %}
+  {% from "_cataloghi_macro.html" import prezzi_fornitore, contenuto %}
+  <table><thead><tr><th>Catalogo</th><th>Produttore</th><th>Tipo</th><th class="n">Contenuto</th><th>Prezzi di {{ fo.nome }}</th><th>Anche da</th><th></th></tr></thead><tbody>
+  {% for r in cataloghi %}<tr class="{{ 'muto' if not r.attivo }}">
+    <td><a href="{{ url_for('catalogo', cid=r.id) }}"><b>{{ r.nome }}</b></a> <span class="muto">{{ r.versione or r.anno or '' }}</span>{% if not r.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td>
+    <td>{{ r.marca or '–' }}</td><td>{{ TIPI.get(r.tipo, r.tipo) }}</td>
+    <td class="n">{{ contenuto(r) }}</td>
+    <td>{% for o in r.fornitori if o.id == fo.id %}{{ prezzi_fornitore(o, r.n_articoli) }}{% endfor %}</td>
+    <td>{% for o in r.fornitori if o.id != fo.id %}<a href="{{ url_for('fornitore', fid=o.id, vista='cataloghi') }}">{{ o.nome }}</a>{{ ', ' if not loop.last }}{% else %}<span class="muto">–</span>{% endfor %}</td>
+    <td><form method="post"><input type="hidden" name="vista" value="cataloghi"><input type="hidden" name="catalogo_id" value="{{ r.id }}"><button name="azione" value="catalogo_scollega" class="link neg" data-conferma="{{ fo.nome }} non vende più {{ r.nome }}? Il catalogo resta, con gli altri fornitori; i prezzi restano nello storico.">scollega</button></form></td>
+  </tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muto">Nessun catalogo collegato a {{ fo.nome }}.</p>{% endif %}
+  {% if altri_cataloghi %}
+  <form class="riga" method="post" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
+    <input type="hidden" name="vista" value="cataloghi">
+    <label>Vende anche un catalogo che hai già<select name="catalogo_id">{% for k in altri_cataloghi %}<option value="{{ k.id }}">{{ k.nome }} {{ k.versione or '' }}{% if k.marca %} · {{ k.marca }}{% endif %}</option>{% endfor %}</select></label>
+    <button name="azione" value="catalogo_collega" class="secondario">Collega</button>
+  </form>{% endif %}
+</div>
+{% include "_catalogo_aggiungi.html" %}
+{% else %}
 <div class="card" style="border-color:#1f4e79">
   <h2>Aumenta il listino</h2>
   <form class="riga" method="post">
@@ -64,6 +95,7 @@
   {% else %}<tr><td colspan="7" class="muto">Nessun prodotto con prezzi di questo fornitore.</td></tr>{% endfor %}
   </tbody></table>
 </div>
+{% endif %}
 <div class="due">
 <div class="card">
   <h2>Dati del fornitore</h2>

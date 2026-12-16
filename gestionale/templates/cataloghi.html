@@ -1,0 +1,92 @@
+{% extends "base.html" %}{% block titolo %}Cataloghi{% endblock %}
+{% from "_cataloghi_macro.html" import prezzi_fornitore, contenuto %}
+{% block corpo %}
+<style>
+  table.gruppi tbody { border-top:2px solid var(--bordo); }
+  table.gruppi td { vertical-align:top; }
+  table.gruppi td.forn { border-left:1px solid var(--bordo); }
+  table.gruppi tr.piu td { padding-top:0; }
+  table.gruppi details summary { cursor:pointer; color:var(--blu); font-size:13px; list-style:none; }
+  table.gruppi details summary::-webkit-details-marker { display:none; }
+  .togli { color:var(--rosso); font-size:15px; line-height:1; padding:0 4px; }
+</style>
+<h1>Cataloghi</h1>
+<p class="muto" style="margin-top:-6px">Il catalogo è del produttore (es. PR Building System, Giesse, Roto); i fornitori sono chi te lo vende, ognuno con i suoi prezzi. Un catalogo può avere più fornitori e un fornitore più cataloghi. Gli articoli sono quelli di <a href="{{ url_for('articoli') }}">Articoli e prezzi</a>, collegati per codice e senza doppioni. Un catalogo prima si disattiva, poi si può eliminare (se non è usato nei preventivi).</p>
+
+{% if doppioni %}
+<div class="card" style="border-left:4px solid #e0a800">
+  <h2 style="margin-top:0">⚠ Cataloghi caricati più volte</h2>
+  <p class="muto" style="margin-top:-4px">Con la versione di prima si caricava una copia del catalogo per ogni fornitore. Unendole resta un catalogo solo, con tutti i fornitori.</p>
+  {% for g in doppioni %}
+  <div class="riga" style="align-items:center;margin:6px 0">
+    <span><b>{{ g.nome }}</b> <span class="muto">{{ g.versione or '' }}</span>: {{ g.copie|length }} copie
+      ({% for x in g.copie %}{% for fo in x.fornitori %}{{ fo.nome }}{{ ', ' if not loop.last }}{% else %}senza fornitore{% endfor %}{{ '; ' if not loop.last }}{% endfor %})</span>
+    <button type="button" class="secondario" onclick="document.getElementById('dlg_unisci_{{ loop.index }}').showModal()">Unisci…</button>
+  </div>
+  <dialog class="popup" id="dlg_unisci_{{ loop.index }}">
+    <form method="post" action="{{ url_for('cataloghi') }}">
+      <input type="hidden" name="azione" value="unisci"><input type="hidden" name="ritorno" value="{{ request.full_path }}">
+      <div class="testa">Unire le copie di {{ g.nome }} {{ g.versione or '' }}?</div>
+      <div class="corpo">
+        <p style="margin-top:0">Quale copia tieni? Le altre si uniscono a questa.</p>
+        {% for x in g.copie %}<input type="hidden" name="copia" value="{{ x.cat.id }}">
+        <label style="display:flex;flex-direction:row;gap:8px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--testo);margin:6px 0">
+          <input type="radio" name="tieni" value="{{ x.cat.id }}" {{ 'checked' if x.cat.id == g.tieni }} style="width:auto;margin-top:3px">
+          <span>Copia di {% for fo in x.fornitori %}<b>{{ fo.nome }}</b>{{ ', ' if not loop.last }}{% else %}<i>nessun fornitore</i>{% endfor %}
+            <span class="muto">· caricata il {{ x.cat.inserito_il|data }} · {{ x.tipologie }} tipologie{% if x.kit %} · {{ x.kit }} kit{% endif %}
+            · {{ ('usata in ' ~ x.serramenti ~ (' serramento' if x.serramenti == 1 else ' serramenti')) if x.serramenti else 'non usata nei preventivi' }}</span>
+            {% if x.cat.id == g.tieni %}<span class="etichetta">consigliata</span>{% endif %}</span>
+        </label>{% endfor %}
+        <p class="muto" style="font-size:13px">Tipologie, kit e colori uguali restano una volta sola; quello che c'è solo in una copia passa a quella che tieni. I serramenti dei preventivi, i ritagli del PDF e i valori predefiniti passano alla copia che tieni. I fornitori si sommano.</p>
+        {% if g.diversi %}<p class="msg avviso" style="margin-bottom:0">⚠ Le copie hanno dati diversi in: {{ g.diversi|join(', ') }}. Resta la versione della copia che tieni.</p>
+        {% else %}<p class="pos" style="margin-bottom:0">✓ Le parti in comune sono uguali nelle due copie.</p>{% endif %}
+      </div>
+      <div class="piede"><button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+        <button>Unisci</button></div>
+    </form>
+  </dialog>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% include "_catalogo_aggiungi.html" %}
+
+<div class="card">
+  <form class="riga" method="get" style="margin-bottom:10px">
+    <h2 style="margin:0 12px 0 0">Cataloghi caricati</h2>
+    <label>Fornitore<select name="fornitore" onchange="this.form.submit()"><option value="">tutti</option>
+      {% for fo in fornitori %}<option value="{{ fo.id }}" {{ 'selected' if fo.id == fornitore_sel }}>{{ fo.nome }}</option>{% endfor %}</select></label>
+  </form>
+  {% if cataloghi %}
+  <table class="gruppi"><thead><tr><th>Catalogo</th><th>Tipo</th><th class="n">Contenuto</th><th>Da verificare</th>
+    <th class="forn">Fornitori</th><th>Prezzi del fornitore</th><th></th></tr></thead>
+  {% for r in cataloghi %}{% set righe = (r.fornitori|length or 1) + 1 %}
+  <tbody class="{{ 'muto' if not r.attivo }}">
+  {% for fo in r.fornitori or [none] %}<tr>
+    {% if loop.first %}
+    <td rowspan="{{ righe }}"><a href="{{ url_for('catalogo', cid=r.id) }}"><b>{{ r.nome }}</b></a> <span class="muto">{{ r.versione or r.anno or '' }}</span>{% if not r.attivo %} <span class="etichetta">disattivato</span>{% endif %}
+      {% if r.marca %}<div class="muto" style="font-size:12px">di {{ r.marca }}</div>{% endif %}</td>
+    <td rowspan="{{ righe }}">{{ TIPI.get(r.tipo, r.tipo) }}</td>
+    <td rowspan="{{ righe }}" class="n">{{ contenuto(r) }}</td>
+    <td rowspan="{{ righe }}">{% if r.da_verificare %}<span class="etichetta" style="background:#fff4d6;color:#8a6100">⚠ {{ r.da_verificare }} righe</span>{% elif r.n_schemi or r.n_kit %}<span class="pos">✓</span>{% endif %}</td>
+    {% endif %}
+    {% if fo %}
+    <td class="forn"><a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}">{{ fo.nome }}</a>{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td>
+    <td>{{ prezzi_fornitore(fo, r.n_articoli) }}</td>
+    <td><form method="post" action="{{ url_for('catalogo', cid=r.id) }}"><input type="hidden" name="ritorno" value="{{ request.full_path }}"><input type="hidden" name="fornitore_id" value="{{ fo.id }}">
+      <button name="azione" value="fornitore_scollega" class="link togli" title="Togli {{ fo.nome }} da questo catalogo" data-conferma="{{ fo.nome }} non vende più {{ r.nome }}? Il catalogo resta; i prezzi di {{ fo.nome }} restano nello storico degli articoli.">×</button></form></td>
+    {% else %}<td class="forn" colspan="3"><span class="muto">nessun fornitore</span></td>{% endif %}
+  </tr>{% endfor %}
+  <tr class="piu">
+    <td class="forn" colspan="3"><details><summary>+ fornitore</summary>
+      <form class="riga" method="post" action="{{ url_for('catalogo', cid=r.id) }}" style="margin-top:4px">
+        <input type="hidden" name="ritorno" value="{{ request.full_path }}">
+        <input name="fornitore_nome" list="elenco-fornitori-lista" placeholder="scegli o scrivi il nome" required style="min-width:200px">
+        <button name="azione" value="fornitore_collega" class="secondario">Collega</button></form></details></td>
+  </tr>
+  </tbody>{% endfor %}
+  </table>
+  <datalist id="elenco-fornitori-lista">{% for fo in fornitori %}<option value="{{ fo.nome }}">{% endfor %}</datalist>
+  {% else %}<p class="muto">Nessun catalogo{{ ' per questo fornitore' if fornitore_sel }}. Aggiungilo qui sopra.</p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>{{ 'Ordine vetri' if vetri is not none else 'Ordini rivendita' }} {{ p.numero }}</title>
+<style>
+  body { font:13.5px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:#1f2a33; background:#eef1f4; margin:0; padding:18px; }
+  .foglio { background:#fff; max-width:860px; margin:0 auto 18px; padding:26px 30px; box-shadow:0 1px 4px rgba(0,0,0,.12); border-radius:4px; }
+  .testa { display:flex; justify-content:space-between; gap:20px; border-bottom:2px solid #1f4e79; padding-bottom:10px; }
+  .testa b { font-size:17px; color:#1f4e79; } .muto { color:#6b7680; } h1 { font-size:20px; margin:16px 0 2px; color:#1f4e79; }
+  table { width:100%; border-collapse:collapse; margin-top:12px; } th, td { padding:6px 8px; border-bottom:1px solid #e6eaee; text-align:left; vertical-align:top; }
+  th { font-size:12px; color:#6b7680; } .n { text-align:right; white-space:nowrap; }
+  .barra { max-width:860px; margin:0 auto 10px; display:flex; gap:10px; }
+  .barra button, .barra a { font:inherit; background:#1f4e79; color:#fff; border:0; border-radius:6px; padding:7px 14px; cursor:pointer; text-decoration:none; }
+  .barra a.sec { background:#fff; color:#1f4e79; border:1px solid #1f4e79; }
+  @media print { body { background:#fff; padding:0; } .foglio { box-shadow:none; padding:0; break-after:page; } .barra { display:none; } }
+</style></head><body>
+<div class="barra"><button onclick="window.print()">Stampa o salva in PDF</button>{% if p.commessa_id %}<a class="sec" href="?commessa=1">Tutta la commessa</a>{% endif %}</div>
+{% if vetri is not none %}
+<div class="foglio">
+  <div class="testa"><div><b>{{ DITTA.ditta_nome or 'La mia ditta' }}</b><br>{{ DITTA.ditta_indirizzo or '' }}</div><div class="muto">Rif. preventivo {{ p.numero }}{% if p.commessa %} · commessa {{ p.commessa }}{% endif %}<br>{{ p.cliente or '' }}</div></div>
+  <h1>Ordine vetri</h1>
+  <div class="muto">Misure in mm (larghezza × altezza) come da distinta del serramento.</div>
+  <table><thead><tr><th>Vetro</th><th class="n">Larghezza</th><th class="n">Altezza</th><th class="n">Pezzi</th><th class="n">m²</th><th>Serramenti</th></tr></thead><tbody>
+  {% for v in vetri %}<tr><td>{{ v.codice or '' }} {{ v.descrizione }}</td><td class="n">{{ v.larghezza|num(1) }}</td><td class="n">{{ v.altezza|num(1) }}</td>
+    <td class="n"><b>{{ v.pezzi }}</b></td><td class="n">{{ v.m2|num(2) }}</td><td class="muto" style="font-size:12px">{{ v.posizioni|unique|join(', ') }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muto">Nessun vetro nei serramenti calcolati.</td></tr>{% endfor %}
+  </tbody>{% if vetri %}<tfoot><tr><td colspan="3"><b>Totale</b></td><td class="n"><b>{{ vetri|sum(attribute='pezzi') }}</b></td><td class="n"><b>{{ vetri|sum(attribute='m2')|num(2) }}</b></td><td></td></tr></tfoot>{% endif %}</table>
+</div>
+{% else %}
+{% for g in rivendita %}
+<div class="foglio">
+  <div class="testa"><div><b>{{ DITTA.ditta_nome or 'La mia ditta' }}</b><br>{{ DITTA.ditta_indirizzo or '' }}{% if DITTA.ditta_piva %}<br>P.IVA {{ DITTA.ditta_piva }}{% endif %}</div><div><span class="muto">Spett.le</span><br><b style="font-size:15px;color:#1f2a33">{{ g.fornitore }}</b></div></div>
+  <h1>Ordine</h1>
+  <div class="muto">Rif. preventivo {{ p.numero }}{% if p.commessa %} · commessa {{ p.commessa }}{% endif %} · cliente {{ p.cliente or '' }}</div>
+  <table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">L × H (mm)</th><th class="n">Q.tà</th><th class="n">Prezzo</th><th class="n">Importo</th></tr></thead><tbody>
+  {% for r in g.righe %}<tr><td>{{ r.codice_fornitore or '' }}</td><td>{{ r.descrizione or r.nome }}{% if r.note %}<div class="muto" style="font-size:12px">{{ r.note }}</div>{% endif %}</td>
+    <td class="n">{{ r.larghezza_mm|num(0) if r.larghezza_mm else '' }} × {{ r.altezza_mm|num(0) if r.altezza_mm else '' }}</td><td class="n">{{ r.quantita }}</td>
+    <td class="n">{{ r.prezzo_acquisto|euro if r.prezzo_acquisto is not none else '' }}</td><td class="n">{{ ((r.prezzo_acquisto or 0) * r.quantita)|euro }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="5"><b>Totale (IVA esclusa)</b></td><td class="n"><b>{{ g.totale|euro }}</b></td></tr></tfoot></table>
+</div>
+{% else %}<div class="foglio"><p class="muto">Nessun serramento in rivendita.</p></div>{% endfor %}
+{% endif %}
+</body></html>

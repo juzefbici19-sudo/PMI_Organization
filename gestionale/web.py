@@ -57,6 +57,7 @@ SEZIONI_IMPOSTAZIONI = {
     "file": ("Dati", "Importa file"),
     "backup": ("Dati", "Copie di sicurezza e condivisione"),
     "storico": ("Dati", "Storico delle modifiche"),
+    "configuratore": ("Produzione", "Configuratore serramenti"),
     "rete": ("Sistema", "Accesso da telefono e altri PC"),
     "sistema": ("Sistema", "Cartelle e assistenza"),
 }

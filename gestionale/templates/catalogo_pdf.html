@@ -1,0 +1,97 @@
+{% extends "base.html" %}{% block titolo %}{{ cat.nome }} · pagina {{ n }}{% endblock %}
+{% block corpo %}
+<style>
+  .visore { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start; }
+  @media (max-width:1000px){ .visore { grid-template-columns:minmax(0,1fr); } }
+  .foglio { position:relative; user-select:none; touch-action:none; cursor:crosshair; border:1px solid var(--bordo); background:#fff; }
+  .foglio img { display:block; width:100%; height:auto; pointer-events:none; }
+  .riquadro { position:absolute; border:2px solid var(--blu); background:rgba(31,78,121,.12); display:none; }
+  .collegato { position:absolute; border:2px dashed #e0a800; pointer-events:none; }
+  .nav-pdf { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .nav-pdf input { width:70px; }
+</style>
+<p><a href="{{ url_for('catalogo', cid=cat.id, scheda='documento') }}">← {{ cat.nome }}</a></p>
+<h1 style="margin-bottom:4px">{{ doc.nome_file }}</h1>
+<p style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px"><a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=doc.id, scarica=1) }}">Scarica</a>
+  <a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=doc.id) }}#page={{ n }}" target="_blank" rel="noopener" data-apri-doc data-titolo="{{ doc.nome_file }}" data-scarica="{{ url_for('catalogo_pdf_file', did=doc.id, scarica=1) }}">Vedi il PDF</a></p>
+<p class="muto" style="margin-top:0">{{ doc.edizione or 'edizione non riconosciuta' }} · {{ doc.pagine }} pagine{% if altri|length > 1 %} · altri PDF del catalogo: {% for d in altri if d.id != doc.id %}<a href="{{ url_for('catalogo_pdf', did=d.id) }}">{{ d.nome_file }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+
+<div class="nav-pdf">
+  {% if n > 1 %}<a class="bottone secondario" href="{{ url_for('catalogo_pdf', did=doc.id, p=n-1, q=q or None) }}">← Pagina {{ n - 1 }}</a>{% endif %}
+  <form method="get" class="riga" style="gap:6px;align-items:center"><span>Pagina</span><input name="p" value="{{ n }}" inputmode="numeric"><span class="muto">di {{ doc.pagine }}</span>{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}<button class="secondario">Vai</button></form>
+  {% if n < doc.pagine %}<a class="bottone secondario" href="{{ url_for('catalogo_pdf', did=doc.id, p=n+1, q=q or None) }}">Pagina {{ n + 1 }} →</a>{% endif %}
+  <form method="get" class="riga" style="gap:6px;margin-left:auto"><input type="hidden" name="p" value="{{ n }}"><input name="q" value="{{ q }}" placeholder="cerca parola o codice" style="width:200px"><button class="secondario">Cerca</button></form>
+</div>
+{% if q %}<div class="card" style="padding:10px 14px"><b>Cerca «{{ q }}»:</b> {% for t in trovate %}<a href="{{ url_for('catalogo_pdf', did=t.documento_id, p=t.numero, q=q) }}" title="{{ t.estratto }}" style="{{ 'font-weight:700' if t.numero == n and t.documento_id == doc.id }}">p. {{ t.numero }}</a>{{ ' · ' if not loop.last }}{% else %}<span class="muto">non trovato</span>{% endfor %}</div>{% endif %}
+
+<div class="visore">
+  <div>
+    <div class="foglio" id="foglio">
+      <img src="{{ url_for('catalogo_pdf_pagina', did=doc.id, n=n) }}" alt="Pagina {{ n }}" id="img-pagina">
+      {% for i in immagini if i.x0 is not none %}<div class="collegato" style="left:{{ i.x0 * 100 }}%;top:{{ i.y0 * 100 }}%;width:{{ (i.x1 - i.x0) * 100 }}%;height:{{ (i.y1 - i.y0) * 100 }}%" title="{{ i.tipologia or i.kit or i.articolo or i.serie }}"></div>{% endfor %}
+      <div class="riquadro" id="riquadro"></div>
+    </div>
+    <p class="muto" style="font-size:12px">Trascina sulla pagina per scegliere un riquadro (la sezione di un profilo, la foto di una finestra). Senza riquadro si collega la pagina intera.</p>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Collega a una voce</h2>
+      <form method="post" id="form-collega">
+        <input type="hidden" name="p" value="{{ n }}">
+        {% for k in ('x0', 'y0', 'x1', 'y1') %}<input type="hidden" name="{{ k }}" id="{{ k }}">{% endfor %}
+        <p style="font-size:13px;margin:0 0 8px" id="cosa">Cosa: <b>la pagina intera</b></p>
+        <label>Serie, tipologia o kit<select name="voce"><option value="">–</option>
+          {% if voci.serie %}<optgroup label="Serie">{% for v, t in voci.serie %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</optgroup>{% endif %}
+          {% if voci.schema %}<optgroup label="Tipologie">{% for v, t in voci.schema %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</optgroup>{% endif %}
+          {% if voci.kit %}<optgroup label="Kit di ferramenta">{% for v, t in voci.kit %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</optgroup>{% endif %}
+        </select></label>
+        <label style="margin-top:8px">oppure un articolo (codice)<input name="codice_articolo" list="codici-pagina" placeholder="{{ (noti.keys()|list)[0] if noti else 'codice' }}"></label>
+        <datalist id="codici-pagina">{% for k, a in noti.items() %}<option value="{{ k }}">{{ a.descrizione }}</option>{% endfor %}</datalist>
+        <label style="margin-top:8px">Descrizione <span class="muto">(facoltativa)</span><input name="descrizione" placeholder="es. sezione nodo centrale"></label>
+        <button style="margin-top:10px">Collega</button>
+      </form>
+    </div>
+
+    {% if immagini %}<div class="card">
+      <h2>Già collegate da questa pagina</h2>
+      <div class="miniature">{% for i in immagini %}<div style="text-align:center;font-size:12px;max-width:150px"><img src="{{ url_for('catalogo_immagine', iid=i.id) }}" alt="" style="max-width:150px;max-height:120px;border:1px solid var(--bordo)"><br>
+        {% if i.schema_id %}<a href="{{ url_for('catalogo_tipologia', sid=i.schema_id) }}">{{ i.tipologia }}</a>{% elif i.articolo_id %}<a href="{{ url_for('articolo', aid=i.articolo_id) }}">{{ i.articolo }}</a>{% elif i.kit %}{{ i.kit }}{% else %}Serie {{ i.serie }}{% endif %}
+        <form method="post"><input type="hidden" name="p" value="{{ n }}"><input type="hidden" name="immagine_id" value="{{ i.id }}"><button name="azione" value="scollega" class="link neg">togli</button></form></div>{% endfor %}</div>
+    </div>{% endif %}
+
+    <div class="card">
+      <h2>Codici in questa pagina</h2>
+      {% if codici %}<p style="font-size:13px;margin:0">{% for k in codici %}{% if noti.get(k) %}<a href="{{ url_for('articolo', aid=noti[k].id) }}" title="{{ noti[k].descrizione }}">{{ k }}</a>{% else %}<span class="muto" title="non ancora in Articoli">{{ k }}</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>
+      {% set nuovi = codici|reject('in', noti.keys()|list)|list %}
+      {% if nuovi %}<p class="muto" style="font-size:12px;margin:6px 0 0">In grigio i {{ nuovi|length }} non ancora in Articoli: si aggiungono dalla <a href="{{ url_for('catalogo', cid=cat.id, scheda='articoli') }}#codici">scheda Articoli</a> del catalogo.</p>{% endif %}
+      {% else %}<p class="muto" style="margin:0">Nessun codice articolo in questa pagina.</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var foglio = document.getElementById('foglio'), r = document.getElementById('riquadro'), cosa = document.getElementById('cosa');
+  var start = null;
+  function pos(e){ var b = foglio.getBoundingClientRect(); return [Math.min(Math.max((e.clientX - b.left) / b.width, 0), 1), Math.min(Math.max((e.clientY - b.top) / b.height, 0), 1)]; }
+  function disegna(a, b){
+    var x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]);
+    r.style.display = 'block'; r.style.left = (x0 * 100) + '%'; r.style.top = (y0 * 100) + '%';
+    r.style.width = ((x1 - x0) * 100) + '%'; r.style.height = ((y1 - y0) * 100) + '%';
+    return [x0, y0, x1, y1];
+  }
+  function azzera(){ ['x0', 'y0', 'x1', 'y1'].forEach(function(k){ document.getElementById(k).value = ''; }); r.style.display = 'none'; cosa.innerHTML = 'Cosa: <b>la pagina intera</b>'; }
+  foglio.addEventListener('pointerdown', function(e){ start = pos(e); foglio.setPointerCapture(e.pointerId); });
+  foglio.addEventListener('pointermove', function(e){ if (start) disegna(start, pos(e)); });
+  foglio.addEventListener('pointerup', function(e){
+    if (!start) return;
+    var box = disegna(start, pos(e)); start = null;
+    if (box[2] - box[0] < 0.02 || box[3] - box[1] < 0.02) { azzera(); return; }
+    ['x0', 'y0', 'x1', 'y1'].forEach(function(k, i){ document.getElementById(k).value = box[i].toFixed(4); });
+    cosa.innerHTML = 'Cosa: <b>il riquadro selezionato</b> <button type="button" class="link" id="togli-riq">usa la pagina intera</button>';
+    document.getElementById('togli-riq').addEventListener('click', azzera);
+  });
+})();
+</script>
+{% endblock %}

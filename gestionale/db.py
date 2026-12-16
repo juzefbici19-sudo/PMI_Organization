@@ -72,6 +72,18 @@ class Connessione(sqlite3.Connection):
         return super().executemany(sql, *args, **kw)
 
 
+def riferimenti_a(conn, tabella: str) -> list[tuple[str, str]]:
+    """Le colonne (tabella, colonna) che puntano alla tabella indicata, lette dai riferimenti dichiarati
+    nel database: cosi' i controlli "dove e' usato" non dimenticano le tabelle aggiunte dopo."""
+    out = []
+    for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+                             "ORDER BY name").fetchall():
+        for fk in conn.execute(f'PRAGMA foreign_key_list("{t}")').fetchall():
+            if fk[2] == tabella:
+                out.append((t, fk[3]))
+    return out
+
+
 def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     percorso = Path(percorso or DB_PREDEFINITO)
     if str(percorso) != ":memory:":
@@ -95,6 +107,12 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     migra_preventivi(conn)
     from .magazzino import migra as migra_magazzino
     migra_magazzino(conn)
+    from .cataloghi import migra as migra_cataloghi
+    migra_cataloghi(conn)
+    from .catalogo_pdf import migra as migra_catalogo_pdf
+    migra_catalogo_pdf(conn)
+    from .configuratore import migra as migra_configuratore
+    migra_configuratore(conn)
     from .sincro import migra as migra_sincro
     migra_sincro(conn)      # copre tutte le tabelle
     from .storico import migra as migra_storico

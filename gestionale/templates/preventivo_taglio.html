@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Lista di taglio {{ p.numero }}</title>
+<style>
+  body { font:13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color:#1f2a33; background:#eef1f4; margin:0; padding:18px; }
+  .foglio { background:#fff; max-width:980px; margin:0 auto; padding:24px 28px; box-shadow:0 1px 4px rgba(0,0,0,.12); border-radius:4px; }
+  h1 { font-size:20px; margin:0 0 4px; color:#1f4e79; } h2 { font-size:15px; margin:22px 0 6px; border-bottom:2px solid #1f4e79; padding-bottom:3px; }
+  .muto { color:#6b7680; } table { width:100%; border-collapse:collapse; margin-top:6px; }
+  th, td { padding:4px 6px; border-bottom:1px solid #e6eaee; text-align:left; vertical-align:top; } th { font-size:11.5px; color:#6b7680; }
+  .n { text-align:right; white-space:nowrap; }
+  .barra-g { display:flex; height:16px; border:1px solid #8a939b; margin:3px 0 1px; background:repeating-linear-gradient(45deg,#f3f3f3,#f3f3f3 4px,#e2e2e2 4px,#e2e2e2 8px); }
+  .barra-g span { background:#cfe3f3; border-right:1px solid #1f4e79; font-size:10px; overflow:hidden; white-space:nowrap; padding-left:2px; }
+  .barra-g span.av { background:#e5f5ea; } .barra-g span.int { background:#bbb; }
+  .barra { max-width:980px; margin:0 auto 10px; display:flex; gap:10px; align-items:center; }
+  .barra button, .barra a { font:inherit; background:#1f4e79; color:#fff; border:0; border-radius:6px; padding:7px 14px; cursor:pointer; text-decoration:none; }
+  .barra a.sec, .barra button.sec { background:#fff; color:#1f4e79; border:1px solid #1f4e79; }
+  .blocco { break-inside:avoid; }
+  @media print { body { background:#fff; padding:0; } .foglio { box-shadow:none; padding:0; } .barra { display:none; } }
+</style></head><body>
+<div class="barra">
+  <button onclick="window.print()">Stampa</button>
+  {% if p.commessa_id %}<a class="sec" href="?commessa=1">Tutta la commessa (preventivi accettati)</a>{% endif %}
+  <form method="post" style="margin:0"><button class="sec" onclick="return confirm('Registrare il taglio? Gli spezzoni usati escono dal magazzino e gli avanzi riutilizzabili entrano.')">Registra il taglio (spezzoni)</button></form>
+</div>
+<div class="foglio">
+  <h1>Lista di taglio · preventivo {{ p.numero }}{% if n_preventivi > 1 %} e altri {{ n_preventivi - 1 }}{% endif %}</h1>
+  <div class="muto">{{ p.cliente or '' }}{% if p.commessa %} · commessa {{ p.commessa }}{% endif %} · lama {{ lista.lama|num(1) }} mm · intestatura {{ lista.intestatura|num(0) }} mm su {{ lista.lati }} lat{{ 'o' if lista.lati == 1 else 'i' }} · avanzi riutilizzabili da {{ lista.sfrido_min|num(0) }} mm</div>
+  {% for pr in lista.profili %}
+  <div class="blocco">
+    <h2>{{ pr.codice }} {{ pr.descrizione or '' }}{% if pr.colore %} · {{ pr.colore }}{% endif %} <span class="muto" style="font-weight:400">· {{ pr.n_barre }} barre da {{ (pr.barra_mm / 1000)|num(2) }} m{% if pr.spezzoni_usati %} + {{ pr.spezzoni_usati|length }} spezzoni{% endif %} · sfrido {{ pr.sfrido_pct|num(1) }}%</span></h2>
+    {% if pr.troppo_lunghi %}<p style="color:#9b2c2c">⚠ {{ pr.troppo_lunghi|length }} pezzi più lunghi della barra: {% for x in pr.troppo_lunghi %}{{ x.lunghezza|num(1) }} ({{ x.etichetta }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    <table><thead><tr><th style="width:36px">#</th><th>Barra</th><th>Tagli (mm) e posizione</th><th class="n">Avanzo</th></tr></thead><tbody>
+    {% for b in pr.barre %}<tr>
+      <td>{{ loop.index }}</td><td>{{ 'Spezzone' if b.tipo == 'spezzone' else 'Barra' }} {{ b.lunghezza|num(0) }}</td>
+      <td><div class="barra-g">{% if b.lunghezza > b.utile %}<span class="int" style="width:{{ ((b.lunghezza - b.utile) / lista.lati / b.lunghezza * 100)|round(2) }}%"></span>{% endif %}
+        {% for x in b.pezzi %}<span style="width:{{ (x.lunghezza / b.lunghezza * 100)|round(2) }}%" title="{{ x.etichetta }}">{{ x.lunghezza|num(1) }}</span>{% endfor %}
+        {% if b.riutilizzabile %}<span class="av" style="width:{{ (b.residuo / b.lunghezza * 100)|round(2) }}%">{{ b.residuo|num(0) }}</span>{% endif %}</div>
+        <div style="font-size:12px">{% for x in b.pezzi %}<b>{{ x.lunghezza|num(1) }}</b>{% if x.rif and x.rif.angolo %} ({{ x.rif.angolo }}°){% endif %} <span class="muto">{{ x.etichetta }}</span>{{ ' · ' if not loop.last }}{% endfor %}</div></td>
+      <td class="n">{% if b.riutilizzabile %}<b>{{ b.residuo|num(0) }}</b> in magazzino{% else %}<span class="muto">{{ b.residuo|num(0) }} scarto</span>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% else %}<p class="muto">Nessun profilo da tagliare: i serramenti del preventivo non hanno ancora una distinta calcolata.</p>{% endfor %}
+</div></body></html>

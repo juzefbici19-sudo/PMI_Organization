@@ -20,14 +20,18 @@ from pathlib import Path
 
 from . import storico as st
 
-SALTA = {"eliminazioni", "storico", "sqlite_sequence"}
+SALTA = {"eliminazioni", "storico", "sqlite_sequence", "annullabili"}
 IGNORA = {"uid", "modificato_il"}
 # righe che seguono la loro testata: tabella -> (tabella della testata, colonna)
 FIGLIE = {
     "righe_fattura": ("fatture", "fattura_id"), "scadenze_fattura": ("fatture", "fattura_id"),
     "fatture_collegate": ("fatture", "fattura_id"), "righe_preventivo": ("preventivi", "preventivo_id"),
     "righe_distinta": ("distinte", "distinta_id"), "commesse_stati": ("commesse", "commessa_id"),
-    "ubicazioni": ("magazzini", "magazzino_id"),
+    "ubicazioni": ("magazzini", "magazzino_id"), "posizioni": ("preventivi", "preventivo_id"),
+    "righe_schema": ("schemi", "schema_id"), "righe_kit": ("kit", "kit_id"),
+    "serie_varianti": ("serie", "serie_id"), "cataloghi_fornitori": ("cataloghi", "catalogo_id"),
+    "documenti_catalogo": ("cataloghi", "catalogo_id"), "pagine_catalogo": ("documenti_catalogo", "documento_id"),
+    "immagini_catalogo": ("documenti_catalogo", "documento_id"),
 }
 # tabelle tecniche: si tengono solo se servono a una riga tenuta
 TECNICHE = {"caricamenti"}
@@ -44,7 +48,8 @@ GRUPPI = [
     ("Preventivi", ["preventivi"]),
     ("Fatture", ["fatture"]),
     ("Bilancio", ["movimenti_bilancio", "voci_ricorrenti", "categorie_bilancio", "gruppi_lavoro"]),
-    ("Magazzino", ["movimenti", "magazzini"]),
+    ("Magazzino", ["movimenti", "magazzini", "spezzoni"]),
+    ("Cataloghi", ["cataloghi", "serie", "schemi", "vetri", "kit", "colori", "tipologie"]),
     ("Articoli e prezzi", ["articoli", "prezzi"]),
     ("Fornitori e clienti", ["fornitori", "clienti"]),
     ("Dipendenti", ["dipendenti", "buste_paga"]),
@@ -308,6 +313,8 @@ def unisci(adesso: sqlite3.Connection, file_db: Path, tieni: set[str], destinazi
                                         "WHERE tabella = ? AND riga_id = ? AND il > ?", (m["tabella"], vecchio_id, dal)):
                     out.execute("INSERT INTO storico (il, tabella, riga_id, azione, prima, dopo, utente) "
                                 "VALUES (?,?,?,?,?,?,?)", (s[0], s[1], nuovo_id, s[3], s[4], s[5], s[6]))
+        if out.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'annullabili'").fetchone():
+            out.execute("DELETE FROM annullabili")      # i passi di annulla puntano allo storico di prima
         out.commit()
         return {"tenute": len([k for k in tenute if k[0] not in TECNICHE and k[0] not in FIGLIE]),
                 "aggiunte_per_dipendenza": aggiunte, "saltate": saltate}

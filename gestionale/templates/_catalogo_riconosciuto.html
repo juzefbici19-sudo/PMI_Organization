@@ -1,0 +1,58 @@
+{# Cosa il programma ha riconosciuto del catalogo, come per le fatture: proposta (consigliato) modificabile,
+   con ⚠ accanto a quello che e' letto male o non coincide. I campi appartengono al form "f-conferma".
+   Variabili: ric (catalogo_riconosci.riconoscimento), fornitori, scelta_catalogo (solo PDF da allegare). #}
+<style>
+  .ric td { vertical-align:middle; padding:6px 8px; } .ric td:first-child { width:130px; color:#5b6670; font-weight:600; }
+  .ric input, .ric select { padding:5px 8px; } .ric .avv { color:#8a6100; font-size:13px; min-width:220px; }
+  .ric tr.da-guardare td { background:#fffaf0; }
+</style>
+<div class="card" style="border-left:4px solid {{ '#e0a800' if ric.n_avvisi else 'var(--verde)' }}">
+  <h2 style="margin-top:0">Cosa ho riconosciuto
+    {% if ric.n_avvisi %}<span class="etichetta" style="background:#fff4d6;color:#8a6100;vertical-align:middle">⚠ {{ ric.n_avvisi }} da verificare</span>
+    {% else %}<span class="etichetta" style="background:#e6f4ea;color:var(--verde);vertical-align:middle">✓ tutto coincide</span>{% endif %}</h2>
+  <p class="muto" style="margin-top:-6px;font-size:13px">{% if ric.da %}Riconosciuto da: {{ ric.da }}.{% else %}Nessun lettore conosce questo formato: ti propongo quello che ho letto.{% endif %}
+    Puoi cambiare tutto; non salvo niente finché non confermi.</p>
+  <table class="ric" style="max-width:860px"><tbody>
+    {% if scelta_catalogo is defined and scelta_catalogo %}
+    {% set cand = scelta_catalogo.candidato %}
+    <tr class="{{ 'da-guardare' if not cand }}"><td>Dove va</td>
+      <td><select name="catalogo_id" id="dove" form="f-conferma">
+        <option value="">Nuovo catalogo{{ ' (consigliato)' if not cand }}</option>
+        {% if cand %}<option value="{{ cand.id }}" selected>Consigliato: {{ cand.nome }} {{ cand.versione or '' }}{% if cand.marca %} · {{ cand.marca }}{% endif %} (allega il PDF a questo)</option>{% endif %}
+        {% for k in scelta_catalogo.cataloghi if not cand or k.id != cand.id %}<option value="{{ k.id }}">{{ k.nome }} {{ k.versione or '' }}{% if k.marca %} · {{ k.marca }}{% endif %}</option>{% endfor %}
+      </select></td>
+      <td class="avv">{% if cand %}Hai già questo catalogo: il PDF si allega lì (edizione nuova? scegli "Nuovo catalogo").{% endif %}</td></tr>
+    {% endif %}
+    {% for c in ric.campi %}
+    <tr class="{{ 'da-guardare' if c.avviso }} {{ 'solo-nuovo' if c.modificabile }}"><td>{{ c.etichetta }}</td>
+      <td>{% if c.modificabile %}
+        {% if c.chiave == 'tipo' %}<select name="tipo" form="f-conferma">{% for k, n in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if k == c.valore }}>{{ n }}</option>{% endfor %}</select>
+        {% else %}<input name="{{ c.chiave }}" value="{{ c.valore or '' }}" form="f-conferma" style="min-width:{{ '90px' if c.chiave == 'anno' else '260px' }}" {{ 'required' if c.chiave == 'nome' }}>{% endif %}
+      {% else %}<b>{{ TIPI.get(c.valore, c.valore) if c.chiave == 'tipo' else (c.valore or '–') }}</b>{% endif %}</td>
+      <td class="avv">{% if c.avviso %}⚠ {{ c.avviso }}{% endif %}</td></tr>
+    {% endfor %}
+    {% set fo = ric.fornitore %}
+    <tr class="{{ 'da-guardare' if fo.avviso }}"><td>Fornitore<br><span class="muto" style="font-size:12px">chi te lo vende</span></td>
+      <td><select name="fornitore_id" form="f-conferma" id="sel-fornitore">
+        {% for x in fo.candidati %}<option value="{{ x.id }}" {{ 'selected' if loop.first }}>{{ 'Consigliato: ' if loop.first else '' }}{{ x.nome }} ({{ x.perche|join(', ') }})</option>{% endfor %}
+        <option value="" {{ 'selected' if not fo.candidati }}>Nessuno per ora (lo colleghi dopo)</option>
+        {% set gia = fo.candidati|map(attribute='id')|list %}
+        {% for x in fornitori if x.id not in gia %}<option value="{{ x.id }}">{{ x.nome }}</option>{% endfor %}
+      </select>
+      <div style="margin-top:6px"><input name="fornitore_nome" form="f-conferma" list="elenco-fornitori-ric" placeholder="oppure scrivi un fornitore nuovo" style="min-width:260px">
+        <datalist id="elenco-fornitori-ric">{% for x in fornitori %}<option value="{{ x.nome }}">{% endfor %}</datalist></div></td>
+      <td class="avv">{% if fo.avviso %}⚠ {{ fo.avviso }}{% endif %}</td></tr>
+  </tbody></table>
+  {% for k, testo in ric.avvisi %}<p class="msg {{ 'avviso' if k == 'avviso' else 'ok' }}" style="margin:8px 0 0">{{ '⚠ ' if k == 'avviso' }}{{ testo }}</p>{% endfor %}
+</div>
+{% if scelta_catalogo is defined and scelta_catalogo %}
+<script>
+(function(){
+  var dove = document.getElementById('dove');
+  function agg(){ var nuovo = !dove.value;
+    document.querySelectorAll('.ric tr.solo-nuovo').forEach(function(tr){ tr.classList.toggle('nascosto', !nuovo);
+      var n = tr.querySelector('[name=nome]'); if (n) n.required = nuovo; }); }
+  dove.addEventListener('change', agg); agg();
+})();
+</script>
+{% endif %}

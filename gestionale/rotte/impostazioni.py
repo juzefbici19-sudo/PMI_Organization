@@ -9,6 +9,8 @@ from .. import archivio_db as adb
 from .. import delta
 from .. import rete
 from .. import preventivi as pv
+from .. import configuratore as cf
+from .. import cataloghi as ct
 from .. import fatture as fa
 from .. import gestione as ge
 from .. import storico as st
@@ -165,6 +167,12 @@ def registra(app, h):
             extra = {"eventi": st.elenco(c, riga_id=riga if fs["tabella"] else None, **fs), "fs": fs, "riga": riga,
                      "TABELLE_STORICO": st.TABELLE, "AZIONI_STORICO": st.AZIONI, "n_storico": st.conteggio(c),
                      "dispositivi": st.dispositivi(c)}
+        elif sezione == "configuratore":
+            schemi = [(se["nome"], ct.schemi_di(c, se["id"], solo_attivi=True)) for se in ct.serie_attive(c)]
+            extra = {"PRED": cf.predefiniti(c), "PRED_SCHEMI": schemi, "PRED_VETRI": ct.vetri_attivi(c),
+                     "PRED_COLORI": ct.colori(c), "MISURE": cf.MISURE,
+                     "PRED_SISTEMI": [(k[len("sistema_"):], nome, ct.sistemi_ferramenta(c, k[len("sistema_"):]))
+                                      for k, nome, _ in cf.PREDEFINITI if k.startswith("sistema_")]}
         return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c), **extra,
                                ditta=[(k, e, fa.impostazione(c, k)) for k, e in fa.CAMPI_DITTA],
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),
@@ -172,6 +180,7 @@ def registra(app, h):
                                n_copie=fa.impostazione(c, "copie_automatiche", "14"),
                                RETE=_info_rete(c) if sezione == "rete" else None,
                                SEZIONI=SEZIONI_IMPOSTAZIONI,
+                               CONFIGURATORE=[(k, e, fa.impostazione(c, k, d), a) for k, e, d, a in cf.IMPOSTAZIONI],
                                logo_personale=bool(_logo_file() and _logo_file().exists()),
                                cartelle=_cartelle_sistema(),
                                uso_aliquote={r[0]: r[1] for r in c.execute(

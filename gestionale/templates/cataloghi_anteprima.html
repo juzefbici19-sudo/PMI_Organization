@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block titolo %}Anteprima catalogo{% endblock %}
+{% block corpo %}
+<p><a href="{{ ritorno }}">← Indietro</a></p>
+<h1>Anteprima: {{ dati.nome }} <span class="muto">{{ dati.versione or dati.anno or '' }}</span></h1>
+<p class="muto" style="margin-top:-6px">{{ file_nome }}. <b>Non è ancora stato salvato niente</b>: controlla e conferma.</p>
+{% if esame %}<p class="msg ok">Il PDF ({{ esame.pagine }} pagine) resta allegato al catalogo e si sfoglia dal programma.</p>{% endif %}
+
+{% include "_catalogo_riconosciuto.html" %}
+
+<div class="card">
+  <h2>Cosa carico</h2>
+  <table style="max-width:860px"><tbody>
+    <tr><td>Articoli</td><td class="n">{{ prova.articoli }}</td><td class="muto">{{ prova.articoli_nuovi }} nuovi, {{ prova.articoli_esistenti }} già in Articoli</td></tr>
+    {% for se in prova.serie %}<tr><td>Serie {{ se.nome }}</td><td class="n">{{ se.schemi }}</td><td class="muto">tipologie, {{ se.righe }} righe di distinta</td></tr>{% endfor %}
+    {% if prova.kit %}<tr><td>Kit di ferramenta</td><td class="n">{{ prova.kit }}</td><td></td></tr>{% endif %}
+    {% if prova.vetri %}<tr><td>Vetri</td><td class="n">{{ prova.vetri }}</td><td></td></tr>{% endif %}
+    {% if prova.colori %}<tr><td>Colori</td><td class="n">{{ prova.colori }}</td><td></td></tr>{% endif %}
+    <tr><td>Righe da verificare</td><td class="n">{% if prova.da_verificare %}⚠ {% endif %}{{ prova.da_verificare }}</td><td class="muto">{{ 'da controllare sul catalogo prima di usarle' if prova.da_verificare }}</td></tr>
+    {% if esame %}<tr><td>Codici trovati nel PDF</td><td class="n">{{ esame.codici_noti + esame.codici_nuovi }}</td><td class="muto">{{ esame.codici_nuovi }} non ancora in Articoli: dopo li trovi nella scheda Articoli del catalogo e scegli tu quali aggiungere</td></tr>{% endif %}
+  </tbody></table>
+</div>
+{% if prova.errori or prova.codici_mancanti %}
+<div class="card" style="border-color:var(--rosso)">
+  <h2>Da correggere</h2>
+  <ul>{% for e in prova.errori %}<li>{{ e }}</li>{% endfor %}
+  {% if prova.codici_mancanti %}<li>Codici usati ma non presenti né nel foglio Articoli né in Articoli: {{ prova.codici_mancanti|join(', ') }}</li>{% endif %}</ul>
+  <p>{% if esame or incluso %}La conversione ha degli errori: manda il PDF a Claude.{% else %}<a href="{{ ritorno }}">Correggi il file e ricaricalo</a>{% endif %}</p>
+</div>
+{% else %}
+<form method="post" action="{{ url_for('cataloghi') }}" id="f-conferma" style="display:flex;gap:10px;flex-wrap:wrap">
+  {% if esame %}<input type="hidden" name="impronta" value="{{ esame.impronta }}">
+  {% elif incluso %}<input type="hidden" name="incluso" value="{{ incluso }}">
+  {% else %}<textarea name="dati" hidden>{{ dati_json }}</textarea>{% endif %}
+  <input type="hidden" name="file_nome" value="{{ file_nome }}">
+  <input type="hidden" name="ritorno" value="{{ ritorno }}">
+  <button name="azione" value="importa">Conferma e carica</button>
+  {% if esame %}<button name="azione" value="fermati" class="secondario" formnovalidate>Annulla</button>{% else %}<a class="bottone secondario" href="{{ ritorno }}">Annulla</a>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

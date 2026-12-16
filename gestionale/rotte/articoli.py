@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 from flask import flash, redirect, render_template, request, url_for
+from .. import catalogo_pdf as cp
 from .. import materiali as m
 from .. import magazzino as mg
 from .. import panoramica as pn
@@ -214,7 +215,8 @@ def registra(app, h):
                                vendita_netto=netto, vendita_lordo=lordo, TIPI=m.TIPI_RICARICO,
                                gruppi=m.gruppi(c), fornitori=m.fornitori(c),
                                modifica=bool(request.args.get("modifica")),
-                               fornitore_libero=_fornitore_libero(c, request.args.get("fornitore_libero")))
+                               fornitore_libero=_fornitore_libero(c, request.args.get("fornitore_libero")),
+                               immagini_cat=cp.immagini(c, articolo_id=aid), pagine_cat=cp.pagine_con_codice(c, a["codice"]))
 
     @app.route("/articoli/gruppo", methods=["GET", "POST"])
     def articoli_gruppo():

@@ -35,6 +35,13 @@ def copia(conn: sqlite3.Connection, destinazione: Path) -> Path:
     return destinazione
 
 
+def _da_saltare(parti: tuple) -> bool:
+    """File che non vanno nel file da condividere: in attesa di conferma, o immagini delle pagine dei
+    cataloghi PDF (si rifanno da sole dal PDF quando servono)."""
+    return ("fatture_in_attesa" in parti or "_in_arrivo" in parti
+            or (parti[:1] == ("cataloghi",) and any(p.startswith("pagine_") for p in parti)))
+
+
 def esporta(conn, cartella: Path, *, con_file: Path | None = None) -> Path:
     """Crea il file da condividere: .db, oppure .zip con il database e i file archiviati."""
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
@@ -46,7 +53,7 @@ def esporta(conn, cartella: Path, *, con_file: Path | None = None) -> Path:
         z.write(db, NOME_DB)
         if con_file.exists():
             for f in con_file.rglob("*"):
-                if f.is_file() and "fatture_in_attesa" not in f.parts:
+                if f.is_file() and not _da_saltare(f.relative_to(con_file).parts):
                     z.write(f, Path("archivio_file") / f.relative_to(con_file))
     db.unlink()
     return zip_path

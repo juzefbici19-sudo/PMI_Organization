@@ -1,0 +1,62 @@
+{# Distinta, costi e pulsanti del serramento: si ridisegna dopo il salvataggio automatico. #}
+{% set d = dati %}
+  {% if calc %}
+  {% set ns = namespace(n=0) %}{% for r in calc.righe if r.avvisi or r.da_verificare or (r.articolo_id and not r.prezzo) %}{% set ns.n = ns.n + 1 %}{% endfor %}
+  {% set n_prob = ns.n %}
+  <details class="card" id="dettagli" style="padding-top:12px">
+  <summary style="cursor:pointer"><b style="font-size:16px">Dettagli tecnici</b>
+    <span class="muto">{% if calc.modalita == 'produzione' %}distinta ({{ calc.righe|length }} righe){{ ', barre' if calc.barre }} e {% endif %}costi interni</span>
+    {% if n_prob %}<span class="etichetta" style="background:#fff4d6;color:#8a6100;margin-left:6px">⚠ {{ n_prob }} righe da guardare (da verificare o senza prezzo)</span>{% endif %}</summary>
+  {% endif %}
+  {% if calc and calc.modalita == 'produzione' %}
+  <div id="distinta" style="margin-top:12px">
+    <h2>Distinta</h2>
+    <p class="muto" style="font-size:13px">Dall'ultimo salvataggio. Puoi correggere pezzi e misure: la riga resta segnata in azzurro come "modificata a mano" finché non la ripristini. Nella colonna "prezzo a mano" scrivi un costo che vince su fatture e listini (solo in questa posizione).</p>
+    <table class="dist-pos"><thead><tr><th>Riga</th><th>Codice</th><th class="n">Pezzi</th><th class="n">Misura</th><th class="n">Quantità</th><th class="n">Costo</th><th>Prezzo da</th><th>Prezzo a mano</th><th></th></tr></thead><tbody>
+    {% set visti = [] %}
+    {% for r in calc.righe %}<tr class="{{ 'mano' if r.modificata }} {{ 'ver' if r.da_verificare }}">
+      <td>{{ r.descrizione }}{% if r.da_verificare %} <span title="{{ r.nota or 'Da verificare sul catalogo' }}">⚠</span>{% endif %}{% if r.avvisi %}<div class="fonte manca">{{ r.avvisi|join(', ') }}</div>{% endif %}</td>
+      <td>{{ r.codice or '–' }}</td>
+      {% if r.riga_id and r.tipo != 'kit' and not r.da_kit %}
+      <td class="n"><input type="hidden" name="d_id" value="{{ r.riga_id }}"><input name="d_pezzi_{{ r.riga_id }}" value="{{ r.pezzi|num(3) }}"><input type="hidden" name="d_pezzi_orig_{{ r.riga_id }}" value="{{ r.pezzi|num(3) }}">{% if r.modificata and (d.modifiche or {}).get(r.riga_id|string, {}).get('pezzi') is not none %}<input type="hidden" name="d_pezzi_mano_{{ r.riga_id }}" value="1">{% endif %}</td>
+      <td class="n">{% if r.misura is not none %}<input name="d_misura_{{ r.riga_id }}" value="{{ r.misura|num(1) }}"><input type="hidden" name="d_misura_orig_{{ r.riga_id }}" value="{{ r.misura|num(1) }}">{% if (d.modifiche or {}).get(r.riga_id|string, {}).get('misura') is not none %}<input type="hidden" name="d_misura_mano_{{ r.riga_id }}" value="1">{% endif %}{% endif %}
+        {% if r.tipo == 'vetro' and r.misura2 is not none %} × <input name="d_misura2_{{ r.riga_id }}" value="{{ r.misura2|num(1) }}"><input type="hidden" name="d_misura2_orig_{{ r.riga_id }}" value="{{ r.misura2|num(1) }}">{% if (d.modifiche or {}).get(r.riga_id|string, {}).get('misura2') is not none %}<input type="hidden" name="d_misura2_mano_{{ r.riga_id }}" value="1">{% endif %}{% endif %}</td>
+      {% else %}<td class="n">{{ r.pezzi|num(3) }}</td><td></td>{% endif %}
+      <td class="n">{{ r.quantita|num(3) if r.quantita is not none else '' }} {{ r.um or '' }}</td>
+      <td class="n">{{ r.costo|euro if r.costo is not none else '–' }}</td>
+      <td>{% if r.prezzo %}<span class="fonte {{ 'vecchio' if r.prezzo.vecchio }}">{{ r.prezzo.prezzo|num(4) }} €/{{ r.prezzo.um }} · {{ FONTI.get(r.prezzo.fonte, r.prezzo.fonte) }} {{ r.prezzo.dettaglio or '' }} del {{ r.prezzo.data|data }}{{ ' ⚠' if r.prezzo.vecchio }}</span>{% elif r.articolo_id %}<span class="fonte manca">⚠ manca</span>{% endif %}</td>
+      <td>{% if r.articolo_id and r.articolo_id not in visti %}{% set _ = visti.append(r.articolo_id) %}<input type="hidden" name="prz_id" value="{{ r.articolo_id }}"><input name="prz_{{ r.articolo_id }}" value="{{ ((d.modifiche or {}).get('prezzi') or {}).get(r.articolo_id|string, '')|num(4) if ((d.modifiche or {}).get('prezzi') or {}).get(r.articolo_id|string) is not none else '' }}" placeholder="€/{{ r.prezzo.um if r.prezzo else r.um }}">{% endif %}</td>
+      <td>{% if r.modificata and r.riga_id %}<label style="flex-direction:row;gap:3px;font-size:12px"><input type="checkbox" name="d_reset_{{ r.riga_id }}" value="1" style="width:auto">ripristina</label>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody></table>
+    {% if calc.barre %}
+    <h3 style="margin-top:16px">Barre <span class="muto" style="font-weight:400;font-size:13px">(ottimizzazione su {{ d.quantita or 1 }} pezz{{ 'o' if (d.quantita or 1) == 1 else 'i' }}: lama {{ imp.conf_lama_mm|num(1) }} mm, intestatura {{ imp.conf_intestatura_mm|num(0) }} mm; gli avanzi da {{ imp.conf_sfrido_min_mm|num(0) }} mm tornano in magazzino e non si pagano)</span></h3>
+    <table><thead><tr><th>Profilo</th><th class="n">Barre</th><th class="n">Netto</th><th class="n">Pagato</th><th class="n">Scarto</th><th>Avanzi</th><th class="n">Costo per pezzo</th></tr></thead><tbody>
+    {% for b in calc.barre %}<tr><td>{{ b.codice }} <span class="muto">{{ b.descrizione or '' }}</span></td><td class="n">{{ b.n_barre }} × {{ (b.barra_mm / 1000)|num(2) }} m</td>
+      <td class="n">{{ (b.netto_mm / 1000)|num(2) }} m</td><td class="n">{{ (b.pagata_mm / 1000)|num(2) }} m</td><td class="n">{{ (b.scarto_mm / 1000)|num(2) }} m</td>
+      <td>{{ b.avanzi_mm|map('int')|join(', ') }}{{ ' mm' if b.avanzi_mm }}</td><td class="n">{{ b.costo|euro if b.costo is not none else '⚠ manca il prezzo' }}</td></tr>{% endfor %}
+    </tbody></table>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if calc %}
+  <div style="margin-top:16px">
+    <h2>Costi per un pezzo <span class="muto" style="font-weight:400;font-size:13px">(interni, non stampati)</span></h2>
+    <table class="riep" style="max-width:460px"><tbody>
+      {% for k, v in calc.costi.items() if v %}<tr><td>{{ {'profili':'Profili','colore':'Sovrapprezzo colore','vetri':'Vetri','guarnizioni':'Guarnizioni','accessori':'Accessori e ferramenta','extra':'Voci in più','acquisto':'Acquisto dal fornitore'}.get(k, k) }}</td><td class="n">{{ v|euro }}</td></tr>{% endfor %}
+      <tr><td>Materiali</td><td class="n"><b>{{ calc.costo.materiali|euro }}</b></td></tr>
+      <tr><td>Lavorazione ({{ calc.ore_produzione|num(2) }} h × {{ imp.conf_costo_orario_produzione|num(2) }} €)</td><td class="n">{{ calc.costo.lavorazione|euro }}</td></tr>
+      {% if calc.costo.posa %}<tr><td>Posa ({{ calc.costo.ore_posa|num(2) }} h + materiali)</td><td class="n">{{ calc.costo.posa|euro }}</td></tr>{% endif %}
+      <tr><td>Spese generali ({{ calc.prezzo.spese_generali_pct|num(1) }}%)</td><td class="n">{{ calc.costo.spese_generali|euro }}</td></tr>
+      <tr class="g"><td>Costo pieno</td><td class="n">{{ calc.costo.pieno|euro }}</td></tr>
+    </tbody></table>
+  </div>
+  </details>
+  {% endif %}
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px">
+    <button name="azione" value="salva">{{ 'Salva e ricalcola' if pos else 'Aggiungi al preventivo' }}</button>
+    {% if pos %}<button name="azione" value="ricalcola" class="secondario" formnovalidate title="Prezzi e catalogo di oggi, senza cambiare i dati">Ricalcola con i prezzi di oggi</button>
+    <button name="azione" value="duplica" class="secondario" formnovalidate>Copia</button>
+    <button name="azione" value="elimina" class="secondario" formnovalidate style="color:var(--rosso);border-color:var(--rosso)" data-conferma="Togliere questo serramento dal preventivo?">Togli dal preventivo</button>{% endif %}
+  </div>

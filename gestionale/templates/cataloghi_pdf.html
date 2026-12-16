@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block titolo %}PDF del catalogo{% endblock %}
+{% block corpo %}
+{% set info = esame.info %}
+<p><a href="{{ ritorno }}">← Indietro</a></p>
+<h1>PDF caricato: {{ file_nome }}</h1>
+<p class="muto" style="margin-top:-6px"><b>Non è ancora stato salvato niente.</b> Guarda cosa ho letto e decidi se proseguire.</p>
+
+{% if info and not info.conosciuta %}
+<div class="msg avviso">Questa edizione di <b>{{ info.nome }}</b> non è ancora convertita: distinte, kit e regole di taglio li legge solo un lettore aggiornato. Intanto il PDF si può allegare con pagine, codici e immagini.</div>
+{% elif not info %}
+<div class="msg avviso">Formato non riconosciuto: nessun lettore conosce ancora questo catalogo. Ho comunque letto testo, pagine e codici articolo.</div>
+{% endif %}
+
+{% include "_catalogo_riconosciuto.html" %}
+
+<div class="card">
+  <h2>Cosa sono riuscito a leggere</h2>
+  <table style="max-width:640px"><tbody>
+    <tr><td>Pagine</td><td class="n">{{ esame.pagine }}</td><td class="muto">si sfogliano dal programma; pagine e riquadri si collegano a serie, tipologie, kit e articoli</td></tr>
+    <tr><td>Codici articolo</td><td class="n">{{ esame.codici_noti + esame.codici_nuovi }}</td><td class="muto">{{ esame.codici_noti }} già in Articoli, {{ esame.codici_nuovi }} nuovi</td></tr>
+  </tbody></table>
+  {% if esame.esempi %}
+  <h3 style="margin-top:14px">Esempi di codici nuovi <span class="muto" style="font-weight:400;font-size:13px">(la descrizione è una proposta presa dal testo della pagina)</span></h3>
+  <table><thead><tr><th>Codice</th><th>Descrizione proposta</th><th class="n">Pagina</th></tr></thead><tbody>
+  {% for x in esame.esempi %}<tr><td>{{ x.codice }}</td><td>{{ x.descrizione or '–' }}</td><td class="n">{{ x.pagina }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+  {% if esame.spariti %}
+  <p class="msg avviso" style="margin-top:12px">Rispetto a <b>{{ esame.candidati[0].nome }} {{ esame.candidati[0].versione or '' }}</b> che hai già: {{ esame.spariti|length }} codici usati in quel catalogo non sono in questo PDF ({{ esame.spariti[:15]|join(', ') }}{{ '…' if esame.spariti|length > 15 }}). Possono essere articoli tolti o rinominati nell'edizione nuova.</p>
+  {% endif %}
+</div>
+
+<div class="due">
+<div class="card" style="border-color:#1f4e79">
+  <h2>Prosegui con queste informazioni</h2>
+  <form method="post" action="{{ url_for('cataloghi') }}" id="f-conferma">
+    <input type="hidden" name="impronta" value="{{ esame.impronta }}"><input type="hidden" name="file_nome" value="{{ file_nome }}">
+    <input type="hidden" name="ritorno" value="{{ ritorno }}">
+    <p style="margin-top:0">Allego il PDF al catalogo scelto sopra, con pagine e codici, e collego il fornitore scelto.</p>
+    <button name="azione" value="allega">Prosegui: allega il PDF</button>
+  </form>
+  <p class="muto" style="font-size:13px;margin-bottom:0">Dopo ti porto alla scheda Articoli del catalogo: lì spunti i codici da aggiungere e correggi le descrizioni. Nient'altro si salva da solo.</p>
+</div>
+<div class="card">
+  <h2>Fermati e giralo a Claude</h2>
+  <p>Non salvo niente. Manda il PDF a Claude nella chat del progetto: prepara il lettore per questo formato (che servirà anche per le edizioni dopo) e poi lo ricarichi da qui.</p>
+  <form method="post" action="{{ url_for('cataloghi') }}">
+    <input type="hidden" name="impronta" value="{{ esame.impronta }}"><input type="hidden" name="ritorno" value="{{ ritorno }}">
+    <button name="azione" value="fermati" class="secondario">Fermati qui</button>
+  </form>
+</div>
+</div>
+{% endblock %}

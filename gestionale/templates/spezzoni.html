@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titolo %}Spezzoni di profilo{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('magazzino') }}">← Magazzino</a></p>
+<h1>Spezzoni di profilo</h1>
+<p class="muto" style="margin-top:-6px">Avanzi di taglio da {{ minimo|num(0) }} mm in su (la misura si cambia in Impostazioni › Configuratore). Entrano quando registri il taglio dalla lista di taglio di un preventivo e si usano per primi nei tagli successivi. Non hanno valore in inventario: sono già stati pagati con la barra.</p>
+<div class="card">
+  {% if spezzoni %}
+  <table><thead><tr><th>Profilo</th><th>Colore</th><th class="n">Lunghezza</th><th>Da</th><th>Dal</th><th></th></tr></thead><tbody>
+  {% for s in spezzoni %}<tr><td><a href="{{ url_for('articolo', aid=s.articolo_id) }}">{{ s.codice }}</a> <span class="muto">{{ s.descrizione or '' }}</span></td>
+    <td>{{ s.colore or '–' }}</td><td class="n"><b>{{ s.lunghezza_mm|num(0) }}</b> mm</td>
+    <td>{% if s.commessa %}commessa {{ s.commessa }}{% else %}{{ s.origine or '' }}{% endif %}</td><td>{{ s.creato_il|data }}</td>
+    <td><form method="post"><button name="scarta" value="{{ s.id }}" class="link" data-conferma="Togliere lo spezzone (usato o buttato)?">togli</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muto">Nessuno spezzone in magazzino.</p>{% endif %}
+</div>
+{% endblock %}
