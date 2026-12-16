@@ -26,7 +26,7 @@
     <td>{% with st=p.stato %}{% include "_stato_preventivo.html" %}{% endwith %}</td>
     <td>{% if p.commessa_id %}<a href="{{ url_for('commessa', cid=p.commessa_id) }}">{{ p.commessa }}</a>{% endif %}</td>
     <td class="n">{{ p.imponibile|euro }}</td><td class="n">{{ p.totale|euro }}</td>
-    <td class="n {{ 'pos' if (p.margine or 0) > 0 else 'neg' if (p.margine or 0) < 0 }}">{{ p.margine|euro }}{% if p.margine_pct is not none %} <span class="muto">({{ p.margine_pct|num(1) }}%)</span>{% endif %}</td>
+    <td class="n {{ 'pos' if (p.margine or 0) > 0 else 'neg' if (p.margine or 0) < 0 }}">{% if p.margine is none and p.n %}<span class="muto" title="Nessuna voce ha un costo: il margine non si può calcolare">costi mancanti</span>{% else %}{{ p.margine|euro }}{% endif %}{% if p.margine_pct is not none %} <span class="muto">({{ p.margine_pct|num(1) }}%)</span>{% endif %}</td>
   </tr>{% else %}<tr><td colspan="8" class="muto">Nessun preventivo{{ ' in questo stato' if stato }}. Creane uno con "+ Nuovo preventivo".</td></tr>{% endfor %}
   </tbody></table>
   </div>

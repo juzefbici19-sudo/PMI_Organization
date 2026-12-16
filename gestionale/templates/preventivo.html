@@ -118,7 +118,7 @@
   </tbody></table>
   <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--bordo)">
     <div class="muto">Costo per noi</div><b id="t-costo">{{ t.costo|euro }}</b>
-    <div class="muto" style="margin-top:6px">Margine</div><b id="t-margine" class="{{ 'pos' if t.margine >= 0 else 'neg' }}">{{ t.margine|euro }}{% if t.margine_pct is not none %} ({{ t.margine_pct|num(1) }}%){% endif %}</b>
+    <div class="muto" style="margin-top:6px">Margine</div><b id="t-margine" class="{{ 'muto' if t.margine is none else 'pos' if t.margine >= 0 else 'neg' }}">{% if t.margine is none %}– manca il costo{% else %}{{ t.margine|euro }}{% if t.margine_pct is not none %} ({{ t.margine_pct|num(1) }}%){% endif %}{% endif %}</b>
   </div>
   {% if t.senza_costo or t.senza_prezzo %}<p class="msg avviso" style="margin-top:10px;font-size:13px">{% if t.senza_costo %}{{ t.senza_costo }} {{ 'voce' if t.senza_costo == 1 else 'voci' }} senza costo{% endif %}{% if t.senza_costo and t.senza_prezzo %} · {% endif %}{% if t.senza_prezzo %}{{ t.senza_prezzo }} senza prezzo{% endif %}: margine e totale sono parziali.</p>{% endif %}
   <button name="azione" value="salva" style="width:100%;margin-top:12px">Salva</button>
@@ -165,6 +165,7 @@
     document.getElementById('t-imp').textContent = euro(imp); document.getElementById('t-iva').textContent = euro(iva);
     document.getElementById('t-tot').textContent = euro(imp + iva); document.getElementById('t-costo').textContent = euro(costo);
     var m = imp - costo, tm = document.getElementById('t-margine');
+    if (!costo) { tm.textContent = '– manca il costo'; tm.className = 'muto'; return; }
     tm.textContent = euro(m) + (imp ? ' (' + (m / imp * 100).toLocaleString('it-IT', {maximumFractionDigits:1}) + '%)' : '');
     tm.className = m >= 0 ? 'pos' : 'neg';
   }

@@ -277,7 +277,9 @@ def totali(conn, pid: int) -> dict:
     margine = cent(imponibile - costo)
     return {"per_tipo": per_tipo, "costo": costo, "subtotale": subtotale, "sconto": sconto,
             "imponibile": imponibile, "iva": iva, "totale": cent(imponibile + iva),
-            "margine": margine, "margine_pct": (margine / imponibile * 100) if imponibile else None,
+            # senza nessun costo il margine sarebbe il 100%: non e' un dato, e' un costo mancante
+            "margine": margine if costo else None,
+            "margine_pct": (margine / imponibile * 100) if imponibile and costo else None,
             "ricarico_medio": ((subtotale / costo - 1) * 100) if costo else None,
             "senza_costo": senza_costo, "senza_prezzo": senza_prezzo, "n": len(rr),
             "scade_il": (date.fromisoformat(p["data"]) + timedelta(days=p["validita_giorni"] or 0)).isoformat()}
