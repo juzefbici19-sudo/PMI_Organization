@@ -6,7 +6,7 @@ from importlib import import_module
 
 MODULI = [          # nell'ordine del menu
     "riepilogo", "bilancio", "fatture", "clienti", "dipendenti", "articoli", "fornitori",
-    "magazzino", "preventivi", "commesse", "importa", "impostazioni",
+    "magazzino", "preventivi", "commesse", "importa", "impostazioni", "cataloghi", "configuratore",
 ]
 
 

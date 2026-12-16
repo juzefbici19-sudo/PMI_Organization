@@ -25,6 +25,11 @@
   <div class="piede"><form method="dialog"><button class="secondario">Annulla</button></form>
     <form method="post"><button name="azione" value="elimina" style="background:var(--rosso);border-color:var(--rosso)">Elimina</button></form></div>
 </dialog>
+<div class="card">
+  <h2>Cataloghi</h2>
+  {% if cataloghi %}<p>{% for k in cataloghi %}<a href="{{ url_for('catalogo', cid=k.id) }}">{{ k.nome }}{{ ' ' ~ (k.versione or k.anno) if (k.versione or k.anno) }}</a>{% if not k.attivo %} <span class="etichetta">disattivato</span>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</p>{% else %}<p class="muto">Nessun catalogo per questo fornitore.</p>{% endif %}
+  <p class="muto" style="font-size:13px;margin-bottom:0"><a href="{{ url_for('cataloghi', fornitore=fo.id) }}">Gestisci o carica un catalogo →</a></p>
+</div>
 <div class="card" style="border-color:#1f4e79">
   <h2>Aumenta il listino</h2>
   <form class="riga" method="post">

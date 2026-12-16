@@ -9,6 +9,7 @@ from .. import archivio_db as adb
 from .. import delta
 from .. import rete
 from .. import preventivi as pv
+from .. import configuratore as cf
 from .. import fatture as fa
 from .. import gestione as ge
 from .. import storico as st
@@ -172,6 +173,7 @@ def registra(app, h):
                                n_copie=fa.impostazione(c, "copie_automatiche", "14"),
                                RETE=_info_rete(c) if sezione == "rete" else None,
                                SEZIONI=SEZIONI_IMPOSTAZIONI,
+                               CONFIGURATORE=[(k, e, fa.impostazione(c, k, d), a) for k, e, d, a in cf.IMPOSTAZIONI],
                                logo_personale=bool(_logo_file() and _logo_file().exists()),
                                cartelle=_cartelle_sistema(),
                                uso_aliquote={r[0]: r[1] for r in c.execute(

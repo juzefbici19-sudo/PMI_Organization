@@ -90,4 +90,6 @@ def registra(app, h):
         return render_template("fornitore.html", fo=fo, prodotti=prodotti, gruppo=gruppo, gruppi=gruppi_f,
                                anche=_stessa_ditta(c, "clienti", fo), omonimi=m.fornitori_omonimi(c, fo["nome"], fid),
                                anteprima=anteprima, aumenti=aumenti,
-                               da_eliminare=m.anteprima_elimina_fornitore(c, fid))
+                               da_eliminare=m.anteprima_elimina_fornitore(c, fid),
+                               cataloghi=c.execute("SELECT id, nome, versione, anno, attivo FROM cataloghi "
+                                                   "WHERE fornitore_id = ? ORDER BY attivo DESC, nome", (fid,)).fetchall())

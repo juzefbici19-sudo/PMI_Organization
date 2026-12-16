@@ -39,11 +39,46 @@
       <label style="flex:2;min-width:220px">Indirizzo del cantiere<input name="indirizzo" value="{{ p.indirizzo or '' }}"></label>
       <label>Data<input type="date" name="data" value="{{ p.data }}"></label>
       <label>Validità (giorni)<input name="validita_giorni" value="{{ p.validita_giorni }}" inputmode="numeric" style="width:80px"></label>
+      <label title="Per il controllo dell'Uw dei serramenti (detrazioni fiscali)">Zona climatica<select name="zona_climatica"><option value="">–</option>{% for z, lim in ZONE.items() %}<option value="{{ z }}" {{ 'selected' if z == p.zona_climatica }}>{{ z }} (Uw ≤ {{ lim|num(2) }})</option>{% endfor %}</select></label>
     </div>
   </div>
 
+  <div class="card" id="serramenti">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2 style="margin:0">Serramenti</h2>
+      <div class="azioni-pv">
+        <a class="bottone" href="{{ url_for('posizione_nuova', pid=p.id) }}">+ Serramento</a>
+        <a class="bottone secondario" href="{{ url_for('posizione_nuova', pid=p.id, modalita='rivendita') }}">+ In rivendita</a>
+      </div>
+    </div>
+    {% if posizioni %}
+    <table style="margin-top:10px"><thead><tr><th></th><th>Serramento</th><th class="n">Q.tà</th><th class="n">Prezzo cad.</th><th class="n">Posa cad.</th><th class="n">Totale</th><th class="n">Uw</th><th></th></tr></thead><tbody>
+    {% for r, calc in posizioni %}<tr>
+      <td style="width:76px"><a href="{{ url_for('posizione', pid=p.id, pos_id=r.id) }}">{{ disegno_serramento(calc, 70, 84)|safe }}</a></td>
+      <td><a href="{{ url_for('posizione', pid=p.id, pos_id=r.id) }}"><b>{{ r.nome }}</b></a>
+        <div class="muto" style="font-size:13px">{% if r.modalita == 'rivendita' %}Rivendita · {{ r.descrizione or r.codice_fornitore or '' }}{% else %}{{ r.serie or '' }} · {{ r.tipologia or '' }}{% endif %}
+          · {{ r.larghezza_mm|num(0) }} × {{ r.altezza_mm|num(0) }}{{ ' punta lunga' if r.tipo_misura == 'punta_lunga' }}{{ ' · posa' if r.posa }}</div>
+        {% if r.avvisi %}<div style="font-size:12px;color:#a35b00">⚠ {{ r.avvisi }} avvis{{ 'o' if r.avvisi == 1 else 'i' }}: apri per vederl{{ 'o' if r.avvisi == 1 else 'i' }}</div>{% endif %}</td>
+      <td class="n">{{ r.quantita }}</td><td class="n">{{ r.prezzo_unitario|euro }}</td><td class="n">{{ r.prezzo_posa|euro if r.posa else '–' }}</td>
+      <td class="n"><b>{{ (((r.prezzo_unitario or 0) + (r.prezzo_posa or 0)) * r.quantita)|euro }}</b></td>
+      {% set uw = calc.uw.uw if calc and calc.uw else none %}
+      <td class="n">{% if uw is not none %}<span class="{{ 'neg' if p.zona_climatica and uw > ZONE[p.zona_climatica] }}" title="{{ 'Sopra il limite della zona ' ~ p.zona_climatica if p.zona_climatica and uw > ZONE[p.zona_climatica] else '' }}">{{ uw|num(2) }}</span>{% else %}–{% endif %}</td>
+      <td style="white-space:nowrap"><button form="form-serr" name="azione" value="su" formaction="{{ url_for('posizioni_azioni', pid=p.id) }}?pos_id={{ r.id }}" class="link" title="Su" {{ 'disabled' if loop.first }}>▲</button>
+        <button form="form-serr" name="azione" value="giu" formaction="{{ url_for('posizioni_azioni', pid=p.id) }}?pos_id={{ r.id }}" class="link" title="Giù" {{ 'disabled' if loop.last }}>▼</button></td>
+    </tr>{% endfor %}
+    </tbody></table>
+    <div class="azioni-pv" style="margin-top:10px">
+      <button form="form-serr" name="azione" value="ricalcola" class="secondario" title="Ricalcola tutti con i prezzi e il catalogo di oggi">Ricalcola tutti</button>
+      <a class="bottone secondario" href="{{ url_for('preventivo_taglio', pid=p.id) }}" target="_blank" rel="noopener">Lista di taglio</a>
+      <a class="bottone secondario" href="{{ url_for('preventivo_vetri', pid=p.id) }}" target="_blank" rel="noopener">Ordine vetri</a>
+      {% if posizioni|selectattr('0.modalita', 'equalto', 'rivendita')|list %}<a class="bottone secondario" href="{{ url_for('preventivo_rivendita', pid=p.id) }}" target="_blank" rel="noopener">Ordini rivendita</a>{% endif %}
+    </div>
+    {% if tpos.da_calcolare %}<p class="msg avviso" style="margin-top:8px">{{ tpos.da_calcolare }} serramenti non calcolati: aprili e salvali.</p>{% endif %}
+    {% else %}<p class="muto" style="margin-top:8px">Nessun serramento. Con "+ Serramento" scegli serie e tipologia del catalogo, misure e ante: distinta, prezzo, disegno e Uw si calcolano da soli.</p>{% endif %}
+  </div>
+
   <div class="card" id="righe">
-    <h2>Voci del preventivo</h2>
+    <h2>{{ 'Altre voci' if posizioni else 'Voci del preventivo' }}</h2>
     <table class="righe-pv"><thead><tr><th>Tipo</th><th>Descrizione</th><th class="n">Q.tà</th><th>UM</th><th class="n">Costo unit.</th><th class="n">Prezzo unit.</th><th class="n">Importo</th><th class="n">Ricarico</th><th></th></tr></thead><tbody>
     {% for r in righe %}<tr data-riga>
       <td><input type="hidden" name="r_id" value="{{ r.id }}"><select name="r_tipo_{{ r.id }}">{% for k, n in TIPI %}<option value="{{ k }}" {{ 'selected' if k == r.tipo }}>{{ n.split(' ')[0] }}</option>{% endfor %}</select></td>
@@ -119,6 +154,7 @@
   <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--bordo)">
     <div class="muto">Costo per noi</div><b id="t-costo">{{ t.costo|euro }}</b>
     <div class="muto" style="margin-top:6px">Margine</div><b id="t-margine" class="{{ 'muto' if t.margine is none else 'pos' if t.margine >= 0 else 'neg' }}">{% if t.margine is none %}– manca il costo{% else %}{{ t.margine|euro }}{% if t.margine_pct is not none %} ({{ t.margine_pct|num(1) }}%){% endif %}{% endif %}</b>
+    {% if t.spese_generali %}<div class="muto" style="margin-top:6px;font-size:13px">Spese generali dei serramenti {{ t.spese_generali|euro }} · utile stimato <b>{{ t.utile|euro if t.utile is not none else '–' }}</b></div>{% endif %}
   </div>
   {% if t.senza_costo or t.senza_prezzo %}<p class="msg avviso" style="margin-top:10px;font-size:13px">{% if t.senza_costo %}{{ t.senza_costo }} {{ 'voce' if t.senza_costo == 1 else 'voci' }} senza costo{% endif %}{% if t.senza_costo and t.senza_prezzo %} · {% endif %}{% if t.senza_prezzo %}{{ t.senza_prezzo }} senza prezzo{% endif %}: margine e totale sono parziali.</p>{% endif %}
   <button name="azione" value="salva" style="width:100%;margin-top:12px">Salva</button>
@@ -134,6 +170,7 @@
 </div>
 </div>
 </form>
+<form method="post" id="form-serr" action="{{ url_for('posizioni_azioni', pid=p.id) }}"></form>
 <dialog id="conf-elimina" style="border:0;border-radius:12px;padding:22px;max-width:440px">
   <h2 style="margin-top:0">Eliminare il preventivo {{ p.numero }}?</h2>
   <p>Vengono tolte anche le sue {{ t.n }} voci. La commessa collegata non cambia.</p>
@@ -148,8 +185,9 @@
   function num(v){ v = (v || '').toString().trim(); if (!v) return null; if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); var n = parseFloat(v); return isNaN(n) ? null : n; }
   function euro(n){ var neg = n < 0, p = Math.abs(n).toFixed(2).split('.');
     return '€ ' + (neg ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1]; }
+  var POS_SUB = {{ (tpos.materiale.prezzo + tpos.lavorazione.prezzo + tpos.posa.prezzo)|round(2) }}, POS_COSTO = {{ (tpos.materiale.costo + tpos.lavorazione.costo + tpos.posa.costo)|round(2) }};
   function ricalcola(){
-    var sub = 0, costo = 0;
+    var sub = POS_SUB, costo = POS_COSTO;
     f.querySelectorAll('tr[data-riga]').forEach(function(tr){
       var del = tr.querySelector('[data-del]').checked; tr.classList.toggle('da-eliminare', del);
       var q = num(tr.querySelector('[data-q]').value) || 0, c = num(tr.querySelector('[data-costo]').value), p = num(tr.querySelector('[data-prezzo]').value);

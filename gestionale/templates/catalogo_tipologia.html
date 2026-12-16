@@ -1,0 +1,68 @@
+{% extends "base.html" %}{% block titolo %}{{ sc.nome }} · {{ se.nome }}{% endblock %}
+{% block corpo %}
+<style>
+  .dist td { vertical-align:middle; padding:3px 4px; } .dist input, .dist select { padding:3px 5px; font-size:12.5px; }
+  .dist input.f { width:92px; font-family:ui-monospace, Consolas, monospace; } .dist input.c { width:96px; } .dist input.d { min-width:170px; }
+  .dist tr.ver td { background:#fff8e1; } .dist tr.nuova td { background:#f4f8fd; }
+</style>
+<p><a href="{{ url_for('catalogo', cid=se.catalogo_id) }}#serie-{{ se.id }}">← {{ se.catalogo }} · serie {{ se.nome }}</a></p>
+<h1 style="margin-bottom:4px">{{ sc.nome }} {% if sc.verificato %}<span class="etichetta" style="background:#e5f5ea;color:#1e6b35">✓ confermata</span>{% endif %}{% if not sc.attivo %} <span class="etichetta">disattivata</span>{% endif %}</h1>
+<p class="muto" style="margin-top:0">{{ sc.n_ante }} ant{{ 'a' if sc.n_ante == 1 else 'e' }} · apertura {{ sc.apertura }}{% if sc.ferramenta %} · {{ FERRAMENTE.get(sc.ferramenta) }}{% endif %}{% if sc.pagina %} · catalogo pagine {{ sc.pagina }}{% endif %}</p>
+{% if sc.note %}<p class="msg avviso">{{ sc.note }}</p>{% endif %}
+{% if errori %}<div class="msg avviso">Da sistemare: <ul style="margin:4px 0 0">{% for e in errori %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<div class="card">
+  <h2>Distinta di taglio</h2>
+  <p class="muto" style="font-size:13px">Formule come nel catalogo, con le misure di luce: {% for k, n in VARIABILI_BASE.items() %}<b>{{ k }}</b> {{ n|lower }}{{ ', ' if not loop.last }}{% endfor %}{% for k, v in variabili.items() %}, <b>{{ k }}</b> {{ v.descrizione|lower }} (predefinito {{ v.predefinito }}){% endfor %}. Esempi: H+44, L/2-24,5, 2L+3H. Le tolleranze delle ante e i +{{ se.extra_fermavetro_45|num(0) }} mm dei fermavetri a 45° si aggiungono da soli (parametri della serie). Righe gialle = da verificare sul catalogo.</p>
+  <form method="post">
+  <table class="dist"><thead><tr><th>Tipo</th><th>Gruppo</th><th>V/O</th><th>Descrizione</th><th>Codice</th><th>Scelto da</th><th>Pezzi</th><th>Misura</th><th>Misura 2</th><th>Angolo</th><th>Parte</th><th>Solo se</th><th>⚠</th><th>Nota</th><th></th></tr></thead><tbody>
+  {% for r in righe %}<tr class="{{ 'ver' if r.da_verificare }}">
+    <td><input type="hidden" name="r_id" value="{{ r.id }}"><select name="r_tipo_{{ r.id }}">{% for k, n in TIPI_RIGA.items() %}<option value="{{ k }}" {{ 'selected' if k == r.tipo }}>{{ n }}</option>{% endfor %}</select></td>
+    <td><select name="r_gruppo_{{ r.id }}">{% for k, n in GRUPPI_RIGA.items() %}<option value="{{ k }}" {{ 'selected' if k == r.gruppo }}>{{ n }}</option>{% endfor %}</select></td>
+    <td><select name="r_dir_{{ r.id }}"><option value=""></option><option value="V" {{ 'selected' if r.direzione == 'V' }}>V</option><option value="O" {{ 'selected' if r.direzione == 'O' }}>O</option></select></td>
+    <td><input class="d" name="r_desc_{{ r.id }}" value="{{ r.descrizione }}"></td>
+    <td><input class="c" name="r_codice_{{ r.id }}" value="{{ r.codice or '' }}" list="elenco-articoli" placeholder="{{ 'dal vetro' if r.variante in VARIANTI else 'da indicare' }}"></td>
+    <td><select name="r_var_{{ r.id }}"><option value="">codice</option>{% for k, n in VARIANTI.items() %}<option value="{{ k }}" {{ 'selected' if k == r.variante }}>{{ n }}</option>{% endfor %}{% for k, n in APERTURE.items() %}<option value="{{ k }}" {{ 'selected' if k == r.variante }}>kit {{ n|lower }}</option>{% endfor %}</select></td>
+    <td><input class="f" name="r_pezzi_{{ r.id }}" value="{{ r.pezzi }}" style="width:62px"></td>
+    <td><input class="f" name="r_misura_{{ r.id }}" value="{{ r.misura or '' }}"></td>
+    <td><input class="f" name="r_misura2_{{ r.id }}" value="{{ r.misura2 or '' }}"></td>
+    <td><input name="r_angolo_{{ r.id }}" value="{{ r.angolo or '' }}" style="width:42px"></td>
+    <td><select name="r_parte_{{ r.id }}"><option value=""></option><option value="sup" {{ 'selected' if r.parte == 'sup' }}>sup</option><option value="inf" {{ 'selected' if r.parte == 'inf' }}>inf</option></select></td>
+    <td><select name="r_cond_{{ r.id }}">{% for k, n in CONDIZIONI.items() %}<option value="{{ k }}" {{ 'selected' if k == (r.condizione or '') }}>{{ n }}</option>{% endfor %}</select></td>
+    <td><input type="checkbox" name="r_ver_{{ r.id }}" value="1" {{ 'checked' if r.da_verificare }} style="width:auto"></td>
+    <td><input name="r_nota_{{ r.id }}" value="{{ r.nota or '' }}" title="{{ r.nota or '' }}" style="min-width:140px"></td>
+    <td><label style="flex-direction:row;gap:3px;font-size:12px"><input type="checkbox" name="r_del_{{ r.id }}" value="1" style="width:auto">togli</label></td>
+  </tr>{% endfor %}
+  <tr class="nuova"><td><select name="n_tipo">{% for k, n in TIPI_RIGA.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></td>
+    <td><select name="n_gruppo">{% for k, n in GRUPPI_RIGA.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></td><td></td>
+    <td><input class="d" name="n_desc" placeholder="descrizione"></td><td><input class="c" name="n_codice" list="elenco-articoli"></td><td></td>
+    <td><input class="f" name="n_pezzi" value="1" style="width:62px"></td><td><input class="f" name="n_misura"></td>
+    <td colspan="7"><button name="azione" value="aggiungi" class="secondario" style="padding:4px 10px">+ Aggiungi riga</button></td></tr>
+  </tbody></table>
+  <datalist id="elenco-articoli">{% for a in articoli %}<option value="{{ a.codice }}">{{ a.descrizione }}</option>{% endfor %}</datalist>
+  <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+    <button name="azione" value="salva">Salva la distinta</button>
+    {% if not sc.verificato %}<button name="azione" value="conferma" class="secondario" data-conferma="Confermi di aver controllato tutte le righe sul catalogo? I ⚠ vengono tolti.">Ho controllato tutto sul catalogo: conferma</button>{% endif %}
+    {% if sc.attivo %}<button name="azione" value="disattiva" class="link">disattiva la tipologia</button>{% else %}<button name="azione" value="riattiva" class="link">riattiva la tipologia</button>{% endif %}
+  </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Prova del calcolo</h2>
+  <form class="riga" method="get">
+    <label>L luce (mm)<input name="L" value="{{ L|num(1) }}" style="width:90px"></label>
+    <label>H luce (mm)<input name="H" value="{{ H|num(1) }}" style="width:90px"></label>
+    <button class="secondario">Calcola</button>
+  </form>
+  {% if errore_prova %}<p class="msg errore">{{ errore_prova }}</p>{% endif %}
+  {% if prova %}
+  <table style="margin-top:10px"><thead><tr><th>Riga</th><th>Codice</th><th class="n">Pezzi</th><th class="n">Misura (mm)</th><th>Angolo</th><th>Avvisi</th></tr></thead><tbody>
+  {% for r in prova.righe %}<tr class="{{ 'ver' if r.da_verificare }}"><td>{{ r.descrizione }}</td><td>{{ r.codice or '–' }}</td><td class="n">{{ r.pezzi|num(2) }}</td>
+    <td class="n">{% if r.tipo == 'vetro' %}{{ r.misura|num(1) }} × {{ r.misura2|num(1) }}{% elif r.misura is not none %}{{ r.misura|num(1) }}{% endif %}</td>
+    <td>{{ r.angolo ~ '°' if r.angolo else '' }}</td><td class="muto" style="font-size:12px">{{ r.avvisi|join(', ') }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="muto" style="font-size:13px">Ante: {% for a in prova.ante %}{{ APERTURE.get(a.apertura) }}{{ ', ' if not loop.last }}{% endfor %} (nel preventivo si scelgono per ogni serramento).</p>
+  {% endif %}
+</div>
+{% endblock %}

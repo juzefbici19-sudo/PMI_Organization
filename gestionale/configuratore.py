@@ -394,7 +394,7 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
                 "descrizione": nome, "articolo_id": aid, "codice": None, "pezzi": round(n, 3), "misura": misura,
                 "misura2": misura2, "angolo": angolo, "parte": r["parte"], "variante": r["variante"],
                 "modificata": modificata, "da_verificare": bool(r["da_verificare"]), "nota": r["nota"],
-                "avvisi": []}
+                "um": None, "quantita": None, "kg": 0, "costo": None, "prezzo": None, "avvisi": []}
         a = art(aid)
         if a is not None:
             riga["codice"] = a["codice"]
@@ -462,7 +462,7 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
             sub = {**riga, "riga_id": riga["riga_id"], "tipo": "accessorio",
                    "descrizione": f"{k['nome']}: {rk['descrizione'] or (a['descrizione'] if a else '')}".strip(),
                    "articolo_id": rk["articolo_id"], "codice": a["codice"] if a else None, "um": "pz",
-                   "quantita": round(riga["pezzi"] * (rk["quantita"] or 1), 3), "avvisi": []}
+                   "quantita": round(riga["pezzi"] * (rk["quantita"] or 1), 3), "avvisi": [], "da_kit": True}
             if a is None:
                 sub["avvisi"].append("manca l'articolo: indica il codice")
             _valorizza(sub, a, prezzo)
@@ -588,7 +588,8 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
            "anta_l": anta_l, "anta_h": anta_h, "peso_anta": round(peso_anta, 1),
            "peso": round(kg_profili + kg_vetri, 1), "kg_profili": round(kg_profili, 2),
            "superficie_m2": round(superficie, 3), "uw": uw, "ore_produzione": round(ore, 2),
-           "costi": {k: cent(v) for k, v in gruppi.items()}, "avvisi": avvisi, "controlli": controlli}
+           "costi": {k: cent(v) for k, v in gruppi.items()}, "accessori": extra, "avvisi": avvisi,
+           "controlli": controlli}
     _prezzi_finali(out, pos, imp, materiali, lavorazione, q)
     return out
 
@@ -661,7 +662,7 @@ def _calcola_rivendita(conn, pos: dict, imp: dict, q: int, zona: str | None) -> 
            "superficie_m2": round(L * H / 1e6, 3) if L and H else None,
            "uw": {"uw": uw, "fonte": "dichiarato dal produttore"} if uw is not None else {},
            "peso": fo.numero(scheda.get("peso")), "ore_produzione": ore,
-           "costi": {"acquisto": cent(costo or 0), "extra": cent(costo_extra)}, "avvisi": avvisi,
+           "costi": {"acquisto": cent(costo or 0), "extra": cent(costo_extra)}, "accessori": extra, "avvisi": avvisi,
            "controlli": controlli}
     _prezzi_finali(out, pos, imp, (costo or 0) + costo_extra, ore * imp["conf_costo_orario_produzione"], q)
     return out

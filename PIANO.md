@@ -49,6 +49,14 @@ Stato aggiornato al 16/12/2026.
   - **Codice**: pagine divise in moduli per area, nuovi test dei flussi completi (119 test).
   - **Interfaccia**: Impostazioni divise in Azienda / Contabilità / Dati / Sistema; nessuna pagina più larga dello schermo; "Carica esempio" solo a tabella vuota; codice morto tolto.
 - **Fatture PDF con colonna SC/MG** (es. Prima Ferramenta): righe con sconto %, codici con spazi e dati tecnici esclusi dalla descrizione.
+- **Configuratore serramenti, prima fase** (16/12/2026, ramo `claude/project-thread-thwcg4`):
+  - **Cataloghi dei fornitori** (menu Cataloghi, e nella scheda del fornitore): uno o più per fornitore, si disattivano e non si cancellano; serie con parametri (Uf, aletta, tolleranze, spessore vetro, limiti dell'anta), tipologie con la distinta a formule (L, H, N, variabili come Hm e Ht), fermavetri per spessore del vetro, vetri (Ug, Rw, kg/m², minimo per lastra), colori con sovrapprezzo (%, €/kg, €/m²), kit di ferramenta per apertura e altezza (camera europea Giesse o nastro pista 16 Roto). Gli articoli del catalogo vanno nell'unica anagrafica Articoli, senza doppioni. Modello Excel per caricarli e catalogo PE75TT HI già incluso.
+  - **Serramento nel preventivo**: misure di luce o punta lunga, ante con apertura e lato cerniere, vetro, fermavetro (predefinito per 23 mm, si cambia), colori interno ed esterno, maniglia a 40 cm (si cambia), posa, voci in più; anteprima con disegno, prezzo, Uw e avvisi mentre si scrive. Distinta correggibile a mano (riga segnata "modificata a mano", si ripristina) e prezzo a mano per articolo.
+  - **Prezzi**: ultimo prezzo di fattura (o medio), altrimenti listino o catalogo; il prezzo a mano vince; fonte e data sempre visibili, ⚠ se manca o ha più di 6 mesi. Prezzo = (materiali + lavorazione) × spese generali × ricarico; ore, costi orari e percentuali in Impostazioni › Configuratore.
+  - **Barre**: ottimizzazione dei tagli (lama, intestatura su uno o due lati), avanzi da 80 cm in su tornano in magazzino come spezzoni e non si pagano; lista di taglio stampabile con "Registra il taglio"; pagina Spezzoni nel Magazzino.
+  - **PDF per il cliente**: per ogni serramento disegno visto dall'interno con i simboli d'apertura e le quote, materiale, sistema, vetro, colori, superficie, peso, Uw (UNI EN ISO 10077-1), Rw, posa e prezzo; nota Ecobonus con il limite di Uw della zona climatica. Costi e margini solo all'interno.
+  - **Rivendita**: serramento comprato finito, con prezzo d'acquisto, scheda tecnica e ricarico; ordini di rivendita per fornitore. Ordine dei vetri per il preventivo.
+  - Materiale dei serramenti nell'impegno di magazzino del preventivo; spese generali e utile stimato nei totali.
 
 ## Da valutare
 
@@ -78,11 +86,11 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 3. **Fatture, prossimi passi**: invio delle fatture di vendita allo SdI (oggi si importano quelle già emesse), lettura di PDF con layout diversi.
 4. **Certificazioni**: archivio dei documenti consegnati al cliente per commessa (DoP, etichette CE, conformità energetica, asseverazioni, verbale di posa, manuale) e certificazioni aziendali con scadenza.
 6. **Clienti e fornitori**: anagrafiche complete (oggi si creano dalle fatture).
-7. **Preventivi come configuratore di prodotti** (richiesto il 15/12/2026)
-   - Prodotti pronti (finestra, porta da definire, altro) dove si inseriscono le misure e le caratteristiche.
-   - Vendita a pacchetto o rivendita: "Finestra X" senza il dettaglio dei materiali.
-   - Accessori opzionali come parte del prodotto (da capire se compaiono nel preventivo).
-   - Il PDF stampa misure e caratteristiche di ogni prodotto.
+7. **Configuratore serramenti** (richiesto il 15/12/2026): prima fase fatta il 16/12/2026 (vedi Fatto).
+   - **Dati da completare nel catalogo PE75TT HI** (lasciati vuoti apposta): codice del fermavetro per il vetro da 23 mm, regola di taglio dell'asta (dipende dall'altezza della finestra e della maniglia), codici e prezzi dei kit Giesse e Roto, prezzi di vetri e accessori, peso al metro del PR75102.
+   - **Righe da verificare sul catalogo (⚠)**: vetri della 3 ante, tappi della 3 ante, vetro inferiore e guarnizioni della portafinestra, cerniere di 3 ante e portafinestra, accessori della pista 16.
+   - **Fase 2**: fissi, montanti e traversi intermedi, scorrevoli, porte; lettura dei cataloghi PDF; tipologie personalizzate salvate dall'editor.
+   - **Dopo**: consuntivo della commessa dal preventivo, DoP e etichetta CE dai dati del serramento, versioni del preventivo, rilievo da telefono, etichette con QR.
 8. **Materiali dei lavori e distinta materiali** (richiesto il 15/12/2026)
    - Gestione dei materiali per lavoro/commessa (previsti, usati, scaricati dal magazzino).
    - Distinta materiali generata dal prodotto o dal lavoro, quando serve.
@@ -94,11 +102,11 @@ Ho guardato i gestionali del settore (Infissi360, Window Designer e FeneVision d
 
 | Funzione | Da noi oggi | Priorità | Proposta |
 |----------|-------------|----------|----------|
-| **Preventivo a configuratore** (tipologia, misure, apertura, vetro, colore, accessori, prezzo calcolato) | Preventivo a righe libere | **Alta** | È il punto 7 del piano. Si parte con poche tipologie (finestra 1 e 2 ante, portafinestra, scorrevole, porta) e listini a misura (€/m², minimo fatturabile, maggiorazioni). Il disegno grafico dopo. |
+| **Preventivo a configuratore** (tipologia, misure, apertura, vetro, colore, accessori, prezzo calcolato) | Prima fase fatta (16/12/2026) | **Alta** | È il punto 7 del piano. Si parte con poche tipologie (finestra 1 e 2 ante, portafinestra, scorrevole, porta) e listini a misura (€/m², minimo fatturabile, maggiorazioni). Il disegno grafico dopo. |
 | **IVA 10% / 22% con i beni significativi** (serramenti nella manutenzione) | Una sola aliquota per preventivo | **Alta** | È la V2. Il calcolo è fisso per legge: il bene significativo va al 10% fino alla parte che non supera il resto dei lavori, la parte in più al 22%; il valore del bene va scritto in fattura. Pochi campi, molto utile su ogni preventivo di sostituzione. |
 | **Pratica detrazioni** (Bonus casa / Ecobonus: Uw prima e dopo, zona climatica, comunicazione ENEA entro 90 giorni dalla fine lavori) | Niente | **Alta** | Scheda "Detrazione" nella commessa: tipo di bonus, Uw, data fine lavori, scadenza ENEA con avviso in "Da tenere d'occhio", documenti da dare al cliente (fattura con dicitura, scheda tecnica, asseverazione se serve). Le aliquote cambiano ogni anno: le teniamo come le aliquote IVA, con le date. |
 | **Marcatura CE e DoP** (EN 14351-1: DoP, etichetta CE, manuale d'uso e manutenzione per commessa) | Niente | Media | È il punto 4 del piano (Certificazioni): archivio per commessa e DoP generata dai dati del prodotto del configuratore. |
-| **Distinta e ottimizzazione dei tagli** (barre da 6,5 m, sfrido) | Distinta importata dal PDF, niente tagli | Media | Dopo il configuratore: dalla distinta dei profili, piano di taglio per barra con lo sfrido, e fabbisogno di barre per l'ordine. |
+| **Distinta e ottimizzazione dei tagli** (barre da 6,5 m, sfrido) | Fatta col configuratore (16/12/2026) | Media | Dopo il configuratore: dalla distinta dei profili, piano di taglio per barra con lo sfrido, e fabbisogno di barre per l'ordine. |
 | **Ordini a fornitore** (dal "da ordinare" a un ordine vero, con conferma e arrivo) | Excel "da ordinare" | Media | Ordine per fornitore con righe dal magazzino, stato (inviato, confermato, arrivato) e carico in magazzino all'arrivo, senza riscrivere nulla. |
 | **Agenda rilievi, produzione e pose** (squadre, date, cantiere) | Data di consegna sulla commessa | Media | Calendario settimanale delle commesse (rilievo, ordine materiale, produzione, posa) con la squadra; collegato alle ore dei dipendenti. |
 | **Assistenza dopo la vendita** (garanzia, interventi, regolazioni) | Niente | Bassa | Interventi legati alla commessa con data, problema, costo, e la garanzia che scade. |

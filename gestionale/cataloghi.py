@@ -400,6 +400,92 @@ def conferma_schema(conn, schema_id: int) -> None:
     conn.commit()
 
 
+def _id_articolo(conn, codice: str | None, obbligatorio: bool = True) -> int | None:
+    codice = (codice or "").strip()
+    if not codice:
+        if obbligatorio:
+            raise ValueError("Manca il codice dell'articolo.")
+        return None
+    r = conn.execute("SELECT id FROM articoli WHERE codice = ?", (codice,)).fetchone()
+    if r is None:
+        raise ValueError(f"L'articolo {codice} non esiste: crealo in Articoli o caricalo con il catalogo.")
+    return r["id"]
+
+
+def salva_varianti(conn, serie_id: int, righe_form: list[dict]) -> None:
+    """Fermavetri e guarnizioni del vetro della serie, con gli spessori del vetro (vuoti = solo scelta a mano)."""
+    with conn:
+        for r in righe_form:
+            if r.get("elimina") and r.get("id"):
+                conn.execute("DELETE FROM serie_varianti WHERE id = ? AND serie_id = ?", (r["id"], serie_id))
+                continue
+            if r.get("elimina") or not (r.get("codice") or "").strip():
+                continue
+            if r.get("tipo") not in VARIANTI:
+                raise ValueError("Tipo di variante non valido.")
+            sp_min, sp_max = fo.numero(r.get("sp_min")), fo.numero(r.get("sp_max"))
+            if (sp_min is None) != (sp_max is None) or (sp_min is not None and sp_min > sp_max):
+                raise ValueError(f"{r['codice']}: indica lo spessore minimo e massimo del vetro (o nessuno dei due).")
+            vals = (r["tipo"], _id_articolo(conn, r["codice"]), sp_min, sp_max, 1 if r.get("da_verificare") else 0,
+                    (r.get("nota") or "").strip() or None)
+            if r.get("id"):
+                conn.execute("UPDATE serie_varianti SET tipo = ?, articolo_id = ?, sp_min = ?, sp_max = ?, "
+                             "da_verificare = ?, nota = ? WHERE id = ? AND serie_id = ?", vals + (r["id"], serie_id))
+            else:
+                conn.execute("INSERT INTO serie_varianti (tipo, articolo_id, sp_min, sp_max, da_verificare, nota, "
+                             "serie_id) VALUES (?,?,?,?,?,?,?)", vals + (serie_id,))
+
+
+def salva_vetro(conn, dati: dict, catalogo_id: int | None = None) -> int:
+    """Scheda tecnica di un vetro (l'articolo esiste gia' o si crea, in m2)."""
+    codice = (dati.get("codice") or "").strip()
+    if not codice:
+        raise ValueError("Serve il codice del vetro.")
+    art = conn.execute("SELECT id FROM articoli WHERE codice = ?", (codice,)).fetchone()
+    with conn:
+        if art is None:
+            aid = conn.execute("INSERT INTO articoli (codice, descrizione, famiglia, um, fornitore_id) VALUES "
+                               "(?,?,?,?,?)", (codice, dati.get("composizione") or "", "riempimento", "m2",
+                                               dati.get("fornitore_id"))).lastrowid
+        else:
+            aid = art["id"]
+        vals = [dati.get("composizione") or None] + [fo.numero(dati.get(k)) for k in
+                                                     ("spessore_mm", "ug", "rw", "kg_m2", "psi")]
+        vals.append(fo.numero(dati.get("minimo_m2")) or 0)
+        conn.execute("INSERT INTO vetri (articolo_id, catalogo_id, composizione, spessore_mm, ug, rw, kg_m2, psi, "
+                     "minimo_m2) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(articolo_id) DO UPDATE SET "
+                     "catalogo_id = COALESCE(excluded.catalogo_id, catalogo_id), composizione = excluded.composizione, "
+                     "spessore_mm = excluded.spessore_mm, ug = excluded.ug, rw = excluded.rw, kg_m2 = excluded.kg_m2, "
+                     "psi = excluded.psi, minimo_m2 = excluded.minimo_m2", [aid, catalogo_id] + vals)
+    return aid
+
+
+def vetri_di(conn, catalogo_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT v.*, a.codice, a.descrizione FROM vetri v JOIN articoli a ON a.id = v.articolo_id "
+                        "WHERE v.catalogo_id = ? ORDER BY v.spessore_mm, a.codice", (catalogo_id,)).fetchall()
+
+
+def colori_di(conn, catalogo_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM colori WHERE catalogo_id = ? ORDER BY nome", (catalogo_id,)).fetchall()
+
+
+def salva_colore(conn, dati: dict, catalogo_id: int | None, colore_id: int | None = None) -> int:
+    if not (dati.get("codice") or "").strip() or not (dati.get("nome") or "").strip():
+        raise ValueError("Servono codice e nome del colore.")
+    if (dati.get("sovrapprezzo_tipo") or "pct") not in SOVRAPPREZZI:
+        raise ValueError("Tipo di sovrapprezzo non valido.")
+    vals = (dati["codice"].strip(), dati["nome"].strip(), dati.get("sovrapprezzo_tipo") or "pct",
+            fo.numero(dati.get("valore")) or 0)
+    with conn:
+        if colore_id:
+            conn.execute("UPDATE colori SET codice = ?, nome = ?, sovrapprezzo_tipo = ?, valore = ? WHERE id = ?",
+                         vals + (colore_id,))
+        else:
+            colore_id = conn.execute("INSERT INTO colori (codice, nome, sovrapprezzo_tipo, valore, catalogo_id) "
+                                     "VALUES (?,?,?,?,?)", vals + (catalogo_id,)).lastrowid
+    return colore_id
+
+
 def articolo_per_codice(conn, codice: str | None):
     if not codice:
         return None

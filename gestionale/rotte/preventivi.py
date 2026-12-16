@@ -6,6 +6,8 @@ from .. import preventivi_import as pimp
 from .. import preventivi as pv
 from .. import fatture as fa
 from .. import magazzino as mg
+from .. import cataloghi as ct
+from .. import configuratore as cf
 
 
 def registra(app, h):
@@ -119,7 +121,7 @@ def registra(app, h):
                         "indirizzo": f.get("indirizzo", "").strip() or None, "data": f.get("data") or p["data"],
                         "validita_giorni": int(f.get("validita_giorni") or 30), "sconto_pct": _num(f.get("sconto_pct"), 0),
                         "iva_pct": p["iva_pct"], "condizioni": f.get("condizioni") or None,
-                        "note": f.get("note") or None})
+                        "note": f.get("note") or None, "zona_climatica": f.get("zona_climatica") or None})
                     if f.get("aliquota_id"):
                         pv.imposta_aliquota(c, pid, int(f["aliquota_id"]))
                     if "impegna_presente" in f:
@@ -168,7 +170,9 @@ def registra(app, h):
             except (ValueError, KeyError) as e:
                 flash(f"Non salvato: {e}", "errore")
             return redirect(url_for("preventivo", pid=pid) + ("#righe" if azione in ("aggiungi", "ricarico", "distinta") else ""))
+        posizioni = [(r, cf.calcolo_salvato(r)) for r in cf.posizioni(c, pid)]
         return render_template("preventivo.html", p=p, righe=pv.righe(c, pid), t=pv.totali(c, pid),
+                               posizioni=posizioni, tpos=cf.totali_posizioni(c, pid), ZONE=cf.ZONE_UW,
                                verifica=mg.verifica_preventivo(c, pid),
                                STATI=pv.STATI, NOMI_STATI=pv.NOMI_STATI, TIPI=pv.TIPI, NOMI_TIPI=pv.NOMI_TIPI,
                                ALIQUOTE_IVA=_aliquote_per(c, p),
@@ -219,5 +223,8 @@ def registra(app, h):
         ditta = {k: fa.impostazione(c, k) for k, _ in fa.CAMPI_DITTA}
         rr = pv.righe(c, pid)
         gruppi = [(k, [r for r in rr if r["tipo"] == k]) for k, _ in pv.TIPI]
+        posizioni = [(r, cf.calcolo_salvato(r)) for r in cf.posizioni(c, pid)]
         return render_template("preventivo_stampa.html", p=p, gruppi=[x for x in gruppi if x[1]], t=pv.totali(c, pid),
+                               posizioni=posizioni, ZONE=cf.ZONE_UW, APERTURE=cf.APERTURE_ANTA,
+                               PRODOTTI=ct.PRODOTTI, MATERIALI=ct.MATERIALI,
                                DITTA=ditta, NOMI_TIPI=pv.NOMI_TIPI, dettaglio=request.args.get("dettaglio", "1") == "1")

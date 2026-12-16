@@ -220,6 +220,7 @@
     <a href="{{ url_for('dipendenti') }}" class="{{ 'attivo' if ep_nav.startswith('dipendent') or ep_nav=='busta' }}">Dipendenti</a>
     <a href="{{ url_for('articoli') }}" class="{{ 'attivo' if ep_nav.startswith('articol') }}">Articoli e prezzi</a>
     <a href="{{ url_for('fornitori') }}" class="{{ 'attivo' if ep_nav.startswith('fornitor') }}">Fornitori</a>
+    <a href="{{ url_for('cataloghi') }}" class="{{ 'attivo' if ep_nav.startswith('catalog') }}">Cataloghi</a>
     <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if ep_nav.startswith('magazzin') }}">Magazzino</a>
     <a href="{{ url_for('preventivi') }}" class="{{ 'attivo' if ep_nav.startswith('preventiv') }}">Preventivi</a>
     <a href="{{ url_for('commesse') }}" class="{{ 'attivo' if ep_nav.startswith('commess') }}">Commesse</a>
