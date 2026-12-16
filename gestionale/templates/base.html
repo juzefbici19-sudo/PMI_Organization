@@ -205,6 +205,7 @@
   .cerca-ris .vuoto, .cerca-piede { padding:10px 18px; color:#6b7a8c; font-size:13px; }
   .cerca-piede { border-top:1px solid var(--bordo); display:flex; justify-content:space-between; }
   @media (max-width:700px){ .cerca-piede span { display:none; } dialog.cerca { margin-top:12px; } }
+  button.pericolo { background:var(--rosso, #c62828); border-color:var(--rosso, #c62828); color:#fff; }
 </style>
 </head>
 <body>
@@ -446,6 +447,29 @@ document.addEventListener('click', function(e){
       t = setTimeout(function(){ f.submit(); }, e.target.type === 'date' ? 800 : 0); });
   });
   window.addEventListener('popstate', function(e){ if (document.querySelector('form[data-auto]')) location.reload(); });
+})();
+</script>
+<dialog class="popup" id="dlg-conferma" style="max-width:460px">
+  <div class="corpo" style="padding:20px 22px;font-size:15px" id="conferma-testo"></div>
+  <div class="piede"><button type="button" class="secondario" id="conferma-no">Annulla</button><button type="button" id="conferma-si">Conferma</button></div>
+</dialog>
+<script>
+/* Conferme uguali in tutto il gestionale: data-conferma="domanda" su un form o sul pulsante che lo invia. */
+(function(){
+  var dlg = document.getElementById('dlg-conferma'), testo = document.getElementById('conferma-testo'),
+      si = document.getElementById('conferma-si'), no = document.getElementById('conferma-no'), attesa = null;
+  document.addEventListener('submit', function(e){
+    var f = e.target, b = e.submitter, msg = (b && b.dataset.conferma) || f.dataset.conferma;
+    if (!msg || f._confermato) { f._confermato = false; return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    attesa = {f: f, b: b}; testo.textContent = msg;
+    var verbo = {Eliminare: 'Elimina', Togliere: 'Togli'}[msg.split(/[ ?]/)[0]];
+    si.textContent = verbo || 'Conferma'; si.className = verbo ? 'pericolo' : '';
+    dlg.showModal(); no.focus();
+  }, true);
+  si.addEventListener('click', function(){ dlg.close(); if (!attesa) return; attesa.f._confermato = true;
+    if (attesa.b) attesa.f.requestSubmit(attesa.b); else attesa.f.requestSubmit(); attesa = null; });
+  no.addEventListener('click', function(){ dlg.close(); attesa = null; });
 })();
 </script>
 <dialog class="cerca" id="dlg-cerca" aria-label="Cerca">

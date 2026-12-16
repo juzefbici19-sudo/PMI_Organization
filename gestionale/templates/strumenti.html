@@ -132,8 +132,8 @@
       {% else %}
       <div class="muto">PIN da inserire la prima volta</div>
       <div style="display:flex;gap:12px;align-items:center"><span style="font-size:26px;letter-spacing:6px;font-weight:700">{{ RETE.pin }}</span>
-        <form method="post" action="{{ url_for('impostazioni_sistema') }}" style="display:flex;gap:12px"><button name="rete" value="pin" class="link" onclick="return confirm('Creare un nuovo PIN? Chi è già collegato dovrà inserirlo di nuovo.')">cambia PIN</button>
-          <button name="rete" value="senza_pin" class="link" onclick="return confirm('Togliere il PIN? Chiunque sia sullo stesso Wi-Fi potrà aprire il gestionale.')">togli il PIN</button></form></div>
+        <form method="post" action="{{ url_for('impostazioni_sistema') }}" style="display:flex;gap:12px"><button name="rete" value="pin" class="link" data-conferma="Creare un nuovo PIN? Chi è già collegato dovrà inserirlo di nuovo.">cambia PIN</button>
+          <button name="rete" value="senza_pin" class="link" data-conferma="Togliere il PIN? Chiunque sia sullo stesso Wi-Fi potrà aprire il gestionale.">togli il PIN</button></form></div>
       {% endif %}
       {% if not RETE.in_ascolto %}<div class="msg avviso" style="margin-top:10px">Chiudi la finestra nera del gestionale e riaprilo per attivarlo.</div>{% endif %}
     </div>

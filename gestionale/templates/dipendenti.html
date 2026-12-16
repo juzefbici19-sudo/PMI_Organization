@@ -4,7 +4,7 @@
 {% if n_esempi or VUOTA('dipendenti') %}<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
   {% if n_esempi %}
     <span class="etichetta" style="background:#fff4d6;color:#8a6100">Ci sono {{ n_esempi }} dipendenti di esempio</span>
-    <form method="post" action="{{ url_for('dipendenti_esempi') }}" onsubmit="return confirm('Eliminare i dipendenti di esempio con buste, ore e uscite collegate?')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina dipendenti di esempio</button></form>
+    <form method="post" action="{{ url_for('dipendenti_esempi') }}" data-conferma="Eliminare i dipendenti di esempio con buste, ore e uscite collegate?"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina dipendenti di esempio</button></form>
   {% elif VUOTA('dipendenti') %}
     <form method="post" action="{{ url_for('dipendenti_esempi') }}"><button class="secondario">Carica dipendenti di esempio</button></form>
     <span class="muto">Un posatore e un apprendista con buste paga da gennaio e qualche ora sulla prima commessa.</span>

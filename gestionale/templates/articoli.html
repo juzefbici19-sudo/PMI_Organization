@@ -17,7 +17,7 @@
 <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
   {% if n_esempi %}
     <span class="etichetta" style="background:#fff4d6;color:#8a6100">Ci sono {{ n_esempi }} articoli di esempio</span>
-    <form method="post" action="{{ url_for('articoli_esempi') }}" onsubmit="return confirm('Eliminare articoli e fornitori di esempio?')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina articoli di esempio</button></form>
+    <form method="post" action="{{ url_for('articoli_esempi') }}" data-conferma="Eliminare articoli e fornitori di esempio?"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina articoli di esempio</button></form>
   {% elif VUOTA('articoli') %}
     <form method="post" action="{{ url_for('articoli_esempi') }}"><button class="secondario">Carica articoli di esempio</button></form>
     <span class="muto">7 articoli in 5 gruppi, 2 fornitori con prezzi diversi, ricarichi e un aumento di listino a luglio.</span>

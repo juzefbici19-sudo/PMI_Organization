@@ -19,7 +19,7 @@
 {% if n_esempi or VUOTA('movimenti_bilancio') %}<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
   {% if n_esempi %}
     <span class="etichetta" style="background:#fff4d6;color:#8a6100">Ci sono {{ n_esempi }} voci di esempio</span>
-    <form method="post" action="{{ url_for('bilancio_esempi') }}" onsubmit="return confirm('Eliminare tutti i dati di esempio? I tuoi dati restano.')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina dati di esempio</button></form>
+    <form method="post" action="{{ url_for('bilancio_esempi') }}" data-conferma="Eliminare tutti i dati di esempio? I tuoi dati restano."><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina dati di esempio</button></form>
   {% elif VUOTA('movimenti_bilancio') %}
     <form method="post" action="{{ url_for('bilancio_esempi') }}"><button class="secondario">Carica dati di esempio</button></form>
     <span class="muto">Affitto capannone, luce, acqua, rata furgone, carburante, profili e lavori, da gennaio a oggi. Si tolgono con un clic.</span>
@@ -141,7 +141,7 @@
     <td style="white-space:nowrap">
       {% if r.pagato %}<button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=r.id) }}" data-torna="{{ torna }}" data-tipo="{{ r.tipo }}" data-data="{{ r.data_pagamento or '' }}">cambia data</button> · <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="valore" value="0"><button class="link">annulla</button></form>
       {% else %}<button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=r.id) }}" data-torna="{{ torna }}" data-tipo="{{ r.tipo }}" data-data="{{ '' }}">{{ 'segna incassato' if r.tipo=='entrata' else 'segna pagato' }}</button>{% endif %}
-      · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" onsubmit="return confirm('Eliminare questa voce?')"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form>
+      · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" data-conferma="Eliminare questa voce?"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form>
     </td></tr>
   {% else %}<tr><td colspan="10" class="muto">Nessun movimento {{ 'di ' ~ cat[2:] ~ ' ' if cat is string }}{{ 'in ' ~ periodo_txt|lower if not periodo_txt.startswith('dal') else periodo_txt }}{% if filtrato %} con questi filtri · <a href="{{ url_for('bilancio', dal=dal, al=al) if su_misura else url_for('bilancio', anno=anno, mese=mese) }}#elenco">togli i filtri</a>{% if mese %} · <a href="{{ url_for('bilancio', **dict(request.args, anno=anno, mese=0)) }}#elenco">guarda tutto l'anno</a>{% endif %}{% endif %}.</td></tr>{% endfor %}
   </tbody></table>

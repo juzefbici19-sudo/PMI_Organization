@@ -13,6 +13,6 @@
   <p class="muto">Salvando, nel Bilancio vengono create o aggiornate tre uscite: stipendio netto (pagamento il giorno {{ d.giorno_pagamento }} del mese dopo), F24 contributi INPS e F24 ritenute IRPEF (il 16 del mese dopo). TFR e INAIL sono costi che maturano ora ma si pagano più avanti.</p>
 </div>
 {% if esiste %}
-<form method="post" onsubmit="return confirm('Eliminare questa busta e le uscite non ancora pagate?')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina busta</button></form>
+<form method="post" data-conferma="Eliminare questa busta e le uscite non ancora pagate?"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina busta</button></form>
 {% endif %}
 {% endblock %}

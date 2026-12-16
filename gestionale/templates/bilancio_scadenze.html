@@ -43,7 +43,7 @@
       <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td>
       <td style="white-space:nowrap;width:190px">
         <button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=r.id) }}" data-torna="{{ torna }}" data-tipo="{{ r.tipo }}" data-data="{{ '' }}">{{ 'segna incassato' if r.tipo=='entrata' else 'segna pagato' }}</button>
-        · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" onsubmit="return confirm('Eliminare questa voce?')"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form></td></tr>{% endfor %}
+        · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" data-conferma="Eliminare questa voce?"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form></td></tr>{% endfor %}
     </tbody></table>
   {% else %}<p class="muto">Nessuna scadenza. Aggiungine una qui sopra o crea le spese fisse future.</p>{% endfor %}
 </div>
