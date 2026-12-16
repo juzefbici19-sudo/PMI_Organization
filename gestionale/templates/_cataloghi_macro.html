@@ -1,0 +1,10 @@
+{# Pezzi comuni all'elenco dei cataloghi e alla scheda del fornitore. #}
+
+{% macro prezzi_fornitore(x, n_articoli) -%}
+{% if x.n_prezzi %}{{ x.n_prezzi }}{% if n_articoli %} di {{ n_articoli }}{% endif %} articoli{% if x.kg %} · {{ x.kg|euro }}/kg{% endif %}{% if x.ultimo %} <span class="muto">· al {{ x.ultimo|data }}</span>{% endif %}
+{%- else %}<span class="muto">nessun prezzo{% if n_articoli %} sui {{ n_articoli }} articoli{% endif %}</span>{% endif %}
+{%- endmacro %}
+
+{% macro contenuto(r) -%}
+{% set parti = [] %}{% if r.n_schemi %}{% set _ = parti.append(r.n_schemi ~ ' tipologie') %}{% endif %}{% if r.n_kit %}{% set _ = parti.append(r.n_kit ~ ' kit') %}{% endif %}{{ parti|join(' · ') or ('–' if not r.n_pdf) }}{% if r.n_pdf %}{{ ' · ' if parti }}<a href="{{ url_for('catalogo_pdf_file', did=r.pdf_id) }}" target="_blank" rel="noopener" data-apri-doc data-titolo="{{ r.nome }}" data-scarica="{{ url_for('catalogo_pdf_file', did=r.pdf_id, scarica=1) }}" title="Vedi il PDF accanto all'elenco">PDF</a>{% endif %}
+{%- endmacro %}

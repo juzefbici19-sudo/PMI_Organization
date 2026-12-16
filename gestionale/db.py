@@ -72,6 +72,18 @@ class Connessione(sqlite3.Connection):
         return super().executemany(sql, *args, **kw)
 
 
+def riferimenti_a(conn, tabella: str) -> list[tuple[str, str]]:
+    """Le colonne (tabella, colonna) che puntano alla tabella indicata, lette dai riferimenti dichiarati
+    nel database: cosi' i controlli "dove e' usato" non dimenticano le tabelle aggiunte dopo."""
+    out = []
+    for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+                             "ORDER BY name").fetchall():
+        for fk in conn.execute(f'PRAGMA foreign_key_list("{t}")').fetchall():
+            if fk[2] == tabella:
+                out.append((t, fk[3]))
+    return out
+
+
 def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     percorso = Path(percorso or DB_PREDEFINITO)
     if str(percorso) != ":memory:":

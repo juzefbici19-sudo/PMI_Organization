@@ -108,6 +108,19 @@ def registra(app, h):
                     from .. import lettori_cataloghi as lc
                     _allega(c, cid, pdf, f.get("file_nome"), lc.riconosci(cp.testi(pdf)))
                     return redirect(url_for("catalogo", cid=cid, scheda="articoli"))
+                if azione == "unisci":           # stesso catalogo caricato piu' volte
+                    copie = [int(x) for x in f.getlist("copia")]
+                    tieni = int(f["tieni"])
+                    if tieni not in copie or len(copie) < 2:
+                        raise ValueError("scegli la copia da tenere.")
+                    for x in copie:
+                        if x != tieni:
+                            ct.unisci_cataloghi(c, h.archivio, tieni, x)
+                    cat = ct.catalogo(c, tieni)
+                    n = len(ct.fornitori_di(c, tieni))
+                    flash(f"{cat['nome']} ora è un catalogo solo, con {n} "
+                          + ("fornitore." if n == 1 else "fornitori."), "ok")
+                    return redirect(ritorno)
                 if azione == "fermati":
                     cp.togli_da_arrivo(h.archivio, f.get("impronta", ""))
                     flash("Non ho salvato niente. Manda il PDF a Claude: prepara il lettore per questo formato "
@@ -118,7 +131,7 @@ def registra(app, h):
             return redirect(ritorno)
         fid = int(request.args["fornitore"]) if request.args.get("fornitore", "").isdigit() else None
         return render_template("cataloghi.html", cataloghi=ct.elenco(c, fornitore_id=fid), fornitore_sel=fid,
-                               TIPI=ct.TIPI_CATALOGO, **_contesto_aggiungi(c))
+                               doppioni=ct.doppioni(c), TIPI=ct.TIPI_CATALOGO, **_contesto_aggiungi(c))
 
     def _allega(c, cid, pdf, nome_file, info) -> None:
         """Allega il PDF confermato al catalogo e lo toglie da quelli in arrivo."""
@@ -195,7 +208,24 @@ def registra(app, h):
                 elif azione in ("disattiva", "riattiva"):
                     ct.imposta_attivo(c, "cataloghi", cid, azione == "riattiva")
                     flash("Catalogo " + ("riattivato." if azione == "riattiva" else
-                                         "disattivato: non si usa nei preventivi nuovi, quelli fatti restano."), "ok")
+                                         "disattivato: non si usa nei preventivi nuovi, quelli fatti restano. "
+                                         "Ora lo puoi anche eliminare."), "ok")
+                elif azione == "elimina":
+                    an = ct.elimina_catalogo(c, h.archivio, cid, anche_articoli=f.get("anche_articoli") == "1")
+                    parti = [f"Catalogo {an['nome']} eliminato"]
+                    if an["fornitori"]:
+                        parti.append("scollegato da " + ", ".join(fo["nome"] for fo in an["fornitori"]))
+                    if f.get("anche_articoli") == "1":
+                        for chiave, uno, tanti in (("eliminati", "articolo eliminato", "articoli eliminati"),
+                                                   ("disattivati", "articolo disattivato", "articoli disattivati"),
+                                                   ("restano", "articolo resta per altri cataloghi",
+                                                    "articoli restano per altri cataloghi")):
+                            if an[chiave]:
+                                parti.append(f"{len(an[chiave])} {uno if len(an[chiave]) == 1 else tanti}")
+                    else:
+                        parti.append("gli articoli restano in Articoli")
+                    flash(", ".join(parti) + ".", "ok")
+                    return redirect(url_for("cataloghi"))
                 elif azione == "serie":
                     sid = int(f["serie_id"])
                     valori = {k: h._num(f.get(k)) for k, _, _ in ct.PARAMETRI_SERIE}
@@ -240,6 +270,8 @@ def registra(app, h):
                     ct.imposta_attivo(c, tab, int(f["id"]), verbo == "riattiva")
             except (ValueError, KeyError, TypeError, cp.ErrorePdf) as e:
                 flash(f"Non salvato: {e}", "errore")
+            if f.get("ritorno"):         # azioni fatte dall'elenco dei cataloghi
+                return redirect(_ritorno(f))
             return redirect(url_for("catalogo", cid=cid, scheda=f.get("scheda") or None)
                             + (f"#{f.get('ancora')}" if f.get("ancora") else ""))
         serie = []
@@ -259,7 +291,7 @@ def registra(app, h):
             schede["kit"] = "Kit di ferramenta"
         if vetri or cat["tipo"] == "vetri":
             schede["vetri"] = "Vetri"
-        schede.update({"articoli": "Articoli", "fornitori": "Fornitori e prezzi", "dati": "Dati del catalogo"})
+        schede.update({"articoli": "Articoli", "fornitori": "Prezzi dei fornitori", "dati": "Dati del catalogo"})
         scheda = request.args.get("scheda")
         if scheda not in schede:
             scheda = "serie" if serie else "kit" if kit else "vetri" if vetri else "documento"
@@ -275,6 +307,9 @@ def registra(app, h):
                                colori=ct.colori_di(c, cid),
                                kit=[(k, ct.righe_kit(c, k["id"]), cp.immagini(c, kit_id=k["id"])) for k in kit],
                                documenti=documenti, forn_cat=ct.fornitori_di(c, cid),
+                               prezzi_forn=ct.prezzi_dei_fornitori(c, cid) if scheda == "fornitori" else {},
+                               n_articoli=len(ct.articoli_del_catalogo(c, cid)) if scheda == "fornitori" else 0,
+                               da_eliminare=None if cat["attivo"] else ct.anteprima_elimina_catalogo(c, cid),
                                fornitori=m.fornitori(c), TIPI=ct.TIPI_CATALOGO, PARAMETRI=ct.PARAMETRI_SERIE,
                                MATERIALI=ct.MATERIALI, VARIANTI=ct.VARIANTI, SOVRAPPREZZI=ct.SOVRAPPREZZI,
                                FERRAMENTE=ct.FERRAMENTE, APERTURE=ct.APERTURE, PRODOTTI=ct.PRODOTTI, **ctx,

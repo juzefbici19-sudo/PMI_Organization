@@ -221,6 +221,7 @@ def migra(conn: sqlite3.Connection) -> None:
     _colonna(conn, "cataloghi", "marca", "TEXT")
     conn.commit()
     _togli_fornitore_dal_catalogo(conn)
+    correggi_produttore(conn)
 
 
 def _togli_fornitore_dal_catalogo(conn) -> None:
@@ -274,9 +275,14 @@ def elenco(conn, *, fornitore_id: int | None = None, anche_disattivi: bool = Tru
         par.append(fornitore_id)
     if not anche_disattivi:
         sql += "AND c.attivo = 1 "
-    out = [dict(r) for r in conn.execute(sql + "ORDER BY c.attivo DESC, c.marca, c.nome, c.anno DESC", par)]
+    out = [dict(r) for r in conn.execute(sql + "ORDER BY c.attivo DESC, c.nome, c.versione DESC, c.id", par)]
+    per_codice = {r[0]: r[1] for r in conn.execute("SELECT codice, id FROM articoli")}
     for r in out:
-        r["fornitori"] = fornitori_di(conn, r["id"])
+        arts = articoli_del_catalogo(conn, r["id"], per_codice)
+        prezzi = prezzi_dei_fornitori(conn, r["id"], arts)
+        r["n_articoli"] = len(arts)
+        # ogni fornitore con i suoi dati: nell'elenco va su una riga sua, sotto lo stesso catalogo
+        r["fornitori"] = [dict(fo) | prezzi.get(fo["id"], {}) for fo in fornitori_di(conn, r["id"])]
     return out
 
 
@@ -868,15 +874,19 @@ def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome
     return esito
 
 
+# articoli che la struttura del catalogo :c usa (distinte, fermavetri e guarnizioni, kit, vetri)
+_USATI = """
+    SELECT r.articolo_id FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id
+      JOIN serie s ON s.id = sc.serie_id WHERE s.catalogo_id = :c
+    UNION SELECT v.articolo_id FROM serie_varianti v JOIN serie s ON s.id = v.serie_id WHERE s.catalogo_id = :c
+    UNION SELECT rk.articolo_id FROM righe_kit rk JOIN kit k ON k.id = rk.kit_id WHERE k.catalogo_id = :c
+    UNION SELECT articolo_id FROM vetri WHERE catalogo_id = :c"""
+
+
 def articoli_usati(conn, catalogo_id: int) -> list[sqlite3.Row]:
     """Articoli che il catalogo usa (distinte, fermavetri, kit, vetri), con l'ultimo prezzo registrato."""
-    return conn.execute("""
-        WITH usati(id) AS (
-            SELECT r.articolo_id FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id
-              JOIN serie s ON s.id = sc.serie_id WHERE s.catalogo_id = :c
-            UNION SELECT v.articolo_id FROM serie_varianti v JOIN serie s ON s.id = v.serie_id WHERE s.catalogo_id = :c
-            UNION SELECT rk.articolo_id FROM righe_kit rk JOIN kit k ON k.id = rk.kit_id WHERE k.catalogo_id = :c
-            UNION SELECT articolo_id FROM vetri WHERE catalogo_id = :c)
+    return conn.execute(f"""
+        WITH usati(id) AS ({_USATI})
         SELECT a.id, a.codice, a.descrizione, a.famiglia, a.um,
                (SELECT p.prezzo FROM prezzi p WHERE p.articolo_id = a.id ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1) AS prezzo,
                (SELECT p.um_prezzo FROM prezzi p WHERE p.articolo_id = a.id ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1) AS um_prezzo,
@@ -944,6 +954,450 @@ def carica_incluso(conn, nome_file: str, fornitore_id: int | None) -> dict:
         raise ValueError("Catalogo non trovato.")
     return importa_dati(conn, json.loads(f.read_text(encoding="utf-8")), fornitore_id=fornitore_id,
                         file_nome=f.name)
+
+
+# ---------------------------------------------- articoli e prezzi dei fornitori, copie doppie, eliminazione
+
+_SCHEMI = "SELECT sc.id FROM schemi sc JOIN serie s ON s.id = sc.serie_id WHERE s.catalogo_id = :c"
+_COLORI = "SELECT id FROM colori WHERE catalogo_id = :c"
+
+
+def _codici_nei_pdf(conn, catalogo_id: int) -> set[str]:
+    out: set[str] = set()
+    for (js,) in conn.execute("SELECT p.codici FROM pagine_catalogo p JOIN documenti_catalogo d "
+                              "ON d.id = p.documento_id WHERE d.catalogo_id = ?", (catalogo_id,)):
+        out.update(json.loads(js or "[]"))
+    return out
+
+
+def articoli_del_catalogo(conn, catalogo_id: int, per_codice: dict[str, int] | None = None) -> set[int]:
+    """Gli articoli del catalogo: quelli della sua struttura, quelli collegati ai ritagli del PDF e quelli
+    con il codice scritto nel PDF (e gia' in Articoli)."""
+    ids = {r[0] for r in conn.execute(_USATI, {"c": catalogo_id}) if r[0] is not None}
+    ids |= {r[0] for r in conn.execute(
+        "SELECT i.articolo_id FROM immagini_catalogo i JOIN documenti_catalogo d ON d.id = i.documento_id "
+        "WHERE d.catalogo_id = ? AND i.articolo_id IS NOT NULL", (catalogo_id,))}
+    codici = _codici_nei_pdf(conn, catalogo_id)
+    if codici:
+        if per_codice is None:
+            per_codice = {r[0]: r[1] for r in conn.execute("SELECT codice, id FROM articoli")}
+        ids |= {per_codice[c] for c in codici if c in per_codice}
+    return ids
+
+
+def prezzi_dei_fornitori(conn, catalogo_id: int, articoli: set[int] | None = None) -> dict[int, dict]:
+    """Per ogni fornitore del catalogo: quanti articoli del catalogo hanno un suo prezzo, la data del suo prezzo
+    piu' recente e l'ultimo prezzo al kg dei profili (il listino dell'alluminio)."""
+    forn = [r["id"] for r in fornitori_di(conn, catalogo_id)]
+    if not forn:
+        return {}
+    if articoli is None:
+        articoli = articoli_del_catalogo(conn, catalogo_id)
+    out = {f: {"n_prezzi": 0, "ultimo": None, "kg": None} for f in forn}
+    q = ",".join("?" * len(forn))
+    for r in conn.execute(f"SELECT fornitore_id, articolo_id, MAX(valido_dal) FROM prezzi WHERE fornitore_id IN ({q}) "
+                          "GROUP BY fornitore_id, articolo_id", forn):
+        if r[1] in articoli:
+            x = out[r[0]]
+            x["n_prezzi"] += 1
+            x["ultimo"] = max(x["ultimo"] or "", r[2] or "") or None
+    for r in conn.execute(f"SELECT fornitore_id, articolo_id, prezzo FROM prezzi WHERE fornitore_id IN ({q}) "
+                          "AND um_prezzo = 'kg' ORDER BY valido_dal DESC, id DESC", forn):
+        if r[1] in articoli and out[r[0]]["kg"] is None:
+            out[r[0]]["kg"] = r[2]
+    return out
+
+
+def uso_nei_preventivi(conn, catalogo_id: int) -> dict:
+    """Serramenti dei preventivi che usano il catalogo: una sua tipologia, un suo colore o vetro, o un sistema
+    di ferramenta che c'e' solo nei suoi kit. E le tipologie salvate fatte con le sue."""
+    c = {"c": catalogo_id}
+    r = conn.execute(f"""SELECT COUNT(*), COUNT(DISTINCT preventivo_id) FROM posizioni p WHERE
+        p.schema_id IN ({_SCHEMI}) OR p.colore_int_id IN ({_COLORI}) OR p.colore_est_id IN ({_COLORI})
+        OR p.vetro_id IN (SELECT articolo_id FROM vetri WHERE catalogo_id = :c)
+        OR (p.sistema_ferramenta IN (SELECT sistema FROM kit WHERE catalogo_id = :c)
+            AND p.sistema_ferramenta NOT IN (SELECT sistema FROM kit WHERE catalogo_id != :c AND sistema IS NOT NULL))""",
+                     c).fetchone()
+    tip = conn.execute(f"SELECT COUNT(*) FROM tipologie WHERE schema_id IN ({_SCHEMI})", c).fetchone()[0]
+    return {"serramenti": r[0], "preventivi": r[1], "tipologie": tip}
+
+
+def dipendenze_catalogo(conn, catalogo_id: int) -> list[dict]:
+    """Dove e' usato il catalogo: se e' usato non si elimina, resta disattivato (come i fornitori con fatture),
+    altrimenti i preventivi gia' fatti perderebbero tipologie, colori e vetri."""
+    u = uso_nei_preventivi(conn, catalogo_id)
+    out = []
+    if u["serramenti"]:
+        out.append({"n": u["serramenti"], "cosa": ("serramento" if u["serramenti"] == 1 else "serramenti")
+                    + f" in {u['preventivi']} " + ("preventivo" if u["preventivi"] == 1 else "preventivi")})
+    if u["tipologie"]:
+        out.append({"n": u["tipologie"], "cosa": "tipologia salvata" if u["tipologie"] == 1 else "tipologie salvate"})
+    return out
+
+
+def _usi_fuori_dai_cataloghi(conn) -> dict[int, dict[tuple[str, str], int]]:
+    """Articolo -> dove e' usato fuori dai cataloghi (magazzino, fatture, commesse, preventivi...)."""
+    from .db import riferimenti_a
+    from .materiali import TABELLE_CATALOGO, USI_ARTICOLO
+    out: dict[int, dict[tuple[str, str], int]] = {}
+    for t, col in riferimenti_a(conn, "articoli"):
+        if t in TABELLE_CATALOGO or t in ("prezzi", "articoli"):
+            continue
+        for aid, n in conn.execute(f'SELECT "{col}", COUNT(*) FROM "{t}" WHERE "{col}" IS NOT NULL GROUP BY "{col}"'):
+            nomi = USI_ARTICOLO.get(t, (f"riga di {t}", f"righe di {t}"))
+            d = out.setdefault(aid, {})
+            d[nomi] = d.get(nomi, 0) + n
+    return out
+
+
+def anteprima_elimina_catalogo(conn, catalogo_id: int) -> dict:
+    """Cosa succede eliminando il catalogo. Il contenuto (serie, tipologie, kit, vetri, colori, PDF) va via con
+    lui, i fornitori restano (perdono solo il collegamento). Gli articoli, se scegli di eliminarli anche loro:
+    - usati anche da altri cataloghi: restano attivi per quelli, senza riferimenti a questo;
+    - usati in magazzino, fatture, commesse o preventivi: si disattivano (restano nello storico);
+    - gli altri: si eliminano con i loro prezzi."""
+    cat = catalogo(conn, catalogo_id)
+    if cat is None:
+        raise ValueError("Catalogo non trovato.")
+    c = {"c": catalogo_id}
+    conta = lambda sql: conn.execute(sql, c).fetchone()[0]  # noqa: E731
+    contenuto = {"serie": conta("SELECT COUNT(*) FROM serie WHERE catalogo_id = :c"),
+                 "tipologie": conta(f"SELECT COUNT(*) FROM ({_SCHEMI})"),
+                 "kit": conta("SELECT COUNT(*) FROM kit WHERE catalogo_id = :c"),
+                 "vetri": conta("SELECT COUNT(*) FROM vetri WHERE catalogo_id = :c"),
+                 "colori": conta("SELECT COUNT(*) FROM colori WHERE catalogo_id = :c"),
+                 "pdf": conta("SELECT COUNT(*) FROM documenti_catalogo WHERE catalogo_id = :c"),
+                 "ritagli": conta("SELECT COUNT(*) FROM immagini_catalogo i JOIN documenti_catalogo d "
+                                  "ON d.id = i.documento_id WHERE d.catalogo_id = :c")}
+    per_codice = {r[0]: r[1] for r in conn.execute("SELECT codice, id FROM articoli")}
+    miei = articoli_del_catalogo(conn, catalogo_id, per_codice)
+    altri: dict[int, set[str]] = {}
+    for o in conn.execute("SELECT id, nome FROM cataloghi WHERE id != ?", (catalogo_id,)).fetchall():
+        for aid in articoli_del_catalogo(conn, o["id"], per_codice) & miei:
+            altri.setdefault(aid, set()).add(o["nome"])
+    usi = _usi_fuori_dai_cataloghi(conn)
+    eliminati, disattivati, restano = [], [], []
+    for a in conn.execute("SELECT id, codice, descrizione, attivo FROM articoli ORDER BY codice"):
+        if a["id"] not in miei:
+            continue
+        if a["id"] in altri:
+            restano.append({"a": a, "altri": sorted(altri[a["id"]])})
+        elif a["id"] in usi:
+            disattivati.append({"a": a, "dove": ", ".join(f"{n} {uno if n == 1 else tanti}"
+                                                          for (uno, tanti), n in usi[a["id"]].items())})
+        else:
+            eliminati.append({"a": a})
+    return {"blocchi": dipendenze_catalogo(conn, catalogo_id), "contenuto": contenuto,
+            "fornitori": fornitori_di(conn, catalogo_id),
+            "eliminati": eliminati, "disattivati": disattivati, "restano": restano}
+
+
+def _dentro(archivio: Path, relativo: str | None) -> Path | None:
+    """Il file dell'archivio, solo se e' davvero dentro l'archivio."""
+    if not relativo:
+        return None
+    p = (archivio / relativo).resolve()
+    return p if archivio.resolve() in p.parents else None
+
+
+def elimina_catalogo(conn, archivio: Path | None, catalogo_id: int, *, anche_articoli: bool = False) -> dict:
+    """Elimina il catalogo disattivato con il suo contenuto e i file (vedi anteprima_elimina_catalogo).
+    Se e' usato nei preventivi no: resta disattivato."""
+    cat = catalogo(conn, catalogo_id)
+    if cat is None:
+        raise ValueError("Catalogo non trovato.")
+    if cat["attivo"]:
+        raise ValueError("Prima disattiva il catalogo, poi lo puoi eliminare.")
+    an = anteprima_elimina_catalogo(conn, catalogo_id)
+    if an["blocchi"]:
+        raise ValueError("Il catalogo è usato in " + ", ".join(f"{d['n']} {d['cosa']}" for d in an["blocchi"])
+                         + ": resta disattivato, così i preventivi fatti restano com'erano.")
+    c = {"c": catalogo_id}
+    serie_ids = "SELECT id FROM serie WHERE catalogo_id = :c"
+    kit_ids = "SELECT id FROM kit WHERE catalogo_id = :c"
+    file = [r[0] for r in conn.execute("SELECT file FROM documenti_catalogo WHERE catalogo_id = :c", c)]
+    file += [r[0] for r in conn.execute(
+        "SELECT i.file FROM immagini_catalogo i JOIN documenti_catalogo d ON d.id = i.documento_id "
+        f"WHERE d.catalogo_id = :c OR (i.articolo_id IS NULL AND i.documento_id NOT IN "
+        f"(SELECT id FROM documenti_catalogo WHERE catalogo_id = :c) AND (i.serie_id IN ({serie_ids}) "
+        f"OR i.schema_id IN ({_SCHEMI}) OR i.kit_id IN ({kit_ids})))", c)]
+    rimasti = [r["a"]["id"] for r in an["restano"] + an["disattivati"]] if anche_articoli else \
+        sorted(articoli_del_catalogo(conn, catalogo_id))
+    omonimi = conn.execute("SELECT COUNT(*) FROM cataloghi WHERE nome = ? AND id != ?",
+                           (cat["nome"], catalogo_id)).fetchone()[0]
+    with conn:
+        # ritagli di altri PDF collegati a questo catalogo: via il collegamento (e il ritaglio, se era l'unico)
+        conn.execute(f"DELETE FROM immagini_catalogo WHERE articolo_id IS NULL "
+                     f"AND (serie_id IS NULL OR serie_id IN ({serie_ids})) AND (schema_id IS NULL OR schema_id IN ({_SCHEMI})) "
+                     f"AND (kit_id IS NULL OR kit_id IN ({kit_ids}))", c)
+        conn.execute(f"UPDATE immagini_catalogo SET serie_id = NULL WHERE serie_id IN ({serie_ids})", c)
+        conn.execute(f"UPDATE immagini_catalogo SET schema_id = NULL WHERE schema_id IN ({_SCHEMI})", c)
+        conn.execute(f"UPDATE immagini_catalogo SET kit_id = NULL WHERE kit_id IN ({kit_ids})", c)
+        conn.execute("DELETE FROM documenti_catalogo WHERE catalogo_id = :c", c)      # pagine e ritagli con lui
+        # valori predefiniti dei serramenti che puntano qui: tornano vuoti
+        for chiave, sql in (("pred_schema_id", _SCHEMI), ("pred_colore_int_id", _COLORI),
+                            ("pred_colore_est_id", _COLORI),
+                            ("pred_vetro_id", "SELECT articolo_id FROM vetri WHERE catalogo_id = :c")):
+            conn.execute(f"UPDATE impostazioni SET valore = '' WHERE chiave = :k AND valore != '' "
+                         f"AND CAST(valore AS INTEGER) IN ({sql})", {**c, "k": chiave})
+        conn.execute(f"DELETE FROM righe_schema WHERE schema_id IN ({_SCHEMI})", c)
+        conn.execute(f"DELETE FROM schemi WHERE serie_id IN ({serie_ids})", c)
+        conn.execute(f"DELETE FROM serie_varianti WHERE serie_id IN ({serie_ids})", c)
+        conn.execute("DELETE FROM serie WHERE catalogo_id = :c", c)
+        conn.execute(f"DELETE FROM righe_kit WHERE kit_id IN ({kit_ids})", c)
+        conn.execute("DELETE FROM kit WHERE catalogo_id = :c", c)
+        conn.execute("DELETE FROM vetri WHERE catalogo_id = :c", c)
+        conn.execute("DELETE FROM colori WHERE catalogo_id = :c", c)
+        conn.execute("DELETE FROM cataloghi_fornitori WHERE catalogo_id = :c", c)
+        conn.execute("DELETE FROM cataloghi WHERE id = :c", c)
+        if anche_articoli:
+            for r in an["eliminati"]:
+                conn.execute("DELETE FROM prezzi WHERE articolo_id = ?", (r["a"]["id"],))
+                conn.execute("DELETE FROM articoli WHERE id = ?", (r["a"]["id"],))
+            for r in an["disattivati"]:
+                conn.execute("UPDATE articoli SET attivo = 0 WHERE id = ?", (r["a"]["id"],))
+        if not omonimi:      # gli articoli che restano non nominano piu' il catalogo eliminato
+            for aid in rimasti:
+                conn.execute("UPDATE articoli SET sistema = NULL WHERE id = ? AND sistema = ?", (aid, cat["nome"]))
+    if archivio is not None:
+        import shutil
+        for rel in file:
+            p = _dentro(archivio, rel)
+            if p is not None:
+                p.unlink(missing_ok=True)
+        from .catalogo_pdf import CARTELLA
+        shutil.rmtree(archivio / CARTELLA / str(catalogo_id), ignore_errors=True)
+    an["nome"] = cat["nome"]
+    return an
+
+
+# ------------------------------------------- stesso catalogo caricato piu' volte: si uniscono le copie
+
+def _chiave(nome, versione) -> tuple[str, str]:
+    return ((nome or "").strip().lower(), (versione or "").strip().lower())
+
+
+_ESCLUSE = {"id", "uid", "modificato_il", "catalogo_id", "serie_id", "schema_id", "kit_id"}
+
+
+def _valori(r) -> tuple:
+    return tuple(r[k] for k in r.keys() if k not in _ESCLUSE)
+
+
+def _firma(conn, sql: str, rid: int) -> list[tuple]:
+    return [_valori(r) for r in conn.execute(sql, (rid,))]
+
+
+def _abbina(conn, tieni: int, togli: int) -> dict:
+    """Confronta due copie dello stesso catalogo: cosa della copia da togliere c'e' gia' in quella che resta
+    (stesso nome o codice: si tiene una volta sola) e cosa c'e' solo li' (si sposta). 'diversi' sono le cose
+    doppie con dati diversi: resta la versione della copia tenuta."""
+    m = {"serie": {}, "schemi": {}, "kit": {}, "colori": {}, "documenti": {}, "varianti_doppie": [],
+         "serie_nuove": [], "schemi_nuovi": [], "varianti_nuove": [], "kit_nuovi": [], "colori_nuovi": [],
+         "documenti_nuovi": [], "diversi": []}
+    serie_t = {r["nome"].strip().lower(): r for r in conn.execute("SELECT * FROM serie WHERE catalogo_id = ?", (tieni,))}
+    for s in conn.execute("SELECT * FROM serie WHERE catalogo_id = ?", (togli,)).fetchall():
+        t = serie_t.get(s["nome"].strip().lower())
+        if t is None:
+            m["serie_nuove"].append(s["id"])
+            continue
+        m["serie"][s["id"]] = t["id"]
+        if _valori(s) != _valori(t):
+            m["diversi"].append(f"parametri della serie {s['nome']}")
+        sc_t = {r["nome"].strip().lower(): r for r in conn.execute("SELECT * FROM schemi WHERE serie_id = ?", (t["id"],))}
+        for sc in conn.execute("SELECT * FROM schemi WHERE serie_id = ?", (s["id"],)).fetchall():
+            x = sc_t.get(sc["nome"].strip().lower())
+            if x is None:
+                m["schemi_nuovi"].append((sc["id"], t["id"]))
+                continue
+            m["schemi"][sc["id"]] = x["id"]
+            sql = "SELECT * FROM righe_schema WHERE schema_id = ? ORDER BY ordine, id"
+            if _valori(sc) != _valori(x) or _firma(conn, sql, sc["id"]) != _firma(conn, sql, x["id"]):
+                m["diversi"].append(f"distinta {s['nome']} {sc['nome']}")
+        var_t = set(_firma(conn, "SELECT * FROM serie_varianti WHERE serie_id = ?", t["id"]))
+        for v in conn.execute("SELECT * FROM serie_varianti WHERE serie_id = ?", (s["id"],)).fetchall():
+            if _valori(v) in var_t:
+                m["varianti_doppie"].append(v["id"])
+            else:
+                m["varianti_nuove"].append((v["id"], t["id"]))
+    chiave_kit = lambda k: (k["nome"].strip().lower(), k["sistema"] or "", k["apertura"], k["ferramenta"] or "")  # noqa: E731
+    kit_t = {chiave_kit(k): k for k in conn.execute("SELECT * FROM kit WHERE catalogo_id = ?", (tieni,))}
+    for k in conn.execute("SELECT * FROM kit WHERE catalogo_id = ?", (togli,)).fetchall():
+        x = kit_t.get(chiave_kit(k))
+        if x is None:
+            m["kit_nuovi"].append(k["id"])
+            continue
+        m["kit"][k["id"]] = x["id"]
+        sql = "SELECT * FROM righe_kit WHERE kit_id = ? ORDER BY id"
+        if _valori(k) != _valori(x) or _firma(conn, sql, k["id"]) != _firma(conn, sql, x["id"]):
+            m["diversi"].append(f"kit {k['nome']}")
+    col_t = {r["codice"].strip().lower(): r for r in conn.execute("SELECT * FROM colori WHERE catalogo_id = ?", (tieni,))}
+    for co in conn.execute("SELECT * FROM colori WHERE catalogo_id = ?", (togli,)).fetchall():
+        x = col_t.get(co["codice"].strip().lower())
+        if x is None:
+            m["colori_nuovi"].append(co["id"])
+            continue
+        m["colori"][co["id"]] = x["id"]
+        if _valori(co) != _valori(x):
+            m["diversi"].append(f"colore {co['codice']}")
+    doc_t = {r["sha256"]: r["id"] for r in conn.execute("SELECT id, sha256 FROM documenti_catalogo WHERE catalogo_id = ?",
+                                                         (tieni,))}
+    for d in conn.execute("SELECT id, sha256 FROM documenti_catalogo WHERE catalogo_id = ?", (togli,)).fetchall():
+        if d["sha256"] in doc_t:
+            m["documenti"][d["id"]] = doc_t[d["sha256"]]
+        else:
+            m["documenti_nuovi"].append(d["id"])
+    return m
+
+
+def doppioni(conn) -> list[dict]:
+    """Cataloghi caricati piu' volte (stesso nome ed edizione): prima dei fornitori multipli succedeva con una
+    copia per fornitore. Per ogni gruppo: le copie, quella consigliata da tenere (la piu' usata nei preventivi,
+    a parita' la prima caricata) e le differenze tra le copie."""
+    gruppi: dict[tuple, list] = {}
+    for r in conn.execute("SELECT * FROM cataloghi ORDER BY id"):
+        gruppi.setdefault(_chiave(r["nome"], r["versione"]), []).append(r)
+    out = []
+    for copie in gruppi.values():
+        if len(copie) < 2:
+            continue
+        info = []
+        for r in copie:
+            u = uso_nei_preventivi(conn, r["id"])
+            info.append({"cat": r, "fornitori": fornitori_di(conn, r["id"]), "serramenti": u["serramenti"],
+                         "tipologie": conn.execute(f"SELECT COUNT(*) FROM ({_SCHEMI})", {"c": r["id"]}).fetchone()[0],
+                         "kit": conn.execute("SELECT COUNT(*) FROM kit WHERE catalogo_id = ?", (r["id"],)).fetchone()[0]})
+        tieni = max(info, key=lambda x: (x["serramenti"], -x["cat"]["id"]))["cat"]["id"]
+        diversi = []
+        for r in copie:
+            if r["id"] != tieni:
+                diversi += _abbina(conn, tieni, r["id"])["diversi"]
+        out.append({"nome": copie[0]["nome"], "versione": copie[0]["versione"], "copie": info, "tieni": tieni,
+                    "diversi": sorted(set(diversi))})
+    return out
+
+
+def unisci_cataloghi(conn, archivio: Path | None, tieni: int, togli: int) -> dict:
+    """Unisce due copie dello stesso catalogo: resta 'tieni' con i fornitori di tutte e due. Le cose doppie
+    restano una volta sola (quelle di 'tieni'), quelle che ha solo 'togli' passano a 'tieni'; i serramenti
+    dei preventivi, i ritagli del PDF e i valori predefiniti passano alle cose della copia che resta."""
+    a, b = catalogo(conn, tieni), catalogo(conn, togli)
+    if a is None or b is None or tieni == togli:
+        raise ValueError("Cataloghi da unire non trovati.")
+    if _chiave(a["nome"], a["versione"]) != _chiave(b["nome"], b["versione"]):
+        raise ValueError("Si uniscono solo le copie dello stesso catalogo (stesso nome ed edizione).")
+    m = _abbina(conn, tieni, togli)
+    with conn:
+        # 1) quello che c'e' solo nella copia da togliere passa alla copia che resta
+        for sid in m["serie_nuove"]:
+            conn.execute("UPDATE serie SET catalogo_id = ? WHERE id = ?", (tieni, sid))
+        for scid, sid in m["schemi_nuovi"]:
+            conn.execute("UPDATE schemi SET serie_id = ? WHERE id = ?", (sid, scid))
+        for vid, sid in m["varianti_nuove"]:
+            conn.execute("UPDATE serie_varianti SET serie_id = ? WHERE id = ?", (sid, vid))
+        for tab, chiave in (("kit", "kit_nuovi"), ("colori", "colori_nuovi"), ("documenti_catalogo", "documenti_nuovi")):
+            for rid in m[chiave]:
+                conn.execute(f"UPDATE {tab} SET catalogo_id = ? WHERE id = ?", (tieni, rid))
+        conn.execute("UPDATE vetri SET catalogo_id = ? WHERE catalogo_id = ?", (tieni, togli))
+        # 2) chi usava le cose doppie passa a quelle della copia che resta
+        for vecchio, nuovo in m["schemi"].items():
+            for sql in ("UPDATE posizioni SET schema_id = :n WHERE schema_id = :v",
+                        "UPDATE tipologie SET schema_id = :n WHERE schema_id = :v",
+                        "UPDATE immagini_catalogo SET schema_id = :n WHERE schema_id = :v",
+                        "UPDATE impostazioni SET valore = CAST(:n AS TEXT) WHERE chiave = 'pred_schema_id' "
+                        "AND valore = CAST(:v AS TEXT)"):
+                conn.execute(sql, {"n": nuovo, "v": vecchio})
+        for vecchio, nuovo in m["serie"].items():
+            conn.execute("UPDATE immagini_catalogo SET serie_id = ? WHERE serie_id = ?", (nuovo, vecchio))
+        for vecchio, nuovo in m["kit"].items():
+            conn.execute("UPDATE immagini_catalogo SET kit_id = ? WHERE kit_id = ?", (nuovo, vecchio))
+        for vecchio, nuovo in m["colori"].items():
+            for sql in ("UPDATE posizioni SET colore_int_id = :n WHERE colore_int_id = :v",
+                        "UPDATE posizioni SET colore_est_id = :n WHERE colore_est_id = :v",
+                        "UPDATE impostazioni SET valore = CAST(:n AS TEXT) WHERE chiave IN "
+                        "('pred_colore_int_id', 'pred_colore_est_id') AND valore = CAST(:v AS TEXT)"):
+                conn.execute(sql, {"n": nuovo, "v": vecchio})
+        for vecchio, nuovo in m["documenti"].items():
+            conn.execute("UPDATE immagini_catalogo SET documento_id = ? WHERE documento_id = ?", (nuovo, vecchio))
+        # 3) via le cose doppie della copia da togliere
+        for scid in m["schemi"]:
+            conn.execute("DELETE FROM righe_schema WHERE schema_id = ?", (scid,))
+            conn.execute("DELETE FROM schemi WHERE id = ?", (scid,))
+        for vid in m["varianti_doppie"]:
+            conn.execute("DELETE FROM serie_varianti WHERE id = ?", (vid,))
+        for sid in m["serie"]:
+            conn.execute("DELETE FROM serie WHERE id = ?", (sid,))
+        for kid in m["kit"]:
+            conn.execute("DELETE FROM righe_kit WHERE kit_id = ?", (kid,))
+            conn.execute("DELETE FROM kit WHERE id = ?", (kid,))
+        for cid in m["colori"]:
+            conn.execute("DELETE FROM colori WHERE id = ?", (cid,))
+        for did in m["documenti"]:
+            conn.execute("DELETE FROM documenti_catalogo WHERE id = ?", (did,))
+        # 4) fornitori e dati del catalogo
+        conn.execute("INSERT OR IGNORE INTO cataloghi_fornitori (catalogo_id, fornitore_id, note) "
+                     "SELECT ?, fornitore_id, note FROM cataloghi_fornitori WHERE catalogo_id = ?", (tieni, togli))
+        conn.execute("DELETE FROM cataloghi_fornitori WHERE catalogo_id = ?", (togli,))
+        conn.execute("UPDATE cataloghi SET marca = COALESCE(marca, ?), anno = COALESCE(anno, ?), "
+                     "file_nome = COALESCE(file_nome, ?), note = COALESCE(note, ?), attivo = MAX(attivo, ?) WHERE id = ?",
+                     (b["marca"], b["anno"], b["file_nome"], b["note"], b["attivo"], tieni))
+        conn.execute("DELETE FROM cataloghi WHERE id = ?", (togli,))
+    if archivio is not None:
+        _sposta_file(conn, archivio, togli, tieni)
+    return m
+
+
+def _sposta_file(conn, archivio: Path, da: int, a: int) -> None:
+    """Dopo l'unione: i PDF e i ritagli passati al catalogo 'a' vanno nella sua cartella. Se un file non si
+    sposta resta dov'e' (il database punta sempre al file giusto) e la cartella vecchia non si cancella."""
+    import shutil
+    from .catalogo_pdf import CARTELLA
+    vecchia, nuova = archivio / CARTELLA / str(da), archivio / CARTELLA / str(a)
+    tutto_ok = True
+    righe = [("documenti_catalogo", r["id"], r["file"]) for r in
+             conn.execute("SELECT id, file FROM documenti_catalogo WHERE catalogo_id = ?", (a,))]
+    righe += [("immagini_catalogo", r["id"], r["file"]) for r in conn.execute(
+        "SELECT i.id, i.file FROM immagini_catalogo i JOIN documenti_catalogo d ON d.id = i.documento_id "
+        "WHERE d.catalogo_id = ? AND i.file IS NOT NULL", (a,))]
+    for tab, rid, rel in righe:
+        p = _dentro(archivio, rel)
+        if p is None or vecchia.resolve() not in p.parents:
+            continue
+        dest = nuova / p.relative_to(vecchia.resolve())
+        n = 1
+        while dest.exists():
+            n += 1
+            dest = dest.with_name(f"{dest.stem}_{n}{dest.suffix}")
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), dest)
+            with conn:
+                conn.execute(f"UPDATE {tab} SET file = ? WHERE id = ?", (dest.relative_to(archivio).as_posix(), rid))
+        except OSError:
+            tutto_ok = False
+    if tutto_ok:
+        shutil.rmtree(vecchia, ignore_errors=True)
+
+
+def correggi_produttore(conn) -> None:
+    """Database di prima: con il passaggio ai fornitori multipli il nome del fornitore e' diventato il
+    produttore. Per i cataloghi preparati con il programma il produttore giusto e' nel file dei dati.
+    Si fa una volta sola: dopo, il produttore lo decidi tu nei dati del catalogo."""
+    if conn.execute("SELECT 1 FROM impostazioni WHERE chiave = 'cataloghi_produttore_corretto'").fetchone():
+        return
+    for cid, file_nome in conn.execute("SELECT id, file_nome FROM cataloghi WHERE file_nome IS NOT NULL "
+                                       "AND marca IN (SELECT nome FROM fornitori)").fetchall():
+        f = CARTELLA_DATI / Path(file_nome).name
+        if f.suffix != ".json" or not f.exists():
+            continue
+        try:
+            marca = json.loads(f.read_text(encoding="utf-8")).get("marca")
+        except (OSError, ValueError):
+            continue
+        if marca:
+            conn.execute("UPDATE cataloghi SET marca = ? WHERE id = ?", (marca, cid))
+    conn.execute("INSERT OR IGNORE INTO impostazioni (chiave, valore) VALUES ('cataloghi_produttore_corretto', '1')")
+    conn.commit()
 
 
 # ------------------------------------------------------------ modello Excel (andata e ritorno)

@@ -10,15 +10,70 @@
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
   <h1 style="margin-bottom:4px">{{ cat.nome }} <span class="muto">{{ cat.versione or cat.anno or '' }}</span>{% if not cat.attivo %} <span class="etichetta">disattivato</span>{% endif %}</h1>
   {% set d0 = documenti|last if documenti else none %}
-  <span style="display:flex;gap:8px;flex-wrap:wrap">{% if d0 %}
+  <span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">{% if d0 %}
     <a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=d0.id, scarica=1) }}" title="Salva il file originale ({{ d0.nome_file }})">Scarica</a>
     <a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=d0.id) }}" target="_blank" rel="noopener" data-apri-doc data-titolo="{{ d0.nome_file }}"
        data-scarica="{{ url_for('catalogo_pdf_file', did=d0.id, scarica=1) }}">Vedi il PDF</a>
     <a class="bottone secondario" href="{{ url_for('catalogo_pdf', did=d0.id) }}">Sfoglia e collega</a>
-  {% else %}<a class="bottone secondario" href="{{ url_for('catalogo', cid=cat.id, scheda='documento') }}#allega-pdf">Allega il PDF originale</a>{% endif %}</span>
+  {% else %}<a class="bottone secondario" href="{{ url_for('catalogo', cid=cat.id, scheda='documento') }}#allega-pdf">Allega il PDF originale</a>{% endif %}
+    <form method="post" style="display:flex;gap:8px"><input type="hidden" name="scheda" value="{{ scheda }}">
+      {% if cat.attivo %}<button name="azione" value="disattiva" class="secondario" data-conferma="Disattivare il catalogo? Non si userà nei preventivi nuovi; quelli fatti restano com'erano. Dopo lo potrai anche eliminare.">Disattiva</button>
+      <span class="suggerimento" data-tip="Prima disattiva il catalogo, poi lo puoi eliminare"><button type="button" class="secondario" disabled>Elimina</button></span>
+      {% else %}<button name="azione" value="riattiva" class="secondario">Riattiva</button>
+      {% if da_eliminare.blocchi %}<span class="suggerimento" data-tip="Usato in {% for d in da_eliminare.blocchi %}{{ d.n }} {{ d.cosa }}{{ ', ' if not loop.last }}{% endfor %}: resta disattivato"><button type="button" class="secondario" disabled>Elimina</button></span>
+      {% else %}<button type="button" class="secondario" style="color:var(--rosso);border-color:var(--rosso)" onclick="document.getElementById('dlg_elimina').showModal()">Elimina…</button>{% endif %}
+      {% endif %}</form></span>
 </div>
-<p class="muto" style="margin-top:0">{{ TIPI.get(cat.tipo, cat.tipo) }}{% if cat.marca %} di <b>{{ cat.marca }}</b>{% endif %} · venduto da
-  {% for fo in forn_cat %}<a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}">{{ fo.nome }}</a>{{ ', ' if not loop.last }}{% else %}<a href="{{ url_for('catalogo', cid=cat.id, scheda='fornitori') }}">nessun fornitore: aggiungilo</a>{% endfor %}</p>
+<style>
+  .forn-cat { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:2px 0 12px; }
+  .forn-cat .chip { display:inline-flex; gap:4px; align-items:center; padding:3px 4px 3px 12px; }
+  .forn-cat .chip form { display:inline; } .forn-cat .chip button { color:var(--rosso); font-size:15px; line-height:1; padding:0 6px; }
+  .forn-cat details summary { cursor:pointer; color:var(--blu); font-size:13px; list-style:none; padding:4px 8px; }
+  .forn-cat details summary::-webkit-details-marker { display:none; }
+  .forn-cat details[open] { flex-basis:100%; }
+</style>
+<p class="muto" style="margin:0">{{ TIPI.get(cat.tipo, cat.tipo) }}{% if cat.marca %} di <b>{{ cat.marca }}</b>{% endif %}</p>
+<div class="forn-cat"><span class="muto">Venduto da</span>
+  {% for fo in forn_cat %}<span class="chip"><a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}">{{ fo.nome }}</a>{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}
+    <form method="post"><input type="hidden" name="fornitore_id" value="{{ fo.id }}"><input type="hidden" name="scheda" value="{{ scheda }}">
+      <button name="azione" value="fornitore_scollega" class="link" title="Togli {{ fo.nome }} da questo catalogo" data-conferma="{{ fo.nome }} non vende più {{ cat.nome }}? Il catalogo resta; i prezzi di {{ fo.nome }} restano nello storico degli articoli.">×</button></form></span>
+  {% else %}<span class="etichetta" style="background:#fff4d6;color:#8a6100">⚠ nessun fornitore</span>{% endfor %}
+  <details{{ ' open' if not forn_cat }}><summary>+ fornitore</summary>
+    <form class="riga" method="post" style="margin-top:4px"><input type="hidden" name="scheda" value="{{ scheda }}">
+      <input name="fornitore_nome" list="elenco-fornitori" placeholder="scegli o scrivi il nome" required style="min-width:220px">
+      <datalist id="elenco-fornitori">{% for fo in fornitori %}<option value="{{ fo.nome }}">{% endfor %}</datalist>
+      <button name="azione" value="fornitore_collega" class="secondario">Collega</button></form></details>
+</div>
+{% if da_eliminare and not da_eliminare.blocchi %}{% set de = da_eliminare %}
+<dialog class="popup" id="dlg_elimina" style="max-width:640px">
+  <form method="post">
+  <div class="testa">Eliminare {{ cat.nome }} {{ cat.versione or '' }}?</div>
+  <div class="corpo">
+    {% set co = de.contenuto %}{% set parti = [] %}
+    {% for k, uno, tanti in [('serie', 'serie', 'serie'), ('tipologie', 'tipologia', 'tipologie'), ('kit', 'kit', 'kit'), ('vetri', 'vetro', 'vetri'), ('colori', 'colore', 'colori'), ('pdf', 'PDF', 'PDF'), ('ritagli', 'ritaglio del PDF', 'ritagli del PDF')] %}{% if co[k] %}{% set _ = parti.append(co[k] ~ ' ' ~ (uno if co[k] == 1 else tanti)) %}{% endif %}{% endfor %}
+    <p style="margin-top:0"><b>Si elimina il catalogo</b>{% if parti %} con {{ parti|join(', ') }}{% endif %}.</p>
+    {% if de.fornitori %}<p><b>Fornitori</b>: {{ de.fornitori|map(attribute='nome')|join(', ') }} restano, perdono solo il collegamento a questo catalogo.</p>{% endif %}
+    {% set n_art = de.eliminati|length + de.disattivati|length + de.restano|length %}
+    {% if n_art %}
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:12px 0 6px;padding:8px 10px;border:1px solid var(--bordo);border-radius:8px">
+      <input type="checkbox" name="anche_articoli" value="1" id="anche_articoli" style="width:auto;margin-top:3px" onchange="document.getElementById('art_elimina').hidden = !this.checked; document.getElementById('art_restano').hidden = this.checked">
+      <span><b>Elimina anche gli articoli del catalogo</b> ({{ n_art }})<br><span class="muto" style="font-size:13px">Se non spunti, restano tutti in Articoli con i loro prezzi.</span></span></label>
+    <p class="muto" id="art_restano" style="font-size:13px">I {{ n_art }} articoli restano in Articoli con i loro prezzi, senza riferimenti a questo catalogo.</p>
+    <div id="art_elimina" hidden>
+      {% if de.eliminati %}<details><summary><b>{{ de.eliminati|length }} eliminati</b> con i loro prezzi <span class="muto">(usati solo qui)</span></summary>
+        <ul style="margin:4px 0 10px;max-height:180px;overflow:auto">{% for r in de.eliminati %}<li>{{ r.a.codice }} <span class="muto">{{ r.a.descrizione }}</span></li>{% endfor %}</ul></details>{% endif %}
+      {% if de.disattivati %}<details><summary><b>{{ de.disattivati|length }} disattivati</b> <span class="muto">(usati in magazzino, fatture, commesse o preventivi: restano nello storico)</span></summary>
+        <ul style="margin:4px 0 10px;max-height:180px;overflow:auto">{% for r in de.disattivati %}<li>{{ r.a.codice }} <span class="muto">{{ r.a.descrizione }} · {{ r.dove }}</span></li>{% endfor %}</ul></details>{% endif %}
+      {% if de.restano %}<details><summary><b>{{ de.restano|length }} restano attivi</b> <span class="muto">(usati anche da altri cataloghi: perdono solo il riferimento a questo)</span></summary>
+        <ul style="margin:4px 0 10px;max-height:180px;overflow:auto">{% for r in de.restano %}<li>{{ r.a.codice }} <span class="muto">{{ r.a.descrizione }}</span> → {{ r.altri|join(', ') }}</li>{% endfor %}</ul></details>{% endif %}
+    </div>
+    {% else %}<p class="muto">Nessun articolo collegato al catalogo.</p>{% endif %}
+  </div>
+  <div class="piede"><button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+    <button name="azione" value="elimina" style="background:var(--rosso);border-color:var(--rosso)">Elimina</button></div>
+  </form>
+</dialog>
+{% endif %}
 {% if cat.note %}<p class="msg avviso">{{ cat.note }}</p>{% endif %}
 
 <div class="sottonav">{% for k, n in schede.items() %}<a href="{{ url_for('catalogo', cid=cat.id, scheda=k) }}" class="{{ 'attivo' if k == scheda }}">{{ n }}{% if k == 'documento' and documenti %} ({{ documenti|length }}){% endif %}</a>{% endfor %}</div>
@@ -237,19 +292,14 @@
 
 {# ------------------------------------------------------------------ fornitori #}
 {% if scheda == 'fornitori' %}
+{% from "_cataloghi_macro.html" import prezzi_fornitore %}
 <div class="card">
-  <h2>Chi vende questo catalogo</h2>
-  {% if forn_cat %}<table class="tab-cat" style="max-width:640px"><tbody>
-  {% for fo in forn_cat %}<tr><td><a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}"><b>{{ fo.nome }}</b></a>{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td>
-    <td><form method="post"><input type="hidden" name="fornitore_id" value="{{ fo.id }}"><input type="hidden" name="scheda" value="fornitori"><button name="azione" value="fornitore_scollega" class="link neg" data-conferma="Scollegare {{ fo.nome }} dal catalogo? I suoi prezzi restano negli articoli.">scollega</button></form></td></tr>{% endfor %}
-  </tbody></table>{% else %}<p class="muto">Nessun fornitore collegato.</p>{% endif %}
-  <form class="riga" method="post" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
-    <input type="hidden" name="scheda" value="fornitori">
-    <label>Aggiungi un fornitore<input name="fornitore_nome" list="elenco-fornitori" placeholder="scegli o scrivi il nome" required></label>
-    <datalist id="elenco-fornitori">{% for fo in fornitori %}<option value="{{ fo.nome }}">{% endfor %}</datalist>
-    <button name="azione" value="fornitore_collega" class="secondario">Collega</button>
-  </form>
-  <p class="muto" style="font-size:13px">Ogni fornitore ha i suoi prezzi sugli stessi articoli: nel preventivo vale il prezzo più recente (o quello del fornitore preferito dell'articolo).</p>
+  <h2>Prezzi dei fornitori</h2>
+  {% if forn_cat %}<table class="tab-cat" style="max-width:760px"><thead><tr><th>Fornitore</th><th>Prezzi sugli articoli del catalogo</th></tr></thead><tbody>
+  {% for fo in forn_cat %}<tr><td><a href="{{ url_for('fornitore', fid=fo.id) }}"><b>{{ fo.nome }}</b></a>{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td>
+    <td>{{ prezzi_fornitore(prezzi_forn.get(fo.id, {}), n_articoli) }}</td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="muto">Nessun fornitore collegato: aggiungilo in alto, sotto il nome del catalogo.</p>{% endif %}
+  <p class="muto" style="font-size:13px">Ogni fornitore ha i suoi prezzi sugli stessi articoli: nel preventivo vale il prezzo più recente (o quello del fornitore preferito dell'articolo). I fornitori si collegano e si tolgono in alto, sotto il nome del catalogo.</p>
 </div>
 {% if serie %}
 <div class="card">
@@ -281,17 +331,12 @@
     <label style="flex:1;min-width:240px">Note<input name="note" value="{{ cat.note or '' }}"></label>
     <button name="azione" value="dati" class="secondario">Salva</button>
   </form>
-  <p class="muto" style="font-size:13px">{% if cat.file_nome %}Dati caricati da {{ cat.file_nome }}. {% endif %}I fornitori si gestiscono nella scheda Fornitori e prezzi.</p>
+  <p class="muto" style="font-size:13px">{% if cat.file_nome %}Dati caricati da {{ cat.file_nome }}. {% endif %}Il produttore è chi fa il sistema; chi te lo vende si collega in alto, sotto il nome.</p>
 </div>
 <div class="card">
-  <h2>Excel e stato</h2>
-  <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-    <input type="hidden" name="scheda" value="dati">
-    <a class="bottone secondario" href="{{ url_for('catalogo_excel', cid=cat.id) }}">Scarica in Excel</a>
-    {% if cat.attivo %}<button name="azione" value="disattiva" class="secondario" data-conferma="Disattivare il catalogo? Non si userà nei preventivi nuovi; quelli fatti restano com'erano.">Disattiva il catalogo</button>
-    {% else %}<button name="azione" value="riattiva">Riattiva il catalogo</button>{% endif %}
-  </form>
-  <p class="muto" style="font-size:13px;margin-bottom:0">L'Excel contiene serie, distinte, kit, vetri e colori: si può correggere e ricaricare da "Aggiungi un catalogo".</p>
+  <h2>Excel</h2>
+  <a class="bottone secondario" href="{{ url_for('catalogo_excel', cid=cat.id) }}">Scarica in Excel</a>
+  <p class="muto" style="font-size:13px;margin-bottom:0">L'Excel contiene serie, distinte, kit, vetri e colori: si può correggere e ricaricare da "Aggiungi un catalogo". Disattiva ed Elimina sono in alto, accanto al nome.</p>
 </div>
 {% endif %}
 {% endblock %}

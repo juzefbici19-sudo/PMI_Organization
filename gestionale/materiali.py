@@ -37,20 +37,54 @@ def migra(conn: sqlite3.Connection) -> None:
 
 # ------------------------------------------------------------ elimina / disattiva
 
-def dipendenze_articolo(conn, aid: int) -> list[dict]:
+# dove puo' essere usato un articolo: (uno, tanti). L'elenco delle tabelle si legge dal database
+# (db.riferimenti_a), qui solo i nomi da mostrare; i prezzi non contano: si eliminano con l'articolo.
+USI_ARTICOLO = {
+    "movimenti": ("movimento di magazzino", "movimenti di magazzino"),
+    "righe_fattura": ("riga di fattura", "righe di fattura"),
+    "righe_distinta": ("riga di distinta (commesse)", "righe di distinta (commesse)"),
+    "righe_preventivo": ("voce di preventivo", "voci di preventivo"),
+    "posizioni": ("serramento nei preventivi", "serramenti nei preventivi"),
+    "spezzoni": ("spezzone in magazzino", "spezzoni in magazzino"),
+    "righe_schema": ("riga di distinta dei cataloghi", "righe di distinta dei cataloghi"),
+    "serie_varianti": ("fermavetro o guarnizione dei cataloghi", "fermavetri o guarnizioni dei cataloghi"),
+    "righe_kit": ("riga di kit dei cataloghi", "righe di kit dei cataloghi"),
+    "vetri": ("vetro dei cataloghi", "vetri dei cataloghi"),
+    "immagini_catalogo": ("ritaglio del PDF di un catalogo", "ritagli dei PDF dei cataloghi"),
+}
+TABELLE_CATALOGO = ("righe_schema", "serie_varianti", "righe_kit", "vetri", "immagini_catalogo")
+
+
+def dipendenze_articolo(conn, aid: int, *, anche_cataloghi: bool = True) -> list[dict]:
     """Dove e' usato l'articolo. Se c'e' qualcosa, non si elimina: si disattiva (resta nello storico)."""
+    from .db import riferimenti_a
+    ordine = list(USI_ARTICOLO)
+    rif = sorted((x for x in riferimenti_a(conn, "articoli") if x[0] not in ("prezzi", "articoli")),
+                 key=lambda x: ordine.index(x[0]) if x[0] in ordine else len(ordine))
     out = []
-    for uno, tanti, sql in [
-        ("movimento di magazzino", "movimenti di magazzino", "SELECT COUNT(*) FROM movimenti WHERE articolo_id = ?"),
-        ("riga di fattura", "righe di fattura", "SELECT COUNT(*) FROM righe_fattura WHERE articolo_id = ?"),
-        ("riga di distinta (commesse)", "righe di distinta (commesse)",
-         "SELECT COUNT(*) FROM righe_distinta WHERE articolo_id = ?"),
-        ("voce di preventivo", "voci di preventivo", "SELECT COUNT(*) FROM righe_preventivo WHERE articolo_id = ?"),
-    ]:
-        n = conn.execute(sql, (aid,)).fetchone()[0]
+    for t, col in rif:
+        if not anche_cataloghi and t in TABELLE_CATALOGO:
+            continue
+        n = conn.execute(f'SELECT COUNT(*) FROM "{t}" WHERE "{col}" = ?', (aid,)).fetchone()[0]
         if n:
+            uno, tanti = USI_ARTICOLO.get(t, (f"riga di {t}", f"righe di {t}"))
             out.append({"cosa": uno if n == 1 else tanti, "n": n})
     return out
+
+
+def cataloghi_articolo(conn, aid: int) -> list[str]:
+    """I cataloghi che usano l'articolo (distinte, fermavetri, kit, vetri, ritagli del PDF)."""
+    try:
+        return [r[0] for r in conn.execute("""SELECT nome FROM cataloghi WHERE id IN (
+            SELECT s.catalogo_id FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id
+              JOIN serie s ON s.id = sc.serie_id WHERE r.articolo_id = :a
+            UNION SELECT s.catalogo_id FROM serie_varianti v JOIN serie s ON s.id = v.serie_id WHERE v.articolo_id = :a
+            UNION SELECT k.catalogo_id FROM righe_kit rk JOIN kit k ON k.id = rk.kit_id WHERE rk.articolo_id = :a
+            UNION SELECT catalogo_id FROM vetri WHERE articolo_id = :a
+            UNION SELECT d.catalogo_id FROM immagini_catalogo i JOIN documenti_catalogo d ON d.id = i.documento_id
+              WHERE i.articolo_id = :a) ORDER BY nome""", {"a": aid})]
+    except sqlite3.OperationalError:          # database senza cataloghi
+        return []
 
 
 def elimina_articolo(conn, aid: int) -> None:
@@ -547,7 +581,12 @@ def dipendenze_fornitore(conn, fid: int, *, anche_prezzi: bool = True) -> list[d
     for uno, tanti, sql in ([("prezzo", "prezzi", "SELECT COUNT(*) FROM prezzi WHERE fornitore_id = ?")] if anche_prezzi else []) + [
         ("fattura", "fatture", "SELECT COUNT(*) FROM fatture WHERE fornitore_id = ?"),
         ("movimento di magazzino", "movimenti di magazzino", "SELECT COUNT(*) FROM movimenti WHERE fornitore_id = ?"),
+        ("serramento in rivendita nei preventivi", "serramenti in rivendita nei preventivi",
+         "SELECT COUNT(*) FROM posizioni WHERE fornitore_id = ?"),
     ]:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                            (sql.split(" FROM ")[1].split()[0],)).fetchone():
+            continue
         n = conn.execute(sql, (fid,)).fetchone()[0]
         if n:
             out.append({"cosa": uno if n == 1 else tanti, "n": n})
@@ -567,15 +606,22 @@ def anteprima_elimina_fornitore(conn, fid: int) -> dict:
         altri = [r[0] or "senza fornitore" for r in conn.execute(
             "SELECT DISTINCT f.nome FROM prezzi p LEFT JOIN fornitori f ON f.id = p.fornitore_id "
             "WHERE p.articolo_id = ? AND COALESCE(p.fornitore_id, 0) != ? ORDER BY f.nome", (a["id"], fid))]
+        # usato da un catalogo: resta (il catalogo ne ha bisogno), senza i prezzi di questo fornitore
+        altri += [f"catalogo {n}" for n in cataloghi_articolo(conn, a["id"])]
+        dip = dipendenze_articolo(conn, a["id"])
         if altri:
             restano.append({"a": a, "altri": altri})
-        elif dipendenze_articolo(conn, a["id"]):
-            disattivati.append({"a": a, "dove": ", ".join(f"{d['n']} {d['cosa']}" for d in dipendenze_articolo(conn, a["id"]))})
+        elif dip:
+            disattivati.append({"a": a, "dove": ", ".join(f"{d['n']} {d['cosa']}" for d in dip)})
         else:
             eliminati.append({"a": a})
     n_prezzi = conn.execute("SELECT COUNT(*) FROM prezzi WHERE fornitore_id = ?", (fid,)).fetchone()[0]
+    cataloghi = [r[0] for r in conn.execute(
+        "SELECT c.nome FROM cataloghi_fornitori cf JOIN cataloghi c ON c.id = cf.catalogo_id "
+        "WHERE cf.fornitore_id = ? ORDER BY c.nome", (fid,))] if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE name = 'cataloghi_fornitori'").fetchone() else []
     return {"blocchi": blocchi, "eliminati": eliminati, "disattivati": disattivati, "restano": restano,
-            "n_prezzi": n_prezzi}
+            "n_prezzi": n_prezzi, "cataloghi": cataloghi}
 
 
 def elimina_fornitore(conn, fid: int) -> dict:
@@ -598,5 +644,7 @@ def elimina_fornitore(conn, fid: int) -> dict:
         for r in an["disattivati"]:
             conn.execute("UPDATE articoli SET attivo = 0 WHERE id = ?", (r["a"]["id"],))
         conn.execute("UPDATE articoli SET fornitore_id = NULL WHERE fornitore_id = ?", (fid,))
+        if an["cataloghi"]:      # i cataloghi restano, con gli altri fornitori
+            conn.execute("DELETE FROM cataloghi_fornitori WHERE fornitore_id = ?", (fid,))
         conn.execute("DELETE FROM fornitori WHERE id = ?", (fid,))
     return an
