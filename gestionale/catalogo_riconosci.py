@@ -110,7 +110,7 @@ def _proposta_dal_testo(testi: list[str]) -> dict:
 def riconoscimento(conn, *, dati: dict | None = None, prova: dict | None = None, esame: dict | None = None,
                    origine: str = "pdf", fornitore_fisso: int | None = None) -> dict:
     """Quello che il programma ha capito del catalogo, campo per campo, con gli avvisi da guardare.
-    origine: pdf (con esame), excel, incluso (conversione gia' pronta)."""
+    origine: pdf (con esame) o excel."""
     info = (esame or {}).get("info") or {}
     d = dati or {}
     campi, avvisi = [], []
@@ -121,12 +121,12 @@ def riconoscimento(conn, *, dati: dict | None = None, prova: dict | None = None,
 
     if origine == "excel":
         da = "modello Excel"
-    elif origine == "incluso":
-        da = "conversione già pronta (trascritta da Claude dal PDF)"
     elif info.get("lettore") == "codici":
         da = "codici articolo del PDF (nessun codice dell'edizione)"
     elif info:
         da = f"lettore {info['lettore'].capitalize()}: {info.get('documento') or ''} trovato nel PDF".strip()
+    if info.get("dati_file") and dati:
+        da += ", con i dati della conversione già pronta"
     else:
         da = None
     nome = d.get("nome") or info.get("nome")

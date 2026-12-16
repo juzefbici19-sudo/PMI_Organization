@@ -1,4 +1,4 @@
-"""Cataloghi dei fornitori: elenco, caricamento (Excel o dati inclusi), serie, tipologie, vetri e colori."""
+"""Cataloghi dei fornitori: elenco, caricamento (PDF o Excel), serie, tipologie, vetri e colori."""
 from __future__ import annotations
 
 import json
@@ -24,25 +24,19 @@ def registra(app, h):
         v = (f.get("fornitore_id") or "").strip()
         return int(v) if v.isdigit() else None
 
-    def _anteprima(c, *, dati, file_nome, ritorno, f, origine, esame=None, incluso=None, dati_json=None):
+    def _anteprima(c, *, dati, file_nome, ritorno, f, origine, esame=None, dati_json=None):
         """Pagina di controllo prima dell'import: cosa ho riconosciuto (con il fornitore proposto) e cosa carico."""
         fisso = int(f["fornitore_id"]) if (f.get("fornitore_id") or "").isdigit() else None
         prova = esame["prova"] if esame else ct.anteprima_dati(c, dati)
         ric = cr.riconoscimento(c, dati=dati, prova=prova, esame=esame, origine=origine, fornitore_fisso=fisso)
         return render_template("cataloghi_anteprima.html", dati=dati, prova=prova, esame=esame, ric=ric,
-                               incluso=incluso, dati_json=dati_json, file_nome=file_nome, ritorno=ritorno,
+                               dati_json=dati_json, file_nome=file_nome, ritorno=ritorno,
                                fornitori=m.fornitori(c), TIPI=ct.TIPI_CATALOGO)
 
     def _ritorno(f) -> str:
         """Dove tornare dopo l'aggiunta (pagina dei cataloghi o scheda del fornitore): solo indirizzi interni."""
         r = f.get("ritorno") or ""
         return r if r.startswith("/") and not r.startswith("//") else url_for("cataloghi")
-
-    def _contesto_aggiungi(c, fornitore_fisso=None) -> dict:
-        """Per il riquadro "Aggiungi un catalogo" (pagina dei cataloghi e scheda del fornitore)."""
-        caricati = {(r["nome"], r["versione"] or "") for r in c.execute("SELECT nome, versione FROM cataloghi")}
-        return {"inclusi": [x for x in ct.dati_inclusi() if (x["nome"], x["versione"] or "") not in caricati],
-                "fornitori": m.fornitori(c), "fornitore_fisso": fornitore_fisso}
 
     @app.route("/cataloghi", methods=["GET", "POST"])
     def cataloghi():
@@ -55,9 +49,6 @@ def registra(app, h):
                 if azione == "aggiungi":         # si carica solo il file: chi e' lo riconosce il programma
                     file = request.files.get("file")
                     nome_file = (file.filename or "") if file else ""
-                    if not nome_file and f.get("incluso"):
-                        return _anteprima(c, dati=ct.dati_incluso(f["incluso"]), file_nome=f["incluso"],
-                                          ritorno=ritorno, f=f, origine="incluso", incluso=f["incluso"])
                     if not nome_file:
                         raise ValueError("Scegli il file del catalogo (PDF o Excel).")
                     est = nome_file.lower().rsplit(".", 1)[-1]
@@ -79,12 +70,10 @@ def registra(app, h):
                                            scelta_catalogo={"candidato": ric["catalogo_esistente"], "cataloghi": c.execute(
                                                "SELECT id, nome, versione, marca FROM cataloghi "
                                                "ORDER BY attivo DESC, nome").fetchall()})
-                if azione == "importa":          # conferma dell'anteprima (PDF riconosciuto, Excel o convertito)
+                if azione == "importa":          # conferma dell'anteprima (PDF riconosciuto o Excel)
                     fid = _fornitore(c, f)
                     marca = (f.get("marca") or "").strip() or None
-                    if f.get("incluso"):
-                        esito = ct.carica_incluso(c, f["incluso"], fid, marca=marca)
-                    elif f.get("impronta"):
+                    if f.get("impronta"):
                         pdf = cp.file_in_arrivo(h.archivio, f["impronta"])
                         from .. import lettori_cataloghi as lc
                         testi = cp.testi(pdf)
@@ -140,7 +129,7 @@ def registra(app, h):
             return redirect(ritorno)
         fid = int(request.args["fornitore"]) if request.args.get("fornitore", "").isdigit() else None
         return render_template("cataloghi.html", cataloghi=ct.elenco(c, fornitore_id=fid), fornitore_sel=fid,
-                               doppioni=ct.doppioni(c), TIPI=ct.TIPI_CATALOGO, **_contesto_aggiungi(c))
+                               doppioni=ct.doppioni(c), TIPI=ct.TIPI_CATALOGO, fornitori=m.fornitori(c))
 
     def _allega(c, cid, pdf, nome_file, info) -> None:
         """Allega il PDF confermato al catalogo e lo toglie da quelli in arrivo."""

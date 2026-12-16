@@ -197,15 +197,9 @@ def test_riconosce_il_fornitore_senza_sceglierlo_prima(app):
     assert "Nessun fornitore collegato" in t
     assert _conta(app, "SELECT COUNT(*) FROM cataloghi_fornitori") == 0
     assert _conta(app, "SELECT COUNT(*) FROM cataloghi WHERE marca = 'Roto Frank AG'") == 1
-    # un catalogo gia' convertito passa anche lui dall'anteprima
-    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "giesse_futura_3d.json"}))
-    assert "Conferma e carica" in t and "conversione già pronta" in t
-    assert _conta(app, "SELECT COUNT(*) FROM cataloghi WHERE nome = 'Giesse Futura 3D'") == 0
-    t = _testo(client.post("/cataloghi", data={"azione": "importa", "incluso": "giesse_futura_3d.json",
-                                               "fornitore_id": str(fid)}, follow_redirects=True))
-    assert "Catalogo caricato" in t
-    assert _conta(app, "SELECT COUNT(*) FROM cataloghi c JOIN cataloghi_fornitori cf ON cf.catalogo_id = c.id "
-                       "WHERE c.nome = 'Giesse Futura 3D'") == 1
+    # il riquadro "Aggiungi" e' un popup con solo il file (niente scelta dei cataloghi gia' convertiti)
+    t = _testo(client.get("/cataloghi"))
+    assert 'id="dlg-aggiungi-catalogo"' in t and "oppure uno già convertito" not in t and 'name="incluso"' not in t
 
 
 def test_fornitore_cataloghi_molti_a_molti(app):
@@ -217,7 +211,10 @@ def test_fornitore_cataloghi_molti_a_molti(app):
     cid = ct.carica_incluso(c, "giesse_futura_3d.json", a)["catalogo_id"]
     c.close()
     t = _testo(client.get(f"/fornitori/{a}?vista=cataloghi"))
-    assert "Giesse Futura 3D" in t and "Aggiungi un catalogo" in t
+    assert "Giesse Futura 3D" in t and "+ Aggiungi" in t and 'id="dlg-aggiungi-catalogo"' in t
+    assert f'name="fornitore_id" value="{a}"' in t           # nel popup il fornitore della scheda e' gia' proposto
+    t = _testo(client.get(f"/fornitori/{b}?vista=cataloghi"))
+    assert "Oppure collega un catalogo che hai già" in t and "Giesse Futura 3D" in t
     t = _testo(client.post(f"/fornitori/{b}", data={"vista": "cataloghi", "azione": "catalogo_collega",
                                                     "catalogo_id": str(cid)}, follow_redirects=True))
     assert "Giesse Futura 3D" in t and "Cerbone" in t                 # "anche da"

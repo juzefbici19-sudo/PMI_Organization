@@ -13,6 +13,20 @@ def client(tmp_path):
     return app.test_client()
 
 
+def _carica(client, nome, fornitore):
+    """Un catalogo gia' convertito (nel programma si carica dal suo PDF, riconosciuto in automatico)."""
+    from gestionale import cataloghi as ct
+    from gestionale import servizi as s
+    from gestionale.db import connetti
+    c = connetti(client.application.config["DB"])
+    try:
+        esito = ct.carica_incluso(c, nome, s.assicura_fornitore(c, fornitore))
+        c.commit()
+        return esito
+    finally:
+        c.close()
+
+
 def _testo(r):
     assert r.status_code == 200, r.status_code
     return r.get_data(as_text=True)
@@ -20,11 +34,9 @@ def _testo(r):
 
 def test_cataloghi_e_serramenti_dalle_pagine(client):
     assert "Nessun catalogo" in _testo(client.get("/cataloghi"))
-    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "pe75tt_hi_2025.json"}))
-    assert "Cosa ho riconosciuto" in t and "PR Building System" in t and "Conferma e carica" in t
-    t = _testo(client.post("/cataloghi", data={"azione": "importa", "incluso": "pe75tt_hi_2025.json",
-                                               "fornitore_nome": "PR Building"}, follow_redirects=True))
-    assert "Catalogo caricato" in t and "Finestra 2 ante pista 16" in t
+    _carica(client, "pe75tt_hi_2025.json", "PR Building")
+    t = _testo(client.get("/cataloghi/1"))
+    assert "PR Building System" in t and "Finestra 2 ante pista 16" in t
     assert "PE75TT HI" in _testo(client.get("/fornitori/1?vista=cataloghi"))
     for scheda in ("documento", "serie", "articoli", "fornitori", "dati"):
         _testo(client.get(f"/cataloghi/1?scheda={scheda}"))
@@ -97,7 +109,7 @@ def test_cataloghi_e_serramenti_dalle_pagine(client):
 
 
 def test_catalogo_excel_anteprima_e_import(client):
-    client.post("/cataloghi", data={"azione": "importa", "incluso": "pe75tt_hi_2025.json", "fornitore_nome": "PR"})
+    _carica(client, "pe75tt_hi_2025.json", "PR")
     r = client.get("/cataloghi/1/excel")
     assert r.status_code == 200 and r.data[:2] == b"PK"
     assert client.get("/cataloghi/modello.xlsx").status_code == 200
@@ -126,8 +138,7 @@ def test_catalogo_excel_anteprima_e_import(client):
 
 def test_predefiniti_salvataggio_automatico_annulla_e_whatsapp(client, monkeypatch):
     for nome, forn in (("pe75tt_hi_2025.json", "PR Building"), ("giesse_futura_3d.json", "Giesse")):
-        _testo(client.post("/cataloghi", data={"azione": "importa", "incluso": nome, "fornitore_nome": forn},
-                           follow_redirects=True))
+        _carica(client, nome, forn)
     assert "Valori predefiniti" in _testo(client.get("/impostazioni/configuratore"))
     t = _testo(client.post("/impostazioni/configuratore/predefiniti", data={
         "schema_id": "1", "sistema_camera_europea": "Giesse Futura 3D 130", "posa": "1", "tipo_misura": "luce"},

@@ -98,12 +98,12 @@ def registra(app, h):
                             "ORDER BY id DESC LIMIT 20", (f"%listino {fo['nome']}",)).fetchall()
         gruppi_f = sorted({p["a"]["gruppo"] for p in m.articoli_fornitore(c, fid) if p["a"]["gruppo"]})
         cataloghi = ct.elenco(c, fornitore_id=fid)
-        miei = {k["id"] for k in cataloghi}
-        caricati = {(r["nome"], r["versione"] or "") for r in c.execute("SELECT nome, versione FROM cataloghi")}
         return render_template("fornitore.html", fo=fo, prodotti=prodotti, gruppo=gruppo, gruppi=gruppi_f, vista=vista,
                                cataloghi=cataloghi, TIPI=ct.TIPI_CATALOGO, fornitore_fisso=fo, fornitori=m.fornitori(c),
-                               altri_cataloghi=[k for k in ct.elenco(c, anche_disattivi=False) if k["id"] not in miei],
-                               inclusi=[x for x in ct.dati_inclusi() if (x["nome"], x["versione"] or "") not in caricati],
+                               altri_cataloghi=c.execute(
+                                   "SELECT id, nome, versione, marca FROM cataloghi WHERE attivo = 1 AND id NOT IN "
+                                   "(SELECT catalogo_id FROM cataloghi_fornitori WHERE fornitore_id = ?) ORDER BY nome",
+                                   (fid,)).fetchall(),
                                ritorno=url_for("fornitore", fid=fid, vista="cataloghi"),
                                anche=_stessa_ditta(c, "clienti", fo), omonimi=m.fornitori_omonimi(c, fo["nome"], fid),
                                anteprima=anteprima, aumenti=aumenti,

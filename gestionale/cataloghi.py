@@ -942,16 +942,6 @@ def imposta_asta(conn, serie_id: int, codice: str | None) -> None:
             conn.execute("UPDATE serie_varianti SET articolo_id = ? WHERE id = ?", (aid, attuale["id"]))
 
 
-def dati_inclusi() -> list[dict]:
-    """Cataloghi letti dai PDF e preparati con il programma (da verificare prima dell'uso)."""
-    out = []
-    for f in sorted(CARTELLA_DATI.glob("*.json")):
-        d = json.loads(f.read_text(encoding="utf-8"))
-        out.append({"file": f.name, "nome": d["nome"], "versione": d.get("versione"), "anno": d.get("anno"),
-                    "note": d.get("note")})
-    return out
-
-
 def dati_incluso(nome_file: str) -> dict:
     """I dati di un catalogo gia' convertito (solo dalla cartella dei dati inclusi)."""
     f = CARTELLA_DATI / Path(nome_file).name

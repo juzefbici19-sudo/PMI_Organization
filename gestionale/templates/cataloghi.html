@@ -52,11 +52,14 @@
 {% include "_catalogo_aggiungi.html" %}
 
 <div class="card">
-  <form class="riga" method="get" style="margin-bottom:10px">
-    <h2 style="margin:0 12px 0 0">Cataloghi caricati</h2>
-    <label>Fornitore<select name="fornitore" onchange="this.form.submit()"><option value="">tutti</option>
-      {% for fo in fornitori %}<option value="{{ fo.id }}" {{ 'selected' if fo.id == fornitore_sel }}>{{ fo.nome }}</option>{% endfor %}</select></label>
-  </form>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+    <form class="riga" method="get" style="margin:0">
+      <h2 style="margin:0 12px 0 0">Cataloghi caricati</h2>
+      <label>Fornitore<select name="fornitore" onchange="this.form.submit()"><option value="">tutti</option>
+        {% for fo in fornitori %}<option value="{{ fo.id }}" {{ 'selected' if fo.id == fornitore_sel }}>{{ fo.nome }}</option>{% endfor %}</select></label>
+    </form>
+    <button type="button" onclick="apriAggiungiCatalogo()">+ Aggiungi un catalogo</button>
+  </div>
   {% if cataloghi %}
   <table class="gruppi"><thead><tr><th>Catalogo</th><th>Tipo</th><th class="n">Contenuto</th><th>Da verificare</th>
     <th class="forn">Fornitori</th><th>Prezzi del fornitore</th><th></th></tr></thead>
@@ -87,6 +90,6 @@
   </tbody>{% endfor %}
   </table>
   <datalist id="elenco-fornitori-lista">{% for fo in fornitori %}<option value="{{ fo.nome }}">{% endfor %}</datalist>
-  {% else %}<p class="muto">Nessun catalogo{{ ' per questo fornitore' if fornitore_sel }}. Aggiungilo qui sopra.</p>{% endif %}
+  {% else %}<p class="muto">Nessun catalogo{{ ' per questo fornitore' if fornitore_sel }}. Aggiungilo con il pulsante qui sopra: basta il PDF.</p>{% endif %}
 </div>
 {% endblock %}

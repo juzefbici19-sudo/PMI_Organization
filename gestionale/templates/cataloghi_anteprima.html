@@ -24,12 +24,11 @@
   <h2>Da correggere</h2>
   <ul>{% for e in prova.errori %}<li>{{ e }}</li>{% endfor %}
   {% if prova.codici_mancanti %}<li>Codici usati ma non presenti né nel foglio Articoli né in Articoli: {{ prova.codici_mancanti|join(', ') }}</li>{% endif %}</ul>
-  <p>{% if esame or incluso %}La conversione ha degli errori: manda il PDF a Claude.{% else %}<a href="{{ ritorno }}">Correggi il file e ricaricalo</a>{% endif %}</p>
+  <p>{% if esame %}La conversione ha degli errori: manda il PDF a Claude.{% else %}<a href="{{ ritorno }}">Correggi il file e ricaricalo</a>{% endif %}</p>
 </div>
 {% else %}
 <form method="post" action="{{ url_for('cataloghi') }}" id="f-conferma" style="display:flex;gap:10px;flex-wrap:wrap">
   {% if esame %}<input type="hidden" name="impronta" value="{{ esame.impronta }}">
-  {% elif incluso %}<input type="hidden" name="incluso" value="{{ incluso }}">
   {% else %}<textarea name="dati" hidden>{{ dati_json }}</textarea>{% endif %}
   <input type="hidden" name="file_nome" value="{{ file_nome }}">
   <input type="hidden" name="ritorno" value="{{ ritorno }}">
