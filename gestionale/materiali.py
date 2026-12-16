@@ -80,6 +80,18 @@ def prezzi_per_fornitore(conn, articolo_id: int, alla_data=None) -> list[sqlite3
         (s._d(alla_data), articolo_id)).fetchall()
 
 
+def prezzi_attuali_tutti(conn, alla_data=None) -> dict[int, list[sqlite3.Row]]:
+    """Come prezzi_per_fornitore, ma per tutti gli articoli con una sola query (elenchi lunghi)."""
+    out: dict[int, list] = {}
+    for r in conn.execute(
+            "SELECT p.*, f.nome AS fornitore FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.articolo_id, "
+            "COALESCE(p.fornitore_id, 0) ORDER BY p.valido_dal DESC, p.id DESC) AS rn FROM prezzi p "
+            "WHERE p.valido_dal <= ?) p LEFT JOIN fornitori f ON f.id = p.fornitore_id WHERE p.rn = 1 "
+            "ORDER BY p.prezzo", (s._d(alla_data),)):
+        out.setdefault(r["articolo_id"], []).append(r)
+    return out
+
+
 def prezzo_vendita(art, costo: float | None) -> tuple[float | None, float | None]:
     """(netto, lordo) di vendita per unita' di prezzo, secondo il ricarico dell'articolo."""
     iva = (art["iva_pct"] if art["iva_pct"] is not None else 22) / 100
@@ -203,8 +215,9 @@ def elenco(conn, *, q: str = "", famiglia: str = "", gruppo: str = "", fornitore
                 "AND p.fornitore_id = ?)) ")
         par += [fornitore_id, fornitore_id]
     out = []
+    tutti = prezzi_attuali_tutti(conn, alla_data)
     for a in conn.execute(sql + "ORDER BY a.famiglia, a.gruppo, a.codice", par).fetchall():
-        prezzi = prezzi_per_fornitore(conn, a["id"], alla_data)
+        prezzi = tutti.get(a["id"], [])
         if fornitore_id:
             prezzi = [p for p in prezzi if p["fornitore_id"] == fornitore_id]
         if not prezzi:

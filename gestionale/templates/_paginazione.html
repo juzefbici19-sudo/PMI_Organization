@@ -1,0 +1,8 @@
+{# Navigazione tra le pagine di un elenco lungo: compare solo se c'e' piu' di una pagina #}
+{% macro pagine(pag, cosa='righe') %}{% if pag and pag.pagine > 1 %}
+<nav class="paginazione" aria-label="Pagine dell'elenco">
+  <span class="muto">{{ cosa|capitalize }} {{ pag.da }}–{{ pag.a }} di {{ pag.totale }}</span>
+  {% if pag.pagina > 1 %}<a href="{{ url_for(request.endpoint, **dict(request.args, pagina=pag.pagina - 1)) }}">‹ Precedente</a>{% endif %}
+  <span>Pagina {{ pag.pagina }} di {{ pag.pagine }}</span>
+  {% if pag.pagina < pag.pagine %}<a href="{{ url_for(request.endpoint, **dict(request.args, pagina=pag.pagina + 1)) }}">Successiva ›</a>{% endif %}
+</nav>{% endif %}{% endmacro %}

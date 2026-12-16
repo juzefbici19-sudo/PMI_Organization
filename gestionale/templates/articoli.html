@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block titolo %}Articoli e prezzi{% endblock %}
 {% import "_panoramica.html" as pg %}
+{% import "_paginazione.html" as pgn %}
 {% block panoramica %}
 <section><div class="pan-kpi"><div class="muto">Articoli attivi<b>{{ pan.attivi }}</b></div><div class="muto">Fornitori<b>{{ pan.fornitori }}</b></div></div></section>
 <section><h4>Per famiglia</h4>
@@ -55,6 +56,7 @@
     <td class="n">{{ r.vendita_lordo|euro if r.vendita_lordo is not none else '–' }}</td></tr>
   {% else %}<tr><td colspan="11" class="muto">Nessun articolo.</td></tr>{% endfor %}
   </tbody></table>
+  {{ pgn.pagine(pag, 'articoli') }}
   <script>document.querySelectorAll('input.scorta').forEach(function(i){
     i.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
     i.addEventListener('change', function(){

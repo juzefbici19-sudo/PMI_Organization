@@ -456,3 +456,14 @@ def test_articoli_modifica_di_gruppo_solo_campi_toccati(client):
     with client.application.app_context():
         c = connetti(client.application.config["DB"])
         assert c.execute("SELECT COUNT(*) FROM articoli WHERE gruppo = 'Nuovo'").fetchone()[0] == 0
+
+
+def test_richieste_da_altri_siti_bloccate(client):
+    r = client.post("/magazzino/nuovo", data={"codice": "X"}, headers={"Origin": "https://sito-cattivo.example"})
+    assert r.status_code == 403 and "Richiesta bloccata" in r.get_data(as_text=True)
+    r = client.post("/magazzino/nuovo", data={"codice": "X"}, headers={"Origin": "null"})
+    assert r.status_code == 403
+    r = client.post("/magazzino/nuovo", data={"codice": "OK1"}, headers={"Origin": "http://localhost"})
+    assert r.status_code == 302                                     # stessa origine: passa
+    r = client.post("/magazzino/nuovo", data={"codice": "OK2"}, headers={"Referer": "http://localhost/magazzino"})
+    assert r.status_code == 302

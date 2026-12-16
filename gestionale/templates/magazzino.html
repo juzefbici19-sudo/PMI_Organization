@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block titolo %}Magazzino{% endblock %}
 {% import "_panoramica.html" as pg %}
+{% import "_paginazione.html" as pgn %}
 {% block panoramica %}
 <section><div class="pan-kpi"><div class="muto">Valore<b>{{ pan.valore|euro }}</b></div><div class="muto">In giacenza<b>{{ pan.articoli_in_giacenza }}</b></div></div>
   <div class="pan-nota">All'ultimo prezzo d'acquisto{% if pan.senza_valore %}; {{ pan.senza_valore }} articoli senza prezzo non sono contati{% endif %}.</div></section>
@@ -67,6 +68,7 @@
     <td>{{ r.um }}</td><td>{{ r.fornitore or '' }}</td>
   </tr>{% else %}<tr><td colspan="9" class="muto">{% if solo=='da_ordinare' %}Niente da ordinare: il magazzino copre tutte le commesse accettate.{% else %}Nessun articolo in giacenza o impegnato.{% endif %}</td></tr>{% endfor %}
   </tbody></table>
+  {{ pgn.pagine(pag, 'articoli') }}
   </div>
   <p class="muto" style="margin-top:8px;font-size:13px">Impegnato = materiale non ancora prelevato delle commesse <b>accettate, in produzione o in posa</b>, più quello dei preventivi aperti con "Impegna il magazzino" acceso. Disponibile = giacenza di tutti i magazzini meno l'impegnato. Da ordinare = quanto serve per coprire gli impegni e tornare alla scorta minima (la scorta si imposta nella scheda dell'articolo). Quando prelevi il materiale dalla pagina della commessa, l'impegno si scioglie da solo.</p>
 </div>
@@ -87,7 +89,8 @@
   {% for r in righe %}<tr><td>{{ r.magazzino }}</td><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td class="n {{ 'neg' if r.giacenza<0 }}">{{ r.giacenza|num(3) }}</td><td>{{ r.um }}</td>
     <td class="n">{% if r.prezzo is not none %}{{ r.prezzo|euro }}/{{ r.um_prezzo }}{% else %}–{% endif %}</td><td class="n">{{ r.valore|euro }}</td></tr>
   {% else %}<tr><td colspan="7" class="muto">Nessuna giacenza a questa data.</td></tr>{% endfor %}
-  </tbody><tfoot><tr><td colspan="6">Totale</td><td class="n">{{ totale|euro }}</td></tr></tfoot></table>
+  </tbody><tfoot><tr><td colspan="6">Totale{{ ' (di tutte le pagine)' if pag and pag.pagine > 1 }}</td><td class="n">{{ totale|euro }}</td></tr></tfoot></table>
+  {{ pgn.pagine(pag, 'righe') }}
 </div>
 <div class="card">
   <h2>Magazzini</h2>

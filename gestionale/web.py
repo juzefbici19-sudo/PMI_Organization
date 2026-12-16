@@ -415,6 +415,25 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return render_template("importa.html")
 
     # -------------------------------------------------------------- articoli
+    def _impagina(righe: list, per: int = 100, chiave=None) -> tuple[list, dict]:
+        """Una pagina dell'elenco (con migliaia di righe la pagina resta veloce). chiave: le righe con la
+        stessa chiave (es. un articolo con piu' fornitori) restano sulla stessa pagina."""
+        gruppi: list[list] = []
+        for r in righe:
+            if chiave and gruppi and chiave(gruppi[-1][0]) == chiave(r):
+                gruppi[-1].append(r)
+            else:
+                gruppi.append([r])
+        n = len(gruppi)
+        pagine = max(1, -(-n // per))
+        try:
+            p = min(max(1, int(request.args.get("pagina") or 1)), pagine)
+        except ValueError:
+            p = 1
+        scelti = gruppi[(p - 1) * per:p * per]
+        return [r for g in scelti for r in g], {"pagina": p, "pagine": pagine, "totale": n,
+                                                 "da": (p - 1) * per + 1 if n else 0, "a": min(p * per, n)}
+
     @app.route("/articoli")
     def articoli():
         c = db()
@@ -424,6 +443,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                          gruppo=f.get("gruppo", ""), fornitore_id=forn, disattivati=bool(f.get("disattivati")),
                          senza_prezzo=f.get("prezzo") == "manca", prezzo_vecchio=f.get("prezzo") == "vecchio",
                          senza_ricarico=f.get("ricarico") == "manca")
+        righe, pag = _impagina(righe, 100, chiave=lambda r: r["a"]["id"])
         n_esempi = c.execute("SELECT COUNT(*) FROM articoli WHERE descrizione LIKE ?",
                              (m.ESEMPIO + "%",)).fetchone()[0]
         return render_template("articoli.html", righe=righe, q=f.get("q", ""), famiglia=f.get("famiglia", ""),
@@ -431,7 +451,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                fornitori=m.fornitori(c), TIPI=m.TIPI_RICARICO, n_esempi=n_esempi,
                                disattivati=bool(f.get("disattivati")), solo_senza_prezzo=f.get("prezzo") == "manca",
                                f_prezzo=f.get("prezzo", ""), f_ricarico=f.get("ricarico", ""),
-                               pan=pn.articoli(c),
+                               pan=pn.articoli(c), pag=pag,
                                n_senza_prezzo=c.execute(
                                    "SELECT COUNT(*) FROM articoli a WHERE a.attivo = 1 AND NOT EXISTS "
                                    "(SELECT 1 FROM prezzi p WHERE p.articolo_id = a.id)").fetchone()[0],
@@ -777,7 +797,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             data = a.get("data") or date.today().isoformat()
             mag = a.get("magazzino") or None
             righe = s.inventario_valorizzato(c, data, mag)
-            ctx.update(righe=righe, data=data, mag=mag or "", totale=sum(r["valore"] or 0 for r in righe),
+            visibili, pag = _impagina(righe, 200)
+            ctx.update(righe=visibili, pag=pag, data=data, mag=mag or "", totale=sum(r["valore"] or 0 for r in righe),
                        senza_prezzo=sum(1 for r in righe if r["valore"] is None))
         elif vista == "movimenti":
             filtri = {k: a.get(k, "") for k in ("tipo", "q", "magazzino", "dal", "al")}
@@ -787,7 +808,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             q, fam, solo = a.get("q", ""), a.get("famiglia", ""), a.get("solo", "")
             righe = mg.disponibilita(c, q=q, famiglia=fam, solo=solo)
             tutte = mg.disponibilita(c) if (q or fam or solo) else righe
-            ctx.update(righe=righe, q=q, famiglia=fam, solo=solo,
+            visibili, pag = _impagina(righe, 100)
+            ctx.update(righe=visibili, pag=pag, q=q, famiglia=fam, solo=solo,
                        n_sotto_scorta=sum(1 for r in tutte if r["sotto_scorta"]),
                        n_impegnati=sum(1 for r in tutte if r["impegnato"] > 1e-9),
                        n_da_ordinare=sum(1 for r in tutte if r["da_ordinare"] > 1e-9))
@@ -2186,6 +2208,22 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
     def _pin_versione(c) -> str:
         import hashlib
         return hashlib.sha256((app.secret_key + fa.impostazione(c, "rete_pin")).encode()).hexdigest()[:16]
+
+    @app.before_request
+    def _stessa_origine():
+        """Protezione da richieste di altri siti (CSRF): una pagina web aperta nel browser non puo'
+        mandare moduli al gestionale. Il browser dichiara sempre da dove arriva un POST (Origin o Referer)."""
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return None
+        from urllib.parse import urlsplit
+        origine = request.headers.get("Origin") or request.headers.get("Referer")
+        if origine is None:                  # programmi locali e test: nessun browser coinvolto
+            return None
+        if origine == "null" or urlsplit(origine).netloc != request.host:
+            return render_template("errore.html", titolo="Richiesta bloccata",
+                                   testo="Questa richiesta arriva da un'altra pagina web e non dal gestionale: "
+                                             "per sicurezza non è stata eseguita."), 403
+        return None
 
     @app.before_request
     def _chi_modifica():
