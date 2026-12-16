@@ -232,3 +232,14 @@ def registra(app, h):
         except ValueError as e:
             flash(f"Non salvato: {e}", "errore")
         return redirect(url_for("strumenti", sezione="configuratore"))
+
+    @app.route("/impostazioni/configuratore/predefiniti", methods=["POST"])
+    def impostazioni_predefiniti():
+        dati = {k: request.form.get(k) for k, *_ in cf.PREDEFINITI}
+        dati["posa"] = "1" if request.form.get("posa") else "0"
+        try:
+            cf.salva_predefiniti(db(), dati)
+            flash("Valori predefiniti salvati: valgono per i serramenti nuovi, in ognuno puoi cambiarli.", "ok")
+        except ValueError as e:
+            flash(f"Non salvato: {e}", "errore")
+        return redirect(url_for("strumenti", sezione="configuratore"))

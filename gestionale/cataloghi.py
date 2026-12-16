@@ -34,7 +34,8 @@ TIPI_RIGA = {"profilo": "Profilo", "vetro": "Vetro", "guarnizione": "Guarnizione
              "kit": "Kit di ferramenta"}
 GRUPPI_RIGA = {"telaio": "Telaio", "anta": "Anta", "riporto": "Riporto centrale", "traverso": "Traverso",
                "zoccolo": "Zoccolo", "fermavetro": "Fermavetro", "asta": "Asta", "altro": "Altro"}
-VARIANTI = {"fermavetro": "Fermavetro", "guarnizione_vetro": "Guarnizione interna vetro"}
+VARIANTI = {"fermavetro": "Fermavetro", "guarnizione_vetro": "Guarnizione interna vetro",
+            "asta": "Asta di collegamento della ferramenta (si taglia a misura)"}
 # sistema di ferramenta: decide tipologia (profili d'anta diversi) e kit
 FERRAMENTE = {"camera_europea": "Camera europea: cerniere e cremonese (es. Giesse)",
               "nastro": "A nastro, pista 16 mm (es. Roto)"}
@@ -46,6 +47,10 @@ SOVRAPPREZZI = {"pct": "% sul costo dei profili", "euro_kg": "€/kg di profilo"
 # variabili sempre disponibili nelle formule: misure di luce e conteggi delle ante
 VARIABILI_BASE = {"L": "Larghezza di luce (mm)", "H": "Altezza di luce (mm)", "N": "Numero di ante",
                   "NA": "Ante a battente", "NAR": "Ante anta-ribalta", "NR": "Ante a ribalta"}
+# in piu' nelle righe dei kit di ferramenta: le misure dell'anta (le misure di taglio dei suoi profili)
+VARIABILI_KIT = {"HA": "Altezza dell'anta (mm)", "LA": "Larghezza dell'anta (mm)",
+                 "Hm": "Altezza della maniglia dal basso dell'anta (mm)"}
+TIPI_RIGA_KIT = {"accessorio": "Pezzo", "asta": "Asta tagliata a misura"}
 
 PARAMETRI_SERIE = [   # colonna, etichetta, aiuto
     ("uf", "Uf telaio (W/m²K)", "Trasmittanza del telaio, dal catalogo o dai rapporti di prova."),
@@ -195,6 +200,16 @@ def migra(conn: sqlite3.Connection) -> None:
         attiva    INTEGER NOT NULL DEFAULT 1);
     CREATE INDEX IF NOT EXISTS ix_righe_schema ON righe_schema(schema_id, ordine);
     """)
+    # sistema di ferramenta (es. "Giesse Futura 3D R"): si sceglie nel serramento; portata dell'anta
+    _colonna(conn, "kit", "sistema", "TEXT")
+    _colonna(conn, "kit", "peso_max", "REAL")
+    # righe del kit: pezzo o asta da tagliare (misura = formula), valida solo per certe misure dell'anta
+    _colonna(conn, "righe_kit", "tipo", "TEXT NOT NULL DEFAULT 'accessorio'")
+    _colonna(conn, "righe_kit", "misura", "TEXT")
+    for c in ("h_min", "h_max", "l_min", "l_max"):
+        _colonna(conn, "righe_kit", c, "REAL")
+    _colonna(conn, "righe_kit", "da_verificare", "INTEGER NOT NULL DEFAULT 0")
+    _colonna(conn, "righe_kit", "lato", "TEXT")        # sx / dx: solo per le ante con le cerniere da quel lato
     conn.commit()
 
 
@@ -285,19 +300,39 @@ def colori(conn, solo_attivi: bool = True) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM colori" + (" WHERE attivo = 1" if solo_attivi else "") + " ORDER BY nome").fetchall()
 
 
-def kit_per(conn, apertura: str, h: float, l: float, ferramenta: str | None = None):
-    """Il kit di ferramenta attivo per apertura, sistema di ferramenta e misure dell'anta
-    (il piu' specifico se ce ne sono piu')."""
+def kit_per(conn, apertura: str, h: float, l: float, ferramenta: str | None = None,
+            sistema: str | None = None):
+    """Il kit di ferramenta attivo per apertura, tipo di ferramenta, sistema (es. Giesse Futura 3D R) e misure
+    dell'anta (il piu' specifico se ce ne sono piu'). Senza sistema: il primo in ordine di nome."""
     for k in conn.execute(
             "SELECT k.* FROM kit k LEFT JOIN cataloghi c ON c.id = k.catalogo_id WHERE k.attivo = 1 "
             "AND COALESCE(c.attivo, 1) = 1 AND k.apertura = ? AND (k.ferramenta IS NULL OR ? IS NULL "
-            "OR k.ferramenta = ?) AND (k.h_min IS NULL OR k.h_min <= ?) "
+            "OR k.ferramenta = ?) AND (? IS NULL OR k.sistema = ?) AND (k.h_min IS NULL OR k.h_min <= ?) "
             "AND (k.h_max IS NULL OR k.h_max >= ?) AND (k.l_min IS NULL OR k.l_min <= ?) "
             "AND (k.l_max IS NULL OR k.l_max >= ?) "
-            "ORDER BY (k.ferramenta IS NULL), (COALESCE(k.h_max, 99999) - COALESCE(k.h_min, 0)), k.id",
-            (apertura, ferramenta, ferramenta, h, h, l, l)):
+            "ORDER BY (k.ferramenta IS NULL), COALESCE(k.sistema, ''), "
+            "(COALESCE(k.h_max, 99999) - COALESCE(k.h_min, 0)), k.id",
+            (apertura, ferramenta, ferramenta, sistema or None, sistema or None, h, h, l, l)):
         return k
     return None
+
+
+def sistemi_ferramenta(conn, ferramenta: str | None = None) -> list[str]:
+    """I sistemi di ferramenta dei kit attivi (per la scelta nel serramento)."""
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT k.sistema FROM kit k LEFT JOIN cataloghi c ON c.id = k.catalogo_id WHERE k.attivo = 1 "
+        "AND COALESCE(c.attivo, 1) = 1 AND k.sistema IS NOT NULL AND (? IS NULL OR k.ferramenta IS NULL "
+        "OR k.ferramenta = ?) ORDER BY k.sistema", (ferramenta, ferramenta))]
+
+
+def riga_kit_vale(rk, h: float | None, l: float | None) -> bool:
+    """Una riga del kit vale solo per le misure d'anta nei suoi limiti (vuoti = sempre)."""
+    for v, lo, hi in ((h, rk["h_min"], rk["h_max"]), (l, rk["l_min"], rk["l_max"])):
+        if v is None:
+            continue
+        if (lo is not None and v < lo) or (hi is not None and v > hi):
+            return False
+    return True
 
 
 def righe_kit(conn, kit_id: int) -> list[sqlite3.Row]:
@@ -306,10 +341,15 @@ def righe_kit(conn, kit_id: int) -> list[sqlite3.Row]:
                         (kit_id,)).fetchall()
 
 
+RIGA_KIT = ("tipo", "descrizione", "quantita", "misura", "h_min", "h_max", "l_min", "l_max", "lato", "da_verificare")
+LATI = {"sx": "Cerniere a sinistra", "dx": "Cerniere a destra"}
+
+
 def kit_di(conn, catalogo_id: int | None = None) -> list[sqlite3.Row]:
     if catalogo_id:
-        return conn.execute("SELECT * FROM kit WHERE catalogo_id = ? ORDER BY apertura, h_min", (catalogo_id,)).fetchall()
-    return conn.execute("SELECT * FROM kit ORDER BY apertura, h_min").fetchall()
+        return conn.execute("SELECT * FROM kit WHERE catalogo_id = ? ORDER BY sistema, apertura, h_min",
+                            (catalogo_id,)).fetchall()
+    return conn.execute("SELECT * FROM kit ORDER BY sistema, apertura, h_min").fetchall()
 
 
 # ------------------------------------------------------------------ controlli
@@ -575,7 +615,22 @@ def anteprima_dati(conn, dati: dict) -> dict:
     for k in dati.get("kit", []):
         if k.get("apertura") not in APERTURE:
             errori.append(f"Kit {k.get('nome')}: apertura «{k.get('apertura')}» non valida")
+        if k.get("ferramenta") and k["ferramenta"] not in FERRAMENTE:
+            errori.append(f"Kit {k.get('nome')}: ferramenta «{k['ferramenta']}» non valida (camera_europea o nastro)")
         usati.update(str(r["codice"]).strip() for r in k.get("righe", []) if r.get("codice"))
+        ammesse_kit = set(VARIABILI_BASE) | set(VARIABILI_KIT) | {"Ht"}
+        for r in k.get("righe", []):
+            da_verificare += 1 if r.get("da_verificare") else 0
+            if r.get("lato") and r["lato"] not in LATI:
+                errori.append(f"Kit {k.get('nome')}: lato «{r['lato']}» non valido (sx o dx)")
+            if (r.get("tipo") or "accessorio") not in TIPI_RIGA_KIT:
+                errori.append(f"Kit {k.get('nome')}: tipo di riga «{r.get('tipo')}» non valido (accessorio o asta)")
+            if r.get("misura") not in (None, ""):
+                e = fo.valida(str(r["misura"]), ammesse_kit)
+                if e:
+                    errori.append(f"Kit {k.get('nome')} · {r.get('descrizione') or r.get('codice')}: {e}")
+            elif r.get("tipo") == "asta":
+                errori.append(f"Kit {k.get('nome')} · {r.get('descrizione')}: l'asta non ha la misura di taglio")
     for se in dati.get("serie", []):
         for sc in se.get("schemi", []):
             if sc.get("ferramenta") and sc["ferramenta"] not in FERRAMENTE:
@@ -699,19 +754,24 @@ def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome
             esito["vetri"] += 1
         for k in dati.get("kit", []):
             r = conn.execute("SELECT id FROM kit WHERE catalogo_id = ? AND nome = ?", (cid, k["nome"])).fetchone()
-            vals = (k["apertura"], k.get("ferramenta") or None, k.get("h_min"), k.get("h_max"), k.get("l_min"),
-                    k.get("l_max"), k.get("note"))
+            vals = (k["apertura"], k.get("ferramenta") or None, k.get("sistema") or None, k.get("h_min"),
+                    k.get("h_max"), k.get("l_min"), k.get("l_max"), k.get("peso_max"), k.get("note"))
             if r:
                 kid = r["id"]
-                conn.execute("UPDATE kit SET apertura = ?, ferramenta = ?, h_min = ?, h_max = ?, l_min = ?, l_max = ?, "
-                             "note = ? WHERE id = ?", vals + (kid,))
+                conn.execute("UPDATE kit SET apertura = ?, ferramenta = ?, sistema = ?, h_min = ?, h_max = ?, "
+                             "l_min = ?, l_max = ?, peso_max = ?, note = ? WHERE id = ?", vals + (kid,))
                 conn.execute("DELETE FROM righe_kit WHERE kit_id = ?", (kid,))
             else:
-                kid = conn.execute("INSERT INTO kit (apertura, ferramenta, h_min, h_max, l_min, l_max, note, catalogo_id, "
-                                   "nome) VALUES (?,?,?,?,?,?,?,?,?)", vals + (cid, k["nome"])).lastrowid
+                kid = conn.execute("INSERT INTO kit (apertura, ferramenta, sistema, h_min, h_max, l_min, l_max, "
+                                   "peso_max, note, catalogo_id, nome) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                                   vals + (cid, k["nome"])).lastrowid
             for rk in k.get("righe", []):
-                conn.execute("INSERT INTO righe_kit (kit_id, articolo_id, descrizione, quantita) VALUES (?,?,?,?)",
-                             (kid, art(rk.get("codice")), rk.get("descrizione"), rk.get("quantita") or 1))
+                conn.execute("INSERT INTO righe_kit (kit_id, articolo_id, tipo, descrizione, quantita, misura, h_min, "
+                             "h_max, l_min, l_max, lato, da_verificare) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                             (kid, art(rk.get("codice")), rk.get("tipo") or "accessorio", rk.get("descrizione"),
+                              rk.get("quantita") or 1, rk.get("misura") or None, rk.get("h_min"), rk.get("h_max"),
+                              rk.get("l_min"), rk.get("l_max"), rk.get("lato") or None,
+                              1 if rk.get("da_verificare") else 0))
             esito["kit"] += 1
         for co in dati.get("colori", []):
             r = conn.execute("SELECT id FROM colori WHERE COALESCE(catalogo_id, 0) = ? AND codice = ?",
@@ -755,7 +815,9 @@ FOGLI = {
                  "misura", "misura2", "angolo", "parte", "condizione", "da_verificare", "nota"],
     "Varianti": ["serie", "tipo", "codice", "sp_min", "sp_max", "da_verificare", "nota"],
     "Vetri": ["codice", "composizione", "spessore_mm", "ug", "rw", "kg_m2", "psi", "minimo_m2", "note"],
-    "Kit": ["kit", "ferramenta", "apertura", "h_min", "h_max", "l_min", "l_max", "codice", "descrizione", "quantita"],
+    "Kit": ["kit", "sistema", "ferramenta", "apertura", "h_min", "h_max", "l_min", "l_max", "peso_max", "tipo",
+            "codice", "descrizione", "quantita", "misura", "riga_h_min", "riga_h_max", "riga_l_min", "riga_l_max",
+            "riga_lato", "da_verificare"],
     "Colori": ["codice", "nome", "sovrapprezzo_tipo", "valore"],
 }
 SPIEGAZIONI = [
@@ -772,6 +834,11 @@ SPIEGAZIONI = [
     "Fermavetri e guarnizione interna: lasciare vuoto il codice e scrivere variante = fermavetro o guarnizione_vetro; "
     "il codice si sceglie dallo spessore del vetro (foglio Varianti).",
     "Una riga con da_verificare = 1 resta segnata con ⚠ finché non la confermi nel gestionale.",
+    "Kit: una riga per pezzo. sistema = nome del sistema di ferramenta (es. Giesse Futura 3D R), si sceglie nel "
+    "serramento. h_min…l_max = misure dell'anta per cui vale il kit, peso_max = portata in kg. tipo = accessorio "
+    "(un pezzo) o asta (si taglia dalla barra dell'asta della serie: misura = formula con HA, LA = altezza e "
+    "larghezza dell'anta, Hm = altezza maniglia). riga_h_min…riga_l_max = misure dell'anta per cui vale la riga; "
+    "riga_lato = sx o dx se il pezzo è diverso per le ante con le cerniere a sinistra o a destra.",
 ]
 
 
@@ -824,12 +891,13 @@ def esporta_dati(conn, cid: int) -> dict:
         out["vetri"].append({k: v[k] for k in ("codice", "composizione", "spessore_mm", "ug", "rw", "kg_m2", "psi",
                                                "minimo_m2", "note")})
     for k in kit_di(conn, cid):
-        dk = {k2: k[k2] for k2 in ("nome", "apertura", "ferramenta", "h_min", "h_max", "l_min", "l_max", "note")}
+        dk = {k2: k[k2] for k2 in ("nome", "apertura", "ferramenta", "sistema", "h_min", "h_max", "l_min", "l_max",
+                                   "peso_max", "note")}
         dk["righe"] = []
         for r in righe_kit(conn, k["id"]):
             if r["articolo_id"]:
                 usati[r["articolo_id"]] = None
-            dk["righe"].append({"codice": r["codice"], "descrizione": r["descrizione"], "quantita": r["quantita"]})
+            dk["righe"].append({"codice": r["codice"]} | {c: r[c] for c in RIGA_KIT})
         out["kit"].append(dk)
     for co in conn.execute("SELECT * FROM colori WHERE catalogo_id = ?", (cid,)):
         out["colori"].append({k: co[k] for k in ("codice", "nome", "sovrapprezzo_tipo", "valore")})
@@ -869,8 +937,11 @@ def scrivi_excel(dati: dict | None, percorso) -> Path:
         fogli["Vetri"].append([v.get(k) for k in FOGLI["Vetri"]])
     for k in d.get("kit", []):
         for r in k.get("righe", []) or [{}]:
-            fogli["Kit"].append([k["nome"], k.get("ferramenta"), k.get("apertura"), k.get("h_min"), k.get("h_max"), k.get("l_min"),
-                                 k.get("l_max"), r.get("codice"), r.get("descrizione"), r.get("quantita")])
+            fogli["Kit"].append([k["nome"], k.get("sistema"), k.get("ferramenta"), k.get("apertura"), k.get("h_min"),
+                                 k.get("h_max"), k.get("l_min"), k.get("l_max"), k.get("peso_max"), r.get("tipo"),
+                                 r.get("codice"), r.get("descrizione"), r.get("quantita"), r.get("misura"),
+                                 r.get("h_min"), r.get("h_max"), r.get("l_min"), r.get("l_max"), r.get("lato"),
+                                 r.get("da_verificare")])
     for co in d.get("colori", []):
         fogli["Colori"].append([co.get(k) for k in FOGLI["Colori"]])
     giallo = PatternFill("solid", fgColor="FFF4CC")
@@ -982,14 +1053,21 @@ def leggi_excel(sorgente) -> dict:
         dk = per_kit.get(k["kit"])
         if dk is None:
             dk = per_kit[k["kit"]] = {"nome": str(k["kit"]).strip(), "apertura": k.get("apertura") or "anta_ribalta",
-                                      "ferramenta": k.get("ferramenta") or None,
+                                      "ferramenta": k.get("ferramenta") or None, "sistema": k.get("sistema") or None,
                                       "h_min": fo.numero(k.get("h_min")), "h_max": fo.numero(k.get("h_max")),
                                       "l_min": fo.numero(k.get("l_min")), "l_max": fo.numero(k.get("l_max")),
-                                      "righe": []}
+                                      "peso_max": fo.numero(k.get("peso_max")), "righe": []}
             dati["kit"].append(dk)
         if k.get("codice") or k.get("descrizione"):
+            misura = k.get("misura")
             dk["righe"].append({"codice": str(k["codice"]).strip() if k.get("codice") else None,
-                                "descrizione": k.get("descrizione"), "quantita": fo.numero(k.get("quantita")) or 1})
+                                "tipo": k.get("tipo") or "accessorio", "descrizione": k.get("descrizione"),
+                                "quantita": fo.numero(k.get("quantita")) or 1,
+                                "misura": str(misura).strip() if misura not in (None, "") else None,
+                                "h_min": fo.numero(k.get("riga_h_min")), "h_max": fo.numero(k.get("riga_h_max")),
+                                "l_min": fo.numero(k.get("riga_l_min")), "l_max": fo.numero(k.get("riga_l_max")),
+                                "lato": (str(k.get("riga_lato")).strip().lower() or None) if k.get("riga_lato") else None,
+                                "da_verificare": 1 if k.get("da_verificare") else 0})
     for co in tabella("Colori"):
         if co.get("codice") and co.get("nome"):
             dati["colori"].append({"codice": str(co["codice"]).strip(), "nome": co["nome"],

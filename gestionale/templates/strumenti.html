@@ -157,6 +157,25 @@
     <button style="margin-top:14px">Salva</button>
   </form>
 </div>
+<div class="card">
+  <h2>Valori predefiniti dei serramenti nuovi</h2>
+  <p class="muto">Ogni serramento nuovo parte da questi valori; nella singola posizione puoi sempre cambiarli.</p>
+  <form method="post" action="{{ url_for('impostazioni_predefiniti') }}">
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px 16px">
+      <label>Serie e tipologia<select name="schema_id"><option value="">– nessuna –</option>
+        {% for nome_serie, schemi in PRED_SCHEMI %}<optgroup label="{{ nome_serie }}">{% for sc in schemi %}<option value="{{ sc.id }}" {{ 'selected' if sc.id == PRED.schema_id }}>{{ sc.nome }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+      {% for k, nome, sistemi in PRED_SISTEMI %}<label>{{ nome }}<select name="sistema_{{ k }}">
+        {% if not sistemi %}<option value="{{ PRED['sistema_' ~ k] or '' }}">nessun kit caricato</option>{% endif %}
+        {% for s in sistemi %}<option value="{{ s }}" {{ 'selected' if s == PRED['sistema_' ~ k] }}>{{ s }}</option>{% endfor %}</select></label>{% endfor %}
+      <label>Vetro<select name="vetro_id"><option value="">– nessuno –</option>{% for v in PRED_VETRI %}<option value="{{ v.articolo_id }}" {{ 'selected' if v.articolo_id == PRED.vetro_id }}>{{ v.composizione or v.descrizione or v.codice }}{% if v.spessore_mm %} · {{ v.spessore_mm|num(1) }} mm{% endif %}</option>{% endfor %}</select></label>
+      <label>Colore interno<select name="colore_int_id"><option value="">–</option>{% for co in PRED_COLORI %}<option value="{{ co.id }}" {{ 'selected' if co.id == PRED.colore_int_id }}>{{ co.nome }}</option>{% endfor %}</select></label>
+      <label>Colore esterno<select name="colore_est_id"><option value="">–</option>{% for co in PRED_COLORI %}<option value="{{ co.id }}" {{ 'selected' if co.id == PRED.colore_est_id }}>{{ co.nome }}</option>{% endfor %}</select></label>
+      <label>Misure<select name="tipo_misura">{% for k, nome in MISURE.items() %}<option value="{{ k }}" {{ 'selected' if k == PRED.tipo_misura }}>{{ nome }}</option>{% endfor %}</select></label>
+      <label style="flex-direction:row;align-items:center;gap:8px;align-self:end"><input type="checkbox" name="posa" value="1" style="width:auto" {{ 'checked' if PRED.posa }}> Posa in opera compresa</label>
+    </div>
+    <button style="margin-top:14px">Salva i predefiniti</button>
+  </form>
+</div>
 {% elif sezione == 'sistema' %}
 <div class="card">
   <h2>Cartelle del gestionale</h2>

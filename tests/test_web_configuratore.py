@@ -113,3 +113,58 @@ def test_catalogo_excel_anteprima_e_import(client):
                                                "file": (io.BytesIO(b"x"), "a.pdf")},
                            content_type="multipart/form-data", follow_redirects=True))
     assert "Serve un file .xlsx" in t
+
+
+def test_predefiniti_salvataggio_automatico_annulla_e_whatsapp(client, monkeypatch):
+    for nome, forn in (("pe75tt_hi_2025.json", "PR Building"), ("giesse_futura_3d.json", "Giesse")):
+        _testo(client.post("/cataloghi", data={"azione": "incluso", "file": nome, "fornitore_nome": forn},
+                           follow_redirects=True))
+    assert "Valori predefiniti" in _testo(client.get("/impostazioni/configuratore"))
+    t = _testo(client.post("/impostazioni/configuratore/predefiniti", data={
+        "schema_id": "1", "sistema_camera_europea": "Giesse Futura 3D 130", "posa": "1", "tipo_misura": "luce"},
+        follow_redirects=True))
+    assert "Valori predefiniti salvati" in t
+    client.post("/preventivi", data={"cliente": "Rossi"})
+    t = _testo(client.get("/preventivi/1/serramento/nuovo"))
+    assert 'name="sistema_ferramenta"' in t and "Giesse Futura 3D 130" in t
+    dati = {"nome": "Cucina", "quantita": "1", "modalita": "produzione", "schema_id": "1", "larghezza_mm": "1000",
+            "altezza_mm": "1400", "tipo_misura": "luce", "n_ante": "1", "ap_0": "anta_ribalta", "ce_0": "sx",
+            "posa": "1", "var_Hm": "500"}
+    t = _testo(client.post("/preventivi/1/serramento/nuovo", data=dati, follow_redirects=True))
+    assert "Annulla: <span>Aggiunto Cucina" in t and "Asta B" in t
+    # salvataggio automatico: salva se il calcolo va, altrimenti lo dice e non tocca niente
+    x = client.post("/preventivi/1/serramento/1/autosalva", data={**dati, "larghezza_mm": "1100"}).get_json()
+    assert x["ok"] and "Distinta" in x["sotto"] and x["annulla"] == "Modificato Cucina"
+    assert "larghezza" in client.post("/preventivi/1/serramento/1/autosalva",
+                                      data={**dati, "larghezza_mm": ""}).get_json()["errore"]
+    t = _testo(client.post("/preventivi/1/annulla", data={"pos_id": "1"}, follow_redirects=True))
+    assert "Annullato: Modificato Cucina" in t and 'value="1.000"' in t
+    # piu' serramenti insieme
+    client.post("/preventivi/1/serramento/1", data={"azione": "duplica"})
+    t = _testo(client.post("/preventivi/1/serramenti", data={"azione": "massa", "sel": ["1", "2"], "m_posa": "0",
+                                                            "m_ricarico_pct": "40"}, follow_redirects=True))
+    assert "Cambiati 2 serramenti" in t
+    assert "Annullato: Modificati 2 serramenti" in _testo(client.post("/preventivi/1/annulla", follow_redirects=True))
+    # dati del preventivo salvati da soli (le righe da togliere aspettano "Salva")
+    x = client.post("/preventivi/1/autosalva", data={"cliente": "Rossi", "oggetto": "Villa", "data": "2026-12-16",
+                                                    "validita_giorni": "30", "sconto_pct": "0"}).get_json()
+    assert x["ok"] and x["annulla"] == "Modificato il preventivo"
+    # WhatsApp: stato inviato e numero controllato
+    assert client.post("/preventivi/1/whatsapp", data={"telefono": "12"}).status_code == 400
+    x = client.post("/preventivi/1/whatsapp", data={"telefono": "333 1234567"}).get_json()
+    assert x["stato"] == "inviato" and x["numero"] == "393331234567"
+    t = _testo(client.get("/preventivi/1"))
+    assert "Invia su WhatsApp" in t and "Annulla: <span>Inviato su WhatsApp" in t
+    # revisione con i prezzi di oggi
+    t = _testo(client.post("/preventivi/1", data={"azione": "duplica"}, follow_redirects=True))
+    assert "Nuova revisione P" in t and "con i prezzi di oggi" in t
+    # PDF fatto dal browser del PC (se c'e')
+    from pathlib import Path
+    from gestionale import stampa_pdf as sp
+    for prova in ("/opt/pw-browsers/chromium",):
+        if Path(prova).exists():
+            monkeypatch.setenv("GESTIONALE_BROWSER_PDF", prova)
+    if sp.trova_browser() is None:
+        pytest.skip("nessun browser per il PDF su questo computer")
+    r = client.get("/preventivi/1/pdf")
+    assert r.status_code == 200 and r.data[:5] == b"%PDF-" and "Preventivo P1-2026 Rossi.pdf" in r.headers["Content-Disposition"]

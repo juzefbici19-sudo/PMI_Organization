@@ -448,6 +448,10 @@
     {
      "tipo": "fermavetro",
      "codice": "PR50573"
+    },
+    {
+     "tipo": "asta",
+     "codice": "PR50550"
     }
    ],
    "schemi": [
@@ -521,10 +525,10 @@
        "direzione": "V",
        "descrizione": "Asta di chiusura",
        "codice": "PR50550",
-       "pezzi": "1",
+       "pezzi": "1-NAR",
        "misura": null,
        "angolo": 90,
-       "nota": "Regola di taglio da compilare: dipende dall'altezza della finestra e della maniglia (Hm)."
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
       },
       {
        "tipo": "profilo",
@@ -696,28 +700,32 @@
        "gruppo": "altro",
        "descrizione": "Cremonese",
        "codice": null,
-       "pezzi": "1"
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Blocchetti di collegamento",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Terminale",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Incontro",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "kit",
@@ -809,10 +817,10 @@
        "direzione": "V",
        "descrizione": "Asta di chiusura",
        "codice": "PR50550",
-       "pezzi": "1",
+       "pezzi": "1-NAR",
        "misura": null,
        "angolo": 90,
-       "nota": "Regola di taglio da compilare: dipende dall'altezza della finestra e della maniglia (Hm)."
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
       },
       {
        "tipo": "profilo",
@@ -992,28 +1000,32 @@
        "gruppo": "altro",
        "descrizione": "Cremonese",
        "codice": null,
-       "pezzi": "1"
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Blocchetti di collegamento",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Terminale",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Incontro doppio",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
@@ -1111,10 +1123,10 @@
        "direzione": "V",
        "descrizione": "Asta di chiusura",
        "codice": "PR50550",
-       "pezzi": "1",
+       "pezzi": "1-NAR",
        "misura": null,
        "angolo": 90,
-       "nota": "Regola di taglio da compilare: dipende dall'altezza della finestra e della maniglia (Hm)."
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
       },
       {
        "tipo": "profilo",
@@ -1305,35 +1317,40 @@
        "gruppo": "altro",
        "descrizione": "Cremonese",
        "codice": null,
-       "pezzi": "1"
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Blocchetti di collegamento",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Terminale",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Incontro",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Incontro doppio",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
@@ -1455,10 +1472,10 @@
        "direzione": "V",
        "descrizione": "Asta di chiusura",
        "codice": "PR50550",
-       "pezzi": "1",
+       "pezzi": "1-NAR",
        "misura": null,
        "angolo": 90,
-       "nota": "Regola di taglio da compilare: dipende dall'altezza della finestra e della maniglia (Hm)."
+       "nota": "Ante a battente: regola di taglio da compilare. Per le ante a ribalta le aste sono nel kit."
       },
       {
        "tipo": "profilo",
@@ -1675,28 +1692,32 @@
        "gruppo": "altro",
        "descrizione": "Cremonese",
        "codice": null,
-       "pezzi": "1"
+       "pezzi": "1-NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Blocchetti di collegamento",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Terminale",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",
        "gruppo": "altro",
        "descrizione": "Incontro doppio",
        "codice": null,
-       "pezzi": "2"
+       "pezzi": "2-2NAR",
+       "nota": "Per le ante a ribalta è nel kit di ferramenta: qui conta solo le ante a battente."
       },
       {
        "tipo": "accessorio",

@@ -1,13 +1,17 @@
 """Preventivi: elenco, caricamento da file, voci, accettazione e stampa."""
 from __future__ import annotations
 
-from flask import flash, redirect, render_template, request, url_for
+import io
+from datetime import datetime
+
+from flask import flash, jsonify, redirect, render_template, request, send_file, url_for
 from .. import preventivi_import as pimp
 from .. import preventivi as pv
 from .. import fatture as fa
 from .. import magazzino as mg
 from .. import cataloghi as ct
 from .. import configuratore as cf
+from .. import storico as st
 
 
 def registra(app, h):
@@ -114,26 +118,12 @@ def registra(app, h):
         f = request.form
         if request.method == "POST":
             azione = f.get("azione", "salva")
+            da = st.ultimo_evento(c)
             try:
                 if azione in ("salva", "aggiungi", "ricarico", "distinta"):
-                    pv.aggiorna_testata(c, pid, {
-                        "cliente": f.get("cliente", "").strip() or None, "oggetto": f.get("oggetto", "").strip() or None,
-                        "indirizzo": f.get("indirizzo", "").strip() or None, "data": f.get("data") or p["data"],
-                        "validita_giorni": int(f.get("validita_giorni") or 30), "sconto_pct": _num(f.get("sconto_pct"), 0),
-                        "iva_pct": p["iva_pct"], "condizioni": f.get("condizioni") or None,
-                        "note": f.get("note") or None, "zona_climatica": f.get("zona_climatica") or None})
-                    if f.get("aliquota_id"):
-                        pv.imposta_aliquota(c, pid, int(f["aliquota_id"]))
-                    if "impegna_presente" in f:
-                        c.execute("UPDATE preventivi SET impegna_magazzino = ? WHERE id = ?",
-                                  (1 if f.get("impegna_magazzino") else 0, pid))
-                    ids = f.getlist("r_id")
-                    pv.salva_righe(c, pid, [{
-                        "id": int(rid), "ordine": i, "tipo": f.get(f"r_tipo_{rid}", "materiale"),
-                        "descrizione": f.get(f"r_desc_{rid}", ""), "quantita": _num(f.get(f"r_q_{rid}"), 0),
-                        "um": f.get(f"r_um_{rid}") or None, "costo": _num(f.get(f"r_costo_{rid}")),
-                        "prezzo": _num(f.get(f"r_prezzo_{rid}")), "elimina": f.get(f"r_del_{rid}")}
-                        for i, rid in enumerate(ids)])
+                    _salva_testata(c, p, f)
+                    st.registra_operazione(c, pid, "Modificato il preventivo", da, chiave="testata")
+                    da = st.ultimo_evento(c)
                 if azione == "aggiungi":
                     info = pv.costo_articolo(c, f["n_codice"]) if f.get("n_codice", "").strip() else None
                     if info and not info["attivo"]:
@@ -159,9 +149,21 @@ def registra(app, h):
                 elif azione in ("inviato", "rifiutato", "scaduto", "bozza"):
                     pv.cambia_stato(c, pid, azione)
                     flash(f"Stato: {pv.NOMI_STATI[azione]}.", "ok")
-                elif azione == "duplica":
-                    nid = pv.duplica(c, pid)
-                    flash("Creata una nuova revisione: il preventivo di prima resta com'era.", "ok")
+                if azione in ("aggiungi", "ricarico", "distinta", "inviato", "rifiutato", "scaduto", "bozza"):
+                    st.registra_operazione(c, pid, {"aggiungi": "Aggiunta una riga", "ricarico": "Applicato il ricarico",
+                                                    "distinta": "Aggiunti i materiali della distinta"}.get(
+                                                        azione, f"Stato: {pv.NOMI_STATI.get(azione, azione)}"), da)
+                elif azione in ("duplica", "copia_nuovo"):
+                    prima = pv.totali(c, pid)["imponibile"]
+                    errori: list[str] = []
+                    nid = pv.duplica(c, pid, nuovo=azione == "copia_nuovo", errori=errori)
+                    dopo = pv.totali(c, nid)["imponibile"]
+                    euro = app.jinja_env.filters["euro"]
+                    cosa = "Nuova revisione" if azione == "duplica" else "Nuovo preventivo"
+                    flash(f"{cosa} {pv.preventivo(c, nid)['numero']} con i prezzi di oggi: imponibile da "
+                          f"{euro(prima)} a {euro(dopo)}. Il preventivo di prima resta com'era.", "ok")
+                    for e in errori:
+                        flash(f"Da controllare: {e}", "errore")
                     return redirect(url_for("preventivo", pid=nid))
                 elif azione == "elimina":
                     pv.elimina(c, pid)
@@ -172,6 +174,12 @@ def registra(app, h):
             return redirect(url_for("preventivo", pid=pid) + ("#righe" if azione in ("aggiungi", "ricarico", "distinta") else ""))
         posizioni = [(r, cf.calcolo_salvato(r)) for r in cf.posizioni(c, pid)]
         return render_template("preventivo.html", p=p, righe=pv.righe(c, pid), t=pv.totali(c, pid),
+                               annullabile=st.da_annullare(c, pid), CAMPI_MASSA=cf.CAMPI_MASSA,
+                               tel_cliente=(c.execute("SELECT telefono FROM clienti WHERE id = ?", (p["cliente_id"],))
+                                            .fetchone() or {"telefono": None})["telefono"] if p["cliente_id"] else None,
+                               ditta_nome=fa.impostazione(c, "ditta_nome") or "",
+                               VETRI=ct.vetri_attivi(c), COLORI=ct.colori(c),
+                               SISTEMI=[(k, nome, ct.sistemi_ferramenta(c, k)) for k, nome in ct.FERRAMENTE.items()],
                                posizioni=posizioni, tpos=cf.totali_posizioni(c, pid), ZONE=cf.ZONE_UW,
                                verifica=mg.verifica_preventivo(c, pid),
                                STATI=pv.STATI, NOMI_STATI=pv.NOMI_STATI, TIPI=pv.TIPI, NOMI_TIPI=pv.NOMI_TIPI,
@@ -184,6 +192,59 @@ def registra(app, h):
                                articoli=c.execute("SELECT codice, descrizione FROM articoli WHERE attivo = 1 "
                                                   "ORDER BY codice").fetchall(),
                                clienti=c.execute("SELECT nome FROM clienti ORDER BY nome").fetchall())
+
+    def _salva_testata(c, p, f, *, elimina_righe: bool = True):
+        """Testata e righe del preventivo dal form (anche per il salvataggio automatico, che non toglie righe)."""
+        pid = p["id"]
+        pv.aggiorna_testata(c, pid, {
+            "cliente": f.get("cliente", "").strip() or None, "oggetto": f.get("oggetto", "").strip() or None,
+            "indirizzo": f.get("indirizzo", "").strip() or None, "data": f.get("data") or p["data"],
+            "validita_giorni": int(f.get("validita_giorni") or 30), "sconto_pct": _num(f.get("sconto_pct"), 0),
+            "iva_pct": p["iva_pct"], "condizioni": f.get("condizioni") or None,
+            "note": f.get("note") or None, "zona_climatica": f.get("zona_climatica") or None})
+        if f.get("aliquota_id"):
+            pv.imposta_aliquota(c, pid, int(f["aliquota_id"]))
+        if "impegna_presente" in f:
+            c.execute("UPDATE preventivi SET impegna_magazzino = ? WHERE id = ?",
+                      (1 if f.get("impegna_magazzino") else 0, pid))
+            c.commit()
+        ids = f.getlist("r_id")
+        pv.salva_righe(c, pid, [{
+            "id": int(rid), "ordine": i, "tipo": f.get(f"r_tipo_{rid}", "materiale"),
+            "descrizione": f.get(f"r_desc_{rid}", ""), "quantita": _num(f.get(f"r_q_{rid}"), 0),
+            "um": f.get(f"r_um_{rid}") or None, "costo": _num(f.get(f"r_costo_{rid}")),
+            "prezzo": _num(f.get(f"r_prezzo_{rid}")), "elimina": elimina_righe and f.get(f"r_del_{rid}")}
+            for i, rid in enumerate(ids)])
+
+    @app.route("/preventivi/<int:pid>/autosalva", methods=["POST"])
+    def preventivo_autosalva(pid):
+        """Salvataggio automatico di testata e righe (le righe da togliere aspettano il pulsante Salva)."""
+        c = db()
+        p = pv.preventivo(c, pid)
+        if p is None:
+            return jsonify({"errore": "Preventivo non trovato."}), 404
+        try:
+            with st.operazione(c, pid, "Modificato il preventivo", chiave="testata"):
+                _salva_testata(c, p, request.form, elimina_righe=False)
+        except (ValueError, KeyError) as e:
+            return jsonify({"errore": str(e)})
+        op = st.da_annullare(c, pid)
+        return jsonify({"ok": True, "ora": datetime.now().strftime("%H:%M:%S"),
+                        "annulla": op["descrizione"] if op else None})
+
+    @app.route("/preventivi/<int:pid>/annulla", methods=["POST"])
+    def preventivo_annulla(pid):
+        c = db()
+        if pv.preventivo(c, pid) is None:
+            return redirect(url_for("preventivi"))
+        try:
+            flash(f"Annullato: {pv.annulla(c, pid)}.", "ok")
+        except ValueError as e:
+            flash(str(e), "errore")
+        pos_id = request.form.get("pos_id", "")
+        if pos_id.isdigit() and (r := cf.posizione(c, int(pos_id))) is not None and r["preventivo_id"] == pid:
+            return redirect(url_for("posizione", pid=pid, pos_id=int(pos_id)))
+        return redirect(url_for("preventivo", pid=pid))
 
     def _aliquote_per(c, p):
         """Aliquote valide alla data del preventivo, piu' quella gia' scelta anche se ora scaduta o disattivata."""
@@ -220,11 +281,49 @@ def registra(app, h):
         p = pv.preventivo(c, pid)
         if p is None:
             return redirect(url_for("preventivi"))
+        return _pagina_stampa(c, p)
+
+    def _pagina_stampa(c, p, pdf: bool = False):
+        pid = p["id"]
         ditta = {k: fa.impostazione(c, k) for k, _ in fa.CAMPI_DITTA}
         rr = pv.righe(c, pid)
         gruppi = [(k, [r for r in rr if r["tipo"] == k]) for k, _ in pv.TIPI]
         posizioni = [(r, cf.calcolo_salvato(r)) for r in cf.posizioni(c, pid)]
         return render_template("preventivo_stampa.html", p=p, gruppi=[x for x in gruppi if x[1]], t=pv.totali(c, pid),
                                posizioni=posizioni, ZONE=cf.ZONE_UW, APERTURE=cf.APERTURE_ANTA,
-                               PRODOTTI=ct.PRODOTTI, MATERIALI=ct.MATERIALI,
+                               PRODOTTI=ct.PRODOTTI, MATERIALI=ct.MATERIALI, pdf=pdf,
                                DITTA=ditta, NOMI_TIPI=pv.NOMI_TIPI, dettaglio=request.args.get("dettaglio", "1") == "1")
+
+    def _nome_pdf(p) -> str:
+        nome = f"Preventivo {p['numero']}" + (f" {p['cliente']}" if p["cliente"] else "")
+        return "".join(ch if ch.isalnum() or ch in " -_." else "-" for ch in nome).strip() + ".pdf"
+
+    @app.route("/preventivi/<int:pid>/pdf")
+    def preventivo_pdf(pid):
+        """Il PDF del preventivo, fatto dal browser del PC (Edge): da scaricare e allegare su WhatsApp."""
+        from .. import stampa_pdf as sp
+        c = db()
+        p = pv.preventivo(c, pid)
+        if p is None:
+            return redirect(url_for("preventivi"))
+        try:
+            dati = sp.html_in_pdf(_pagina_stampa(c, p, pdf=True))
+        except sp.ErrorePdf as e:
+            return render_template("errore.html", titolo="PDF non creato",
+                                   testo=f"Non sono riuscito a creare il PDF: {e} Apri \"Anteprima e stampa\" "
+                                         "e scegli \"Salva come PDF\" come stampante."), 503
+        return send_file(io.BytesIO(dati), mimetype="application/pdf", as_attachment=True,
+                         download_name=_nome_pdf(p), max_age=0)
+
+    @app.route("/preventivi/<int:pid>/whatsapp", methods=["POST"])
+    def preventivo_whatsapp(pid):
+        """Chiamata quando si apre WhatsApp per mandare il preventivo: lo segna come inviato."""
+        c = db()
+        f = request.form
+        try:
+            da = st.ultimo_evento(c)
+            esito = pv.segna_inviato_whatsapp(c, pid, f.get("telefono"), bool(f.get("salva_telefono")))
+            st.registra_operazione(c, pid, "Inviato su WhatsApp", da)
+        except ValueError as e:
+            return jsonify({"errore": str(e)}), 400
+        return jsonify({"ok": True, **esito})

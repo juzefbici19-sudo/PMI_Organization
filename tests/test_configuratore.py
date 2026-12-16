@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -154,7 +155,7 @@ def test_finestra_1_anta_come_il_catalogo(tmp_path):
     assert (m["Vetro"]["misura"], m["Vetro"]["misura2"]) == (849, 1249)
     assert m["Guarnizione centrale di tenuta"]["quantita"] == pytest.approx(4.8 * 1.05)     # 2L+2H + 5%
     assert m["Cerniera a 2 ali"]["pezzi"] == 1            # anta-ribalta: l'altra cerniera e' nel kit
-    assert "regola di taglio da compilare nel catalogo" in m["Asta di chiusura"]["avvisi"]
+    assert "Asta di chiusura" not in m and "Cremonese" not in m     # anta-ribalta: sono nel kit
     assert any("fermavetro" in x for x in calc["controlli"]) and any("Vetro non scelto" in x for x in calc["controlli"])
     assert calc["esterno_l"] == 1044 and calc["superficie_m2"] == pytest.approx(1.044 * 1.444, abs=1e-3)
 
@@ -167,6 +168,7 @@ def test_finestra_1_anta_come_il_catalogo(tmp_path):
                          "ante": [{"apertura": "anta", "cerniere": "dx"}]})
     mb = {r["descrizione"]: r for r in bat["righe"]}
     assert mb["Cerniera a 2 ali"]["pezzi"] == 2 and "Kit completo anta-ribalta" not in mb
+    assert "regola di taglio da compilare nel catalogo" in mb["Asta di chiusura"]["avvisi"]
 
 
 def test_due_ante_tolleranza_e_portafinestra_con_traverso(tmp_path):
@@ -295,3 +297,153 @@ def test_errori_chiari(tmp_path):
         cf.salva_impostazioni(c, {"conf_lama_mm": "cinque"})
     cf.salva_impostazioni(c, {"conf_lama_mm": "4,5"})
     assert cf.impostazione(c, "conf_lama_mm") == 4.5
+
+
+# ------------------------------------------------------------------ ferramenta, predefiniti, revisioni, annulla
+
+DATI = Path(__file__).resolve().parent.parent / "gestionale" / "cataloghi_dati"
+
+
+def _db_ferramenta(tmp_path):
+    c, fid = _db(tmp_path)
+    for nome, forn in (("giesse_futura_3d.json", "Giesse"), ("roto_nx_pista16.json", "Roto")):
+        f = c.execute("INSERT INTO fornitori (nome) VALUES (?)", (forn,)).lastrowid
+        c.commit()
+        ct.importa_dati(c, json.loads((DATI / nome).read_text(encoding="utf-8")), fornitore_id=f)
+    return c, fid
+
+
+def test_kit_giesse_aste_tagliate_e_sistema_scelto(tmp_path):
+    c, _ = _db_ferramenta(tmp_path)
+    assert cf.sistema_predefinito(c, "camera_europea") == "Giesse Futura 3D R"     # dalle impostazioni
+    assert "Giesse Futura 3D 130" in ct.sistemi_ferramenta(c, "camera_europea")
+    pos = {"schema_id": _schema(c, "Finestra 1 anta"), "larghezza_mm": 1000, "altezza_mm": 1400,
+           "variabili": {"Hm": 500}, "ante": [{"apertura": "anta_ribalta", "cerniere": "sx"}]}
+    calc = cf.calcola(c, pos)
+    assert calc["sistema_ferramenta"] == "Giesse Futura 3D R"
+    nome = lambda r: r["descrizione"].split(": ")[-1].split(" (")[0]      # noqa: E731  "Kit: Asta B (...)"
+    aste = {nome(r): r for r in calc["righe"] if r.get("gruppo") == "asta"}
+    # anta 955 x 1355: B = HA-Hm-202, C = Hm-204, E = HA/2-90 (anta oltre 1200), A2 = LA-513 (581-1000)
+    assert (aste["Asta B"]["misura"], aste["Asta C"]["misura"]) == (653, 296)
+    assert aste["Asta E"]["misura"] == 587.5 and aste["Asta A2"]["misura"] == 442
+    assert "Asta F" not in aste and all(a["codice"] == "PR50550" for a in aste.values())
+    descr = [r["descrizione"] for r in calc["righe"]]
+    assert any("T2" in d for d in descr) and not any("T1" in d for d in descr)
+    assert "Cremonese" not in descr and calc["kit"] == ["Giesse Futura 3D R anta-ribalta"]
+    # stesso serramento con l'altro sistema
+    calc130 = cf.calcola(c, {**pos, "sistema_ferramenta": "Giesse Futura 3D 130"})
+    aste130 = {nome(r): r["misura"] for r in calc130["righe"] if r.get("gruppo") == "asta"}
+    assert aste130["Asta B"] == 1355 - 500 - 207 and aste130["Asta A2"] == 955 - 510
+
+
+def test_kit_roto_pista16_lato_cerniere(tmp_path):
+    c, _ = _db_ferramenta(tmp_path)
+    calc = cf.calcola(c, {"schema_id": _schema(c, "Finestra 2 ante pista 16"), "larghezza_mm": 1200,
+                          "altezza_mm": 1400, "ante": [{"apertura": "anta", "cerniere": "sx"},
+                                                       {"apertura": "anta_ribalta", "cerniere": "dx"}]})
+    assert calc["sistema_ferramenta"] == "Roto NX"
+    codici = {r["codice"] for r in calc["righe"] if r.get("codice")}
+    assert {"2007202", "787228"} <= codici and not {"2007201", "787227"} & codici     # solo i pezzi destri
+    battente = next(r for r in calc["righe"] if r["descrizione"] == "Kit ferramenta anta (battente)")
+    assert "nessun kit del sistema Roto NX" in battente["avvisi"][0]      # il kit Roto a battente manca ancora
+
+
+def test_valori_predefiniti(tmp_path):
+    c, _ = _db_ferramenta(tmp_path)
+    vetro = _articolo(c, "VT-4-16-4")
+    cf.salva_predefiniti(c, {"schema_id": str(_schema(c, "Finestra 2 ante")), "vetro_id": str(vetro), "posa": "1",
+                             "sistema_camera_europea": "Giesse Futura 3D 130", "tipo_misura": "punta_lunga"})
+    nuova = cf.posizione_nuova(c)
+    assert nuova["schema_id"] == _schema(c, "Finestra 2 ante") and nuova["vetro_id"] == vetro
+    assert nuova["posa"] == 1 and nuova["tipo_misura"] == "punta_lunga" and "prezzo_acquisto" in nuova
+    assert cf.sistema_predefinito(c, "camera_europea") == "Giesse Futura 3D 130"
+    with pytest.raises(ValueError, match="Vetro"):
+        cf.salva_predefiniti(c, {"vetro_id": "99999"})
+    with pytest.raises(ValueError, match="Misure"):
+        cf.salva_predefiniti(c, {"tipo_misura": "a occhio"})
+
+
+def test_revisione_con_i_prezzi_di_oggi(tmp_path):
+    c, _ = _db(tmp_path)
+    _prezzi(c)
+    pid = pv.crea(c, cliente="Neri")
+    cf.salva(c, pid, {"schema_id": _schema(c, "Finestra 1 anta"), "larghezza_mm": 1000, "altezza_mm": 1400})
+    info = pv.costo_articolo(c, "PRA200")
+    pv.aggiungi_riga(c, pid, descrizione="Squadrette di scorta", quantita=10, costo_unitario=info["costo"],
+                     prezzo_unitario=info["costo"] * 1.5, codice="PRA200", articolo_id=info["articolo_id"])
+    prima = pv.totali(c, pid)["imponibile"]
+    aid = _articolo(c, "PRA200")
+    c.execute("INSERT INTO prezzi (articolo_id, prezzo, um_prezzo, valido_dal) VALUES (?, 2, 'pz', ?)",
+              (aid, date.today().isoformat()))
+    c.commit()
+    rev = pv.duplica(c, pid)
+    riga = pv.righe(c, rev)[0]
+    assert riga["costo_unitario"] == 2 and riga["prezzo_unitario"] == pytest.approx(3)     # stesso ricarico
+    assert pv.totali(c, rev)["imponibile"] > prima and pv.totali(c, pid)["imponibile"] == prima
+    assert pv.preventivo(c, rev)["numero"].endswith("-R1")
+    nuovo = pv.duplica(c, pid, nuovo=True, prezzi_oggi=False)
+    p = pv.preventivo(c, nuovo)
+    assert p["origine_id"] is None and "-R" not in p["numero"] and pv.righe(c, nuovo)[0]["costo_unitario"] == 1
+
+
+def test_modifica_di_piu_serramenti_e_annulla(tmp_path):
+    from gestionale import storico as st
+    c, _ = _db_ferramenta(tmp_path)
+    pid = pv.crea(c, cliente="Gialli")
+    sc = _schema(c, "Finestra 1 anta")
+    with st.operazione(c, pid, "Aggiunto Pos. 1"):
+        p1 = cf.salva(c, pid, {"schema_id": sc, "larghezza_mm": 1000, "altezza_mm": 1400, "posa": 1})
+    with st.operazione(c, pid, "Aggiunto Pos. 2"):
+        p2 = cf.salva(c, pid, {"schema_id": sc, "larghezza_mm": 800, "altezza_mm": 1200, "posa": 1})
+    vetro = _articolo(c, "VT-4-16-4")
+    with st.operazione(c, pid, "Modificati 2 serramenti"):
+        esito = cf.modifica_massa(c, pid, [p1, p2], {"vetro_id": vetro, "posa": 0, "ricarico_pct": 40,
+                                                     "sistema_ferramenta": "Giesse Futura 3D 130"})
+    assert esito["cambiati"] == 2
+    r = cf.posizione(c, p1)
+    assert (r["vetro_id"], r["posa"], r["ricarico_pct"], r["sistema_ferramenta"]) == (vetro, 0, 40, "Giesse Futura 3D 130")
+    assert cf.calcolo_salvato(r)["sistema_ferramenta"] == "Giesse Futura 3D 130"
+    with pytest.raises(ValueError, match="Scegli"):
+        cf.modifica_massa(c, pid, [p1], {})
+    # un cambio fatto per altre vie blocca l'annulla: niente sovrascritto
+    c.execute("UPDATE posizioni SET nome = 'altro' WHERE id = ?", (p2,))
+    c.commit()
+    with pytest.raises(ValueError, match="cambiato dopo"):
+        pv.annulla(c, pid)
+    c.execute("UPDATE posizioni SET nome = 'Pos. 2' WHERE id = ?", (p2,))
+    c.commit()
+    assert pv.annulla(c, pid) == "Modificati 2 serramenti"
+    r = cf.posizione(c, p1)
+    assert (r["vetro_id"], r["posa"], r["ricarico_pct"], r["sistema_ferramenta"]) == (None, 1, None, None)
+    assert cf.calcolo_salvato(r)["sistema_ferramenta"] == "Giesse Futura 3D R"       # ricalcolato
+    # serramento tolto e rimesso, salvataggi ravvicinati uniti in un passo
+    with st.operazione(c, pid, "Tolto Pos. 2"):
+        cf.elimina(c, pid, p2)
+    assert pv.annulla(c, pid) == "Tolto Pos. 2" and cf.posizione(c, p2)["calcolato_il"] is not None
+    for L in (1100, 1150):
+        with st.operazione(c, pid, "Modificato Pos. 1", chiave=f"pos:{p1}"):
+            cf.salva(c, pid, {"larghezza_mm": L}, p1)
+    assert pv.annulla(c, pid) == "Modificato Pos. 1" and cf.posizione(c, p1)["larghezza_mm"] == 1000
+    assert pv.annulla(c, pid) == "Aggiunto Pos. 2" and cf.posizione(c, p2) is None
+    pv.annulla(c, pid)
+    with pytest.raises(ValueError, match="niente"):
+        pv.annulla(c, pid)
+
+
+def test_whatsapp_numero_e_stato_inviato(tmp_path):
+    c, _ = _db(tmp_path)
+    assert pv.telefono_whatsapp("333 123 4567") == "393331234567"
+    assert pv.telefono_whatsapp("+41 79 123 45 67") == "41791234567"
+    assert pv.telefono_whatsapp("0039 0461 123456") == "390461123456"
+    assert pv.telefono_whatsapp("12") is None
+    cid = c.execute("INSERT INTO clienti (nome) VALUES ('Bruni')").lastrowid
+    c.commit()
+    pid = pv.crea(c, cliente="Bruni")
+    assert pv.preventivo(c, pid)["cliente_id"] == cid
+    esito = pv.segna_inviato_whatsapp(c, pid, "333 1234567", salva_nel_cliente=True)
+    assert esito == {"stato": "inviato", "numero": "393331234567"}
+    assert c.execute("SELECT telefono FROM clienti WHERE id = ?", (cid,)).fetchone()[0] == "333 1234567"
+    pv.cambia_stato(c, pid, "accettato")
+    assert pv.segna_inviato_whatsapp(c, pid, "333 1234567")["stato"] == "accettato"     # non torna indietro
+    with pytest.raises(ValueError, match="non valido"):
+        pv.segna_inviato_whatsapp(c, pid, "abc")

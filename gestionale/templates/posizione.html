@@ -19,6 +19,13 @@
 <p><a href="{{ url_for('preventivo', pid=p.id) }}#serramenti">← Preventivo {{ p.numero }} {{ p.cliente or '' }}</a></p>
 <h1 style="margin-bottom:6px">{{ pos.nome if pos else 'Nuovo serramento' }}{% if pos and pos.calcolato_il %} <span class="muto" style="font-size:14px;font-weight:400">calcolato il {{ pos.calcolato_il|data }}</span>{% endif %}</h1>
 
+<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:-2px 0 10px;font-size:13px">
+  <span class="muto" id="salvataggio-stato">{{ 'Salvataggio automatico attivo: ogni modifica si salva da sola.' if pos else 'Il salvataggio automatico parte dopo "Aggiungi al preventivo".' }}</span>
+  <form method="post" action="{{ url_for('preventivo_annulla', pid=p.id) }}" id="form-annulla" style="display:inline">
+    {% if pos %}<input type="hidden" name="pos_id" value="{{ pos.id }}">{% endif %}
+    <button class="link" id="btn-annulla" title="Rimette com'era l'ultima modifica del preventivo" {{ 'hidden' if not annullabile }}>↶ Annulla: <span>{{ annullabile.descrizione if annullabile else '' }}</span></button>
+  </form>
+</div>
 <form method="post" id="form-pos">
 <input type="hidden" name="n_ante" id="n_ante" value="{{ (d.ante or [])|length }}">
 <div class="layout-pos">
@@ -39,6 +46,9 @@
       <label style="flex:1">Serie<select id="serie"><option value="">–</option>{% for se in SERIE %}<option value="{{ se.id }}">{{ se.nome }} · {{ se.fornitore or se.catalogo }}</option>{% endfor %}</select></label>
       <label style="flex:1">Ferramenta<select id="ferramenta"></select></label>
       <label style="flex:2">Tipologia<select name="schema_id" id="schema_id"></select></label>
+    </div>
+    <div class="campi" style="margin-top:8px" id="riga-sistema">
+      <label style="flex:1">Sistema di ferramenta (kit e aste)<select name="sistema_ferramenta" id="sistema_ferramenta" data-valore="{{ d.sistema_ferramenta or '' }}"></select></label>
     </div>
     {% if not SERIE %}<p class="msg avviso" style="margin-top:10px">Nessuna serie attiva: carica un catalogo in <a href="{{ url_for('cataloghi') }}">Cataloghi</a>.</p>{% endif %}
     <p class="muto" id="tipologia-nota" style="font-size:13px;margin:6px 0 0"></p>
@@ -128,64 +138,14 @@
 </div>
 </div>
 
-<div class="sotto-pos">
-  {% if calc and calc.modalita == 'produzione' %}
-  <div class="card" id="distinta">
-    <h2>Distinta</h2>
-    <p class="muto" style="font-size:13px">Dall'ultimo salvataggio. Puoi correggere pezzi e misure: la riga resta segnata in azzurro come "modificata a mano" finché non la ripristini. Nella colonna "prezzo a mano" scrivi un costo che vince su fatture e listini (solo in questa posizione).</p>
-    <table class="dist-pos"><thead><tr><th>Riga</th><th>Codice</th><th class="n">Pezzi</th><th class="n">Misura</th><th class="n">Quantità</th><th class="n">Costo</th><th>Prezzo da</th><th>Prezzo a mano</th><th></th></tr></thead><tbody>
-    {% set visti = [] %}
-    {% for r in calc.righe %}<tr class="{{ 'mano' if r.modificata }} {{ 'ver' if r.da_verificare }}">
-      <td>{{ r.descrizione }}{% if r.da_verificare %} <span title="{{ r.nota or 'Da verificare sul catalogo' }}">⚠</span>{% endif %}{% if r.avvisi %}<div class="fonte manca">{{ r.avvisi|join(', ') }}</div>{% endif %}</td>
-      <td>{{ r.codice or '–' }}</td>
-      {% if r.riga_id and r.tipo != 'kit' and not r.da_kit %}
-      <td class="n"><input type="hidden" name="d_id" value="{{ r.riga_id }}"><input name="d_pezzi_{{ r.riga_id }}" value="{{ r.pezzi|num(3) }}"><input type="hidden" name="d_pezzi_orig_{{ r.riga_id }}" value="{{ r.pezzi|num(3) }}">{% if r.modificata and (d.modifiche or {}).get(r.riga_id|string, {}).get('pezzi') is not none %}<input type="hidden" name="d_pezzi_mano_{{ r.riga_id }}" value="1">{% endif %}</td>
-      <td class="n">{% if r.misura is not none %}<input name="d_misura_{{ r.riga_id }}" value="{{ r.misura|num(1) }}"><input type="hidden" name="d_misura_orig_{{ r.riga_id }}" value="{{ r.misura|num(1) }}">{% if (d.modifiche or {}).get(r.riga_id|string, {}).get('misura') is not none %}<input type="hidden" name="d_misura_mano_{{ r.riga_id }}" value="1">{% endif %}{% endif %}
-        {% if r.tipo == 'vetro' and r.misura2 is not none %} × <input name="d_misura2_{{ r.riga_id }}" value="{{ r.misura2|num(1) }}"><input type="hidden" name="d_misura2_orig_{{ r.riga_id }}" value="{{ r.misura2|num(1) }}">{% if (d.modifiche or {}).get(r.riga_id|string, {}).get('misura2') is not none %}<input type="hidden" name="d_misura2_mano_{{ r.riga_id }}" value="1">{% endif %}{% endif %}</td>
-      {% else %}<td class="n">{{ r.pezzi|num(3) }}</td><td></td>{% endif %}
-      <td class="n">{{ r.quantita|num(3) if r.quantita is not none else '' }} {{ r.um or '' }}</td>
-      <td class="n">{{ r.costo|euro if r.costo is not none else '–' }}</td>
-      <td>{% if r.prezzo %}<span class="fonte {{ 'vecchio' if r.prezzo.vecchio }}">{{ r.prezzo.prezzo|num(4) }} €/{{ r.prezzo.um }} · {{ FONTI.get(r.prezzo.fonte, r.prezzo.fonte) }} {{ r.prezzo.dettaglio or '' }} del {{ r.prezzo.data|data }}{{ ' ⚠' if r.prezzo.vecchio }}</span>{% elif r.articolo_id %}<span class="fonte manca">⚠ manca</span>{% endif %}</td>
-      <td>{% if r.articolo_id and r.articolo_id not in visti %}{% set _ = visti.append(r.articolo_id) %}<input type="hidden" name="prz_id" value="{{ r.articolo_id }}"><input name="prz_{{ r.articolo_id }}" value="{{ ((d.modifiche or {}).get('prezzi') or {}).get(r.articolo_id|string, '')|num(4) if ((d.modifiche or {}).get('prezzi') or {}).get(r.articolo_id|string) is not none else '' }}" placeholder="€/{{ r.prezzo.um if r.prezzo else r.um }}">{% endif %}</td>
-      <td>{% if r.modificata and r.riga_id %}<label style="flex-direction:row;gap:3px;font-size:12px"><input type="checkbox" name="d_reset_{{ r.riga_id }}" value="1" style="width:auto">ripristina</label>{% endif %}</td>
-    </tr>{% endfor %}
-    </tbody></table>
-    {% if calc.barre %}
-    <h3 style="margin-top:16px">Barre <span class="muto" style="font-weight:400;font-size:13px">(ottimizzazione su {{ d.quantita or 1 }} pezz{{ 'o' if (d.quantita or 1) == 1 else 'i' }}: lama {{ imp.conf_lama_mm|num(1) }} mm, intestatura {{ imp.conf_intestatura_mm|num(0) }} mm; gli avanzi da {{ imp.conf_sfrido_min_mm|num(0) }} mm tornano in magazzino e non si pagano)</span></h3>
-    <table><thead><tr><th>Profilo</th><th class="n">Barre</th><th class="n">Netto</th><th class="n">Pagato</th><th class="n">Scarto</th><th>Avanzi</th><th class="n">Costo per pezzo</th></tr></thead><tbody>
-    {% for b in calc.barre %}<tr><td>{{ b.codice }} <span class="muto">{{ b.descrizione or '' }}</span></td><td class="n">{{ b.n_barre }} × {{ (b.barra_mm / 1000)|num(2) }} m</td>
-      <td class="n">{{ (b.netto_mm / 1000)|num(2) }} m</td><td class="n">{{ (b.pagata_mm / 1000)|num(2) }} m</td><td class="n">{{ (b.scarto_mm / 1000)|num(2) }} m</td>
-      <td>{{ b.avanzi_mm|map('int')|join(', ') }}{{ ' mm' if b.avanzi_mm }}</td><td class="n">{{ b.costo|euro if b.costo is not none else '⚠ manca il prezzo' }}</td></tr>{% endfor %}
-    </tbody></table>{% endif %}
-  </div>
-  {% endif %}
-
-  {% if calc %}
-  <div class="card">
-    <h2>Costi per un pezzo <span class="muto" style="font-weight:400;font-size:13px">(interni, non stampati)</span></h2>
-    <table class="riep" style="max-width:460px"><tbody>
-      {% for k, v in calc.costi.items() if v %}<tr><td>{{ {'profili':'Profili','colore':'Sovrapprezzo colore','vetri':'Vetri','guarnizioni':'Guarnizioni','accessori':'Accessori e ferramenta','extra':'Voci in più','acquisto':'Acquisto dal fornitore'}.get(k, k) }}</td><td class="n">{{ v|euro }}</td></tr>{% endfor %}
-      <tr><td>Materiali</td><td class="n"><b>{{ calc.costo.materiali|euro }}</b></td></tr>
-      <tr><td>Lavorazione ({{ calc.ore_produzione|num(2) }} h × {{ imp.conf_costo_orario_produzione|num(2) }} €)</td><td class="n">{{ calc.costo.lavorazione|euro }}</td></tr>
-      {% if calc.costo.posa %}<tr><td>Posa ({{ calc.costo.ore_posa|num(2) }} h + materiali)</td><td class="n">{{ calc.costo.posa|euro }}</td></tr>{% endif %}
-      <tr><td>Spese generali ({{ calc.prezzo.spese_generali_pct|num(1) }}%)</td><td class="n">{{ calc.costo.spese_generali|euro }}</td></tr>
-      <tr class="g"><td>Costo pieno</td><td class="n">{{ calc.costo.pieno|euro }}</td></tr>
-    </tbody></table>
-  </div>
-  {% endif %}
-
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px">
-    <button name="azione" value="salva">{{ 'Salva e ricalcola' if pos else 'Aggiungi al preventivo' }}</button>
-    {% if pos %}<button name="azione" value="ricalcola" class="secondario" formnovalidate title="Prezzi e catalogo di oggi, senza cambiare i dati">Ricalcola con i prezzi di oggi</button>
-    <button name="azione" value="duplica" class="secondario" formnovalidate>Copia</button>
-    <button name="azione" value="elimina" class="secondario" formnovalidate style="color:var(--rosso);border-color:var(--rosso)" data-conferma="Togliere questo serramento dal preventivo?">Togli dal preventivo</button>{% endif %}
-  </div>
-</div>
+<div class="sotto-pos" id="sotto-pos">{% include "_posizione_sotto.html" %}</div>
 </form>
 
 <script>
 (function(){
   var SCHEMI = {{ SCHEMI|tojson }}, FERMAVETRI = {{ FERMAVETRI|tojson }}, FERR = {{ FERRAMENTE|tojson }};
+  var SISTEMI = {{ SISTEMI|tojson }}, SIST_PRED = {{ SISTEMA_PRED|tojson }};
+  var selSis = document.getElementById('sistema_ferramenta');
   var APERTURE = {{ APERTURE|tojson }}, CERNIERE = {{ CERNIERE|tojson }};
   var ANTE = {{ (d.ante or [])|tojson }}, VAR = {{ (d.variabili or {})|tojson }};
   var f = document.getElementById('form-pos');
@@ -208,6 +168,13 @@
     var s = schema(selSc.value), scelto = selFv.dataset.valore;
     var vals = [['', 'dallo spessore del vetro']].concat(((s && FERMAVETRI[s.serie_id]) || []).map(function(v){ return [v.id, v.codice + (v.sp ? ' · vetro ' + v.sp : '')]; }));
     opt(selFv, vals, scelto);
+  }
+  function riempiSistemi(){
+    var s = schema(selSc.value), fer = s ? s.ferramenta : '', lista = SISTEMI[fer] || [], scelto = selSis.dataset.valore;
+    var vals = [['', lista.length ? 'predefinito' + (SIST_PRED[fer] ? ' (' + SIST_PRED[fer] + ')' : '') : 'nessun kit caricato']]
+      .concat(lista.map(function(x){ return [x, x]; }));
+    opt(selSis, vals, scelto);
+    document.getElementById('riga-sistema').classList.toggle('nascosto', !lista.length);
   }
   function ante(n, aperture){
     var box = document.getElementById('ante'); box.innerHTML = '';
@@ -242,7 +209,7 @@
     var s = schema(selSc.value);
     document.getElementById('tipologia-nota').textContent = s ? (s.verificato ? '' : '⚠ Tipologia non ancora confermata sul catalogo: controlla la distinta.') : '';
     if (s && mod.value === 'produzione') { if (ANTE.length !== s.n_ante) ANTE = ANTE.slice(0, s.n_ante); ante(s.n_ante); }
-    variabili(); riempiFermavetri();
+    variabili(); riempiFermavetri(); riempiSistemi();
   }
   function modalita(){
     var m = mod.value;
@@ -254,6 +221,7 @@
   selFer.addEventListener('change', function(){ riempiTipologie(); cambiaTipologia(); });
   selSc.addEventListener('change', function(){ ANTE = []; VAR = {}; cambiaTipologia(); });
   selFv.addEventListener('change', function(){ selFv.dataset.valore = selFv.value; });
+  selSis.addEventListener('change', function(){ selSis.dataset.valore = selSis.value; });
   document.getElementById('n_ante_riv').addEventListener('change', function(){ ante(parseInt(this.value || '0')); });
   mod.addEventListener('change', modalita);
   // stato iniziale
@@ -268,7 +236,7 @@
     fetch('{{ url_for("posizione_anteprima", pid=p.id) }}', {method:'POST', body:fd}).then(function(r){ return r.json(); }).then(function(x){
       var av = document.getElementById('avvisi'), st = document.getElementById('anteprima-stato');
       if (x.errore) { st.textContent = x.errore; st.className = 'neg'; return; }
-      st.className = 'muto'; st.textContent = 'Anteprima aggiornata (non ancora salvata).';
+      st.className = 'muto'; st.textContent = {{ ('Anteprima aggiornata.' if pos else 'Anteprima aggiornata (non ancora salvata).')|tojson }};
       document.getElementById('disegno').innerHTML = x.svg || '';
       document.getElementById('pz-unit').textContent = euro(x.prezzo.unitario);
       document.getElementById('pz-posa').textContent = euro(x.prezzo.posa);
@@ -286,6 +254,36 @@
   }
   f.addEventListener('input', function(){ clearTimeout(timer); timer = setTimeout(anteprima, 450); });
   f.addEventListener('change', function(){ clearTimeout(timer); timer = setTimeout(anteprima, 250); });
+  {% if pos %}
+  // salvataggio automatico: 1,5 s dopo l'ultima modifica; una richiesta alla volta
+  var AUTO = '{{ url_for("posizione_autosalva", pid=p.id, pos_id=pos.id) }}', tAuto = null, inVolo = false, ancora = false,
+      inviando = false, dopoVolo = null, sottoAttesa = null;
+  var statoSalv = document.getElementById('salvataggio-stato'), sotto = document.getElementById('sotto-pos'),
+      fAnn = document.getElementById('form-annulla'), bAnn = document.getElementById('btn-annulla');
+  function programma(){ if (inviando) return; clearTimeout(tAuto); tAuto = setTimeout(autosalva, 1500); statoSalv.className = 'muto'; statoSalv.textContent = 'Modifiche da salvare…'; }
+  function autosalva(){
+    tAuto = null;
+    if (inVolo) { ancora = true; return; }
+    inVolo = true;
+    fetch(AUTO, {method:'POST', body:new FormData(f)}).then(function(r){ return r.json(); }).then(function(x){
+      if (x.errore) { statoSalv.className = 'neg'; statoSalv.textContent = 'Non salvato: ' + x.errore; return; }
+      statoSalv.className = 'muto'; statoSalv.textContent = 'Salvato alle ' + x.ora + '.';
+      if (ancora || dopoVolo) return;                 // ne arriva uno piu' nuovo
+      if (sotto.contains(document.activeElement)) sottoAttesa = x.sotto; else { sotto.innerHTML = x.sotto; sottoAttesa = null; }
+      if (x.annulla) { bAnn.hidden = false; bAnn.querySelector('span').textContent = x.annulla; }
+    }).catch(function(){ statoSalv.className = 'neg'; statoSalv.textContent = 'Non salvato: il gestionale non risponde.'; })
+    .finally(function(){ inVolo = false; if (dopoVolo) { dopoVolo(); return; } if (ancora) { ancora = false; autosalva(); } });
+  }
+  sotto.addEventListener('focusout', function(e){ if (sottoAttesa && !sotto.contains(e.relatedTarget)) { sotto.innerHTML = sottoAttesa; sottoAttesa = null; } });
+  f.addEventListener('input', programma);
+  f.addEventListener('change', programma);
+  f.addEventListener('submit', function(){ clearTimeout(tAuto); tAuto = null; inviando = true; });
+  fAnn.addEventListener('submit', function(e){
+    clearTimeout(tAuto); tAuto = null; ancora = false; inviando = true;      // l'annulla vince sulle modifiche in corso
+    if (inVolo) { e.preventDefault(); dopoVolo = function(){ fAnn.submit(); }; }
+  });
+  window.addEventListener('pagehide', function(){ if (tAuto && !inviando) { clearTimeout(tAuto); navigator.sendBeacon(AUTO, new FormData(f)); } });
+  {% endif %}
 })();
 </script>
 {% endblock %}

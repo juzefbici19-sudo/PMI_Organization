@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import storico as st
 
-SALTA = {"eliminazioni", "storico", "sqlite_sequence"}
+SALTA = {"eliminazioni", "storico", "sqlite_sequence", "annullabili"}
 IGNORA = {"uid", "modificato_il"}
 # righe che seguono la loro testata: tabella -> (tabella della testata, colonna)
 FIGLIE = {
@@ -311,6 +311,8 @@ def unisci(adesso: sqlite3.Connection, file_db: Path, tieni: set[str], destinazi
                                         "WHERE tabella = ? AND riga_id = ? AND il > ?", (m["tabella"], vecchio_id, dal)):
                     out.execute("INSERT INTO storico (il, tabella, riga_id, azione, prima, dopo, utente) "
                                 "VALUES (?,?,?,?,?,?,?)", (s[0], s[1], nuovo_id, s[3], s[4], s[5], s[6]))
+        if out.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'annullabili'").fetchone():
+            out.execute("DELETE FROM annullabili")      # i passi di annulla puntano allo storico di prima
         out.commit()
         return {"tenute": len([k for k in tenute if k[0] not in TECNICHE and k[0] not in FIGLIE]),
                 "aggiunte_per_dipendenza": aggiunte, "saltate": saltate}

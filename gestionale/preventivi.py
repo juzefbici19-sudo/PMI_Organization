@@ -13,6 +13,7 @@ from . import commesse as cm
 from . import configuratore as cf
 from . import materiali as m
 from . import servizi as s
+from . import storico as st
 
 STATI = [("bozza", "Bozza"), ("inviato", "Inviato"), ("accettato", "Accettato"),
          ("rifiutato", "Rifiutato"), ("scaduto", "Scaduto")]
@@ -353,28 +354,109 @@ def accetta(conn, pid: int) -> int:
     return cid
 
 
-def duplica(conn, pid: int) -> int:
-    """Nuova revisione: stesso contenuto, numero con -R1, -R2..., stato bozza, data di oggi."""
+def duplica(conn, pid: int, *, nuovo: bool = False, prezzi_oggi: bool = True,
+            errori: list | None = None) -> int:
+    """Copia del preventivo, in bozza e con la data di oggi.
+    nuovo=False: nuova revisione (stesso numero con -R1, -R2..., resta legata alla commessa);
+    nuovo=True: un preventivo nuovo con il prossimo numero, senza commessa (es. lavoro simile per un altro cliente).
+    prezzi_oggi: i serramenti si ricalcolano con il catalogo e i prezzi d'acquisto di oggi e le righe con un
+    articolo prendono il costo di oggi, tenendo lo stesso ricarico. I serramenti che non si ricalcolano
+    (es. tipologia tolta dal catalogo) tengono il calcolo di prima e finiscono in `errori`."""
     p = preventivo(conn, pid)
-    base = p["numero"].split("-R")[0]
-    n = 1
-    while conn.execute("SELECT 1 FROM preventivi WHERE numero = ?", (f"{base}-R{n}",)).fetchone():
-        n += 1
-    nid = conn.execute(
-        "INSERT INTO preventivi (numero, data, validita_giorni, cliente, cliente_id, commessa_id, origine_id, "
-        "oggetto, indirizzo, sconto_pct, iva_pct, aliquota_id, condizioni, note, impegna_magazzino) "
-        "SELECT ?, ?, validita_giorni, cliente, cliente_id, commessa_id, id, oggetto, indirizzo, sconto_pct, "
-        "iva_pct, aliquota_id, condizioni, note, impegna_magazzino FROM preventivi WHERE id = ?",
-        (f"{base}-R{n}", date.today().isoformat(), pid)).lastrowid
-    conn.execute("INSERT INTO righe_preventivo (preventivo_id, ordine, tipo, articolo_id, codice, descrizione, "
-                 "quantita, um, costo_unitario, prezzo_unitario) SELECT ?, ordine, tipo, articolo_id, codice, "
-                 "descrizione, quantita, um, costo_unitario, prezzo_unitario FROM righe_preventivo "
-                 "WHERE preventivo_id = ? ORDER BY ordine, id", (nid, pid))
-    cf.copia_posizioni(conn, pid, nid)
-    conn.execute("UPDATE preventivi SET zona_climatica = (SELECT zona_climatica FROM preventivi WHERE id = ?) "
-                 "WHERE id = ?", (pid, nid))
-    conn.commit()
+    if p is None:
+        raise ValueError("Preventivo non trovato.")
+    if nuovo:
+        numero, origine, commessa = prossimo_numero(conn), None, None
+    else:
+        base = p["numero"].split("-R")[0]
+        n = 1
+        while conn.execute("SELECT 1 FROM preventivi WHERE numero = ?", (f"{base}-R{n}",)).fetchone():
+            n += 1
+        numero, origine, commessa = f"{base}-R{n}", pid, p["commessa_id"]
+    with conn:
+        nid = conn.execute(
+            "INSERT INTO preventivi (numero, data, validita_giorni, cliente, cliente_id, commessa_id, origine_id, "
+            "oggetto, indirizzo, sconto_pct, iva_pct, aliquota_id, condizioni, note, impegna_magazzino, "
+            "zona_climatica) SELECT ?, ?, validita_giorni, cliente, cliente_id, ?, ?, oggetto, indirizzo, "
+            "sconto_pct, iva_pct, aliquota_id, condizioni, note, impegna_magazzino, zona_climatica "
+            "FROM preventivi WHERE id = ?",
+            (numero, date.today().isoformat(), commessa, origine, pid)).lastrowid
+        conn.execute("INSERT INTO righe_preventivo (preventivo_id, ordine, tipo, articolo_id, codice, descrizione, "
+                     "quantita, um, costo_unitario, prezzo_unitario) SELECT ?, ordine, tipo, articolo_id, codice, "
+                     "descrizione, quantita, um, costo_unitario, prezzo_unitario FROM righe_preventivo "
+                     "WHERE preventivo_id = ? ORDER BY ordine, id", (nid, pid))
+        cf.copia_posizioni(conn, pid, nid)
+        if prezzi_oggi:
+            _righe_a_prezzi_di_oggi(conn, nid)
+    if prezzi_oggi:
+        problemi = cf.ricalcola_preventivo(conn, nid)
+        if errori is not None:
+            errori.extend(problemi)
     return nid
+
+
+def _righe_a_prezzi_di_oggi(conn, pid: int) -> int:
+    """Le righe con un articolo prendono il costo di oggi; il prezzo cambia in proporzione (stesso ricarico).
+    Un prezzo scritto senza costo resta com'e'."""
+    n = 0
+    for r in conn.execute("SELECT r.*, a.codice AS cod_articolo FROM righe_preventivo r "
+                          "JOIN articoli a ON a.id = r.articolo_id WHERE r.preventivo_id = ?", (pid,)).fetchall():
+        info = costo_articolo(conn, r["cod_articolo"])
+        if not info or info["costo"] is None or info["costo"] == r["costo_unitario"]:
+            continue
+        prezzo = r["prezzo_unitario"]
+        if r["costo_unitario"] and prezzo is not None:
+            prezzo = round(prezzo * info["costo"] / r["costo_unitario"], 4)
+        elif prezzo is None:
+            prezzo = info["prezzo"]
+        conn.execute("UPDATE righe_preventivo SET costo_unitario = ?, prezzo_unitario = ? WHERE id = ?",
+                     (info["costo"], prezzo, r["id"]))
+        n += 1
+    return n
+
+
+def telefono_whatsapp(numero: str | None) -> str | None:
+    """Il numero nel formato di WhatsApp: solo cifre con il prefisso internazionale (39 se manca).
+    None se non sembra un numero di telefono."""
+    t = "".join(ch for ch in (numero or "") if ch.isdigit() or ch == "+").lstrip()
+    if t.startswith("+"):
+        t = t[1:]
+    elif t.startswith("00"):
+        t = t[2:]
+    elif t and t[0] in "03" and 9 <= len(t) <= 11:      # numero italiano scritto senza prefisso
+        t = "39" + t
+    t = t.replace("+", "")
+    return t if 8 <= len(t) <= 15 else None
+
+
+def segna_inviato_whatsapp(conn, pid: int, telefono: str | None = None, salva_nel_cliente: bool = False) -> dict:
+    """Il preventivo e' stato mandato al cliente: da bozza passa a "inviato". Se richiesto, il numero
+    si salva nella scheda del cliente collegato (se non ne ha gia' uno uguale)."""
+    p = preventivo(conn, pid)
+    if p is None:
+        raise ValueError("Preventivo non trovato.")
+    numero = telefono_whatsapp(telefono) if telefono else None
+    if telefono and numero is None:
+        raise ValueError("Numero di telefono non valido.")
+    with conn:
+        if p["stato"] == "bozza":
+            conn.execute("UPDATE preventivi SET stato = 'inviato' WHERE id = ?", (pid,))
+        if salva_nel_cliente and telefono and p["cliente_id"]:
+            attuale = conn.execute("SELECT telefono FROM clienti WHERE id = ?", (p["cliente_id"],)).fetchone()
+            if attuale is not None and telefono_whatsapp(attuale["telefono"]) != numero:
+                conn.execute("UPDATE clienti SET telefono = ? WHERE id = ?", (telefono.strip(), p["cliente_id"]))
+    return {"stato": preventivo(conn, pid)["stato"], "numero": numero}
+
+
+def annulla(conn, pid: int) -> str:
+    """Annulla l'ultima operazione del preventivo e ricalcola i serramenti rimessi com'erano."""
+    esito = st.annulla(conn, pid)
+    for pos_id in esito["posizioni"]:
+        try:
+            cf.ricalcola(conn, pos_id)
+        except ValueError:
+            pass                    # i dati sono tornati com'erano: il calcolo si rifara' aprendolo
+    return esito["descrizione"]
 
 
 def elimina(conn, pid: int) -> None:

@@ -57,6 +57,13 @@ Stato aggiornato al 16/12/2026.
   - **PDF per il cliente**: per ogni serramento disegno visto dall'interno con i simboli d'apertura e le quote, materiale, sistema, vetro, colori, superficie, peso, Uw (UNI EN ISO 10077-1), Rw, posa e prezzo; nota Ecobonus con il limite di Uw della zona climatica. Costi e margini solo all'interno.
   - **Rivendita**: serramento comprato finito, con prezzo d'acquisto, scheda tecnica e ricarico; ordini di rivendita per fornitore. Ordine dei vetri per il preventivo.
   - Materiale dei serramenti nell'impegno di magazzino del preventivo; spese generali e utile stimato nei totali.
+- **Configuratore, ferramenta e comodità** (16/12/2026, stesso ramo):
+  - **Kit di ferramenta per sistema**: Giesse Futura 3D R (predefinito) e Futura 3D 130, anche nelle versioni lgc, dalle istruzioni di montaggio (taglie, portata, regole di taglio delle aste; pezzi senza codici, da completare dal listino); Roto NX pista 16 con i codici del catalogo (cremonese per altezza, guida e braccio per larghezza, pezzi destri o sinistri secondo il lato cerniere). Le aste si tagliano dall'asta della serie (PR50550) ed entrano nell'ottimizzazione delle barre. Con un kit anta-ribalta cremonese, aste, blocchetti e incontri della serie restano solo sulle ante a battente. Il sistema si sceglie nel serramento (vuoto = predefinito).
+  - **Valori predefiniti** in Impostazioni › Configuratore: tipologia, sistema di ferramenta per tipo, vetro, colori, posa e misure; ogni serramento nuovo parte da lì e si cambia a mano.
+  - **Copie del preventivo con i prezzi di oggi**: "Nuova revisione" (-R1, -R2) o "Copia come nuovo preventivo" (prossimo numero, senza commessa); serramenti ricalcolati e voci con articolo al costo di oggi con lo stesso ricarico. Il preventivo di partenza non cambia.
+  - **Più serramenti insieme**: si selezionano nella tabella e si cambiano vetro, colori, sistema di ferramenta, posa e ricarico; tutto o niente.
+  - **Salvataggio automatico** di serramento e dati del preventivo (1,5 s dopo l'ultima modifica) e **Annulla** dell'ultima operazione del preventivo, anche più volte di seguito; se nel frattempo le stesse righe sono cambiate per altre vie l'annulla non tocca niente e lo dice.
+  - **Invio su WhatsApp**: PDF del preventivo fatto da Edge sul PC (senza programmi in più), messaggio pronto, chat aperta sul numero del cliente (app o WhatsApp Web), il numero si può salvare nella scheda del cliente; il preventivo passa a "inviato".
 
 ## Da valutare
 
@@ -87,7 +94,8 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 4. **Certificazioni**: archivio dei documenti consegnati al cliente per commessa (DoP, etichette CE, conformità energetica, asseverazioni, verbale di posa, manuale) e certificazioni aziendali con scadenza.
 6. **Clienti e fornitori**: anagrafiche complete (oggi si creano dalle fatture).
 7. **Configuratore serramenti** (richiesto il 15/12/2026): prima fase fatta il 16/12/2026 (vedi Fatto).
-   - **Dati da completare nel catalogo PE75TT HI** (lasciati vuoti apposta): codice del fermavetro per il vetro da 23 mm, regola di taglio dell'asta (dipende dall'altezza della finestra e della maniglia), codici e prezzi dei kit Giesse e Roto, prezzi di vetri e accessori, peso al metro del PR75102.
+   - **Dati da completare nel catalogo PE75TT HI** (lasciati vuoti apposta): codice del fermavetro per il vetro da 23 mm, regola di taglio dell'asta sulle ante a battente, codici e prezzi dei pezzi Giesse (dal listino), prezzi Roto, prezzi di vetri e accessori, peso al metro del PR75102.
+   - **Ferramenta da verificare**: Roto NX, braccio e cerniera angolare 12/20-9, supporto e sostegno P 6/130, chiusure centrali e incontri lato telaio (dipendono dal profilo); mancano i kit Roto a battente e a ribalta.
    - **Righe da verificare sul catalogo (⚠)**: vetri della 3 ante, tappi della 3 ante, vetro inferiore e guarnizioni della portafinestra, cerniere di 3 ante e portafinestra, accessori della pista 16.
    - **Fase 2**: fissi, montanti e traversi intermedi, scorrevoli, porte; lettura dei cataloghi PDF; tipologie personalizzate salvate dall'editor.
    - **Dopo**: consuntivo della commessa dal preventivo, DoP e etichetta CE dai dati del serramento, versioni del preventivo, rilievo da telefono, etichette con QR.

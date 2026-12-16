@@ -118,6 +118,8 @@ def migra(conn: sqlite3.Connection) -> None:
     """)
     if "zona_climatica" not in {r[1] for r in conn.execute("PRAGMA table_info(preventivi)")}:
         conn.execute("ALTER TABLE preventivi ADD COLUMN zona_climatica TEXT")
+    if "sistema_ferramenta" not in {r[1] for r in conn.execute("PRAGMA table_info(posizioni)")}:
+        conn.execute("ALTER TABLE posizioni ADD COLUMN sistema_ferramenta TEXT")   # es. Giesse Futura 3D R
     conn.commit()
 
 
@@ -148,6 +150,85 @@ def salva_impostazioni(conn, valori: dict) -> None:
         elif v and fo.numero(v) is None:
             raise ValueError(f"«{v}» non è un numero valido.")
         imposta(conn, k, v or _PREDEFINITI[k])
+
+
+# ------------------------------------------------------------------ valori predefiniti dei serramenti
+# Un'unica impostazione: ogni serramento nuovo parte da qui, poi si cambia nel serramento (o in piu' serramenti
+# insieme dal preventivo).
+PREDEFINITI = [   # chiave, etichetta, predefinito
+    ("schema_id", "Serie e tipologia", ""),
+    ("sistema_camera_europea", "Ferramenta a camera europea", "Giesse Futura 3D R"),
+    ("sistema_nastro", "Ferramenta a nastro (pista 16)", "Roto NX"),
+    ("vetro_id", "Vetro", ""),
+    ("colore_int_id", "Colore interno", ""),
+    ("colore_est_id", "Colore esterno", ""),
+    ("posa", "Posa in opera", "1"),
+    ("tipo_misura", "Misure", "luce"),
+]
+_ID = {"schema_id", "vetro_id", "colore_int_id", "colore_est_id"}
+
+
+def predefiniti(conn) -> dict:
+    from .fatture import impostazione as leggi
+    out = {}
+    for k, _, d in PREDEFINITI:
+        v = leggi(conn, "pred_" + k, d)
+        v = (str(v) if v is not None else "").strip()
+        if k in _ID:
+            out[k] = int(v) if v.isdigit() else None
+        elif k == "posa":
+            out[k] = 1 if v in ("1", "si", "sì", "true", "on") else 0
+        else:
+            out[k] = v or None
+    if out["tipo_misura"] not in MISURE:
+        out["tipo_misura"] = "luce"
+    return out
+
+
+def salva_predefiniti(conn, dati: dict) -> None:
+    from .fatture import imposta
+    controlli = {"schema_id": ("schemi", "Tipologia"), "vetro_id": ("vetri", "Vetro"),
+                 "colore_int_id": ("colori", "Colore interno"), "colore_est_id": ("colori", "Colore esterno")}
+    for k, _, _ in PREDEFINITI:
+        if k not in dati:
+            continue
+        v = (str(dati[k]) if dati[k] is not None else "").strip()
+        if k in _ID and v:
+            if not v.isdigit():
+                raise ValueError(f"{controlli[k][1]}: valore non valido.")
+            col = "articolo_id" if k == "vetro_id" else "id"
+            if not conn.execute(f"SELECT 1 FROM {controlli[k][0]} WHERE {col} = ?", (int(v),)).fetchone():
+                raise ValueError(f"{controlli[k][1]}: non trovato.")
+        elif k == "tipo_misura" and v not in MISURE:
+            raise ValueError("Misure: scegli luce o punta lunga.")
+        elif k == "posa":
+            v = "1" if v in ("1", "on", "si", "sì", "true") else "0"
+        imposta(conn, "pred_" + k, v)
+
+
+def sistema_predefinito(conn, ferramenta: str | None) -> str | None:
+    """Il sistema di ferramenta da usare se il serramento non lo indica: quello delle impostazioni,
+    se c'e' tra i kit caricati, altrimenti il primo disponibile."""
+    if not ferramenta:
+        return None
+    disponibili = ct.sistemi_ferramenta(conn, ferramenta)
+    scelto = predefiniti(conn).get(f"sistema_{ferramenta}")
+    if scelto in disponibili:
+        return scelto
+    return disponibili[0] if disponibili else None
+
+
+def posizione_nuova(conn) -> dict:
+    """I dati di partenza di un serramento nuovo: i valori predefiniti."""
+    p = predefiniti(conn)
+    out = {k: None for k in CAMPI}          # tutti i campi, anche quelli vuoti, per il form
+    out.update({"quantita": 1, "modalita": "produzione", "tipo_misura": p["tipo_misura"], "posa": p["posa"],
+                "vetro_id": p["vetro_id"], "colore_int_id": p["colore_int_id"], "colore_est_id": p["colore_est_id"],
+                "variabili": {}, "ante": [], "scheda": {}, "accessori": [], "modifiche": {}})
+    if p["schema_id"] and conn.execute("SELECT 1 FROM schemi WHERE id = ? AND attivo = 1",
+                                       (p["schema_id"],)).fetchone():
+        out["schema_id"] = p["schema_id"]
+    return out
 
 
 # ------------------------------------------------------------------ prezzi
@@ -332,6 +413,9 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
                           (pos["fermavetro_id"],)).fetchone()
     fv = fv or _variante(conn, se["id"], "fermavetro", spessore)
     gv = _variante(conn, se["id"], "guarnizione_vetro", spessore)
+    asta = conn.execute("SELECT v.articolo_id, a.codice FROM serie_varianti v JOIN articoli a ON a.id = v.articolo_id "
+                        "WHERE v.serie_id = ? AND v.tipo = 'asta' ORDER BY v.id LIMIT 1", (se["id"],)).fetchone()
+    sistema = (pos.get("sistema_ferramenta") or "").strip() or sistema_predefinito(conn, sc["ferramenta"])
 
     col_int = conn.execute("SELECT * FROM colori WHERE id = ?", (pos.get("colore_int_id"),)).fetchone() \
         if pos.get("colore_int_id") else None
@@ -447,25 +531,65 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
     anta_l = next((r["misura"] for r in righe_out if r["tipo"] == "profilo" and r["gruppo"] == "anta"
                    and r["direzione"] == "O" and r["misura"]), None)
     finali = []
+    kit_usati = []
+    var_kit = dict(var)
+    var_kit.update({"HA": anta_h or H, "LA": anta_l or L})
     for riga in righe_out:
         if riga["tipo"] != "kit":
             finali.append(riga)
             continue
-        k = ct.kit_per(conn, riga["variante"], anta_h or H, anta_l or L, sc["ferramenta"])
+        k = ct.kit_per(conn, riga["variante"], anta_h or H, anta_l or L, sc["ferramenta"], sistema)
         if k is None:
+            dove = f" del sistema {sistema}" if sistema else ""
             riga.update({"um": "pz", "quantita": riga["pezzi"], "costo": None,
-                         "avvisi": ["nessun kit nel catalogo per questa apertura e misura d'anta"]})
+                         "avvisi": [f"nessun kit{dove} nel catalogo per questa apertura e misura d'anta"]})
             finali.append(riga)
             continue
+        kit_usati.append(k)
+        # ante a cui si applica il kit (per i pezzi diversi a sinistra e a destra)
+        stesse = [a for a in ante if a.get("apertura") == riga["variante"]]
         for rk in ct.righe_kit(conn, k["id"]):
-            a = art(rk["articolo_id"])
-            sub = {**riga, "riga_id": riga["riga_id"], "tipo": "accessorio",
-                   "descrizione": f"{k['nome']}: {rk['descrizione'] or (a['descrizione'] if a else '')}".strip(),
-                   "articolo_id": rk["articolo_id"], "codice": a["codice"] if a else None, "um": "pz",
-                   "quantita": round(riga["pezzi"] * (rk["quantita"] or 1), 3), "avvisi": [], "da_kit": True}
-            if a is None:
-                sub["avvisi"].append("manca l'articolo: indica il codice")
-            _valorizza(sub, a, prezzo)
+            if not ct.riga_kit_vale(rk, anta_h or H, anta_l or L):
+                continue
+            quota = 1.0
+            if rk["lato"]:
+                quota = (sum((a.get("cerniere") or "sx") == rk["lato"] for a in stesse) / len(stesse)) if stesse else 0
+                if not quota:
+                    continue
+            n = round(riga["pezzi"] * (rk["quantita"] or 1) * quota, 3)
+            if rk["da_verificare"]:
+                da_verificare += 1
+            nome_rk = rk["descrizione"] or rk["articolo_descrizione"] or ""
+            sub = {**riga, "tipo": "accessorio", "descrizione": f"{k['nome']}: {nome_rk}".strip(),
+                   "articolo_id": rk["articolo_id"], "codice": rk["codice"], "pezzi": n, "um": "pz", "quantita": n,
+                   "avvisi": [], "da_kit": True, "da_verificare": bool(rk["da_verificare"]), "kg": 0}
+            if rk["tipo"] == "asta":
+                aid = rk["articolo_id"] or (asta["articolo_id"] if asta else None)
+                a = art(aid)
+                sub.update({"tipo": "profilo", "gruppo": "asta", "direzione": None, "angolo": 90, "articolo_id": aid,
+                            "codice": a["codice"] if a else None, "um": "m", "quantita": None, "misura": None})
+                try:
+                    misura = fo.calcola(rk["misura"], var_kit)
+                except fo.ErroreFormula as e:
+                    misura = None
+                    sub["avvisi"].append(f"misura dell'asta: {e}")
+                if a is None:
+                    sub["avvisi"].append("manca l'asta della serie: indicala in Cataloghi (varianti, tipo asta)")
+                if misura is not None and misura <= 0:
+                    sub["avvisi"].append("misura di taglio non valida")
+                elif misura is not None:
+                    sub["misura"] = round(misura, 1)
+                    sub["quantita"] = round(misura / 1000 * n, 4)
+                    if a is not None:
+                        sub["kg"] = round(sub["quantita"] * (a["peso_kg_m"] or 0), 3)
+                        for _ in range(int(round(n)) * q):
+                            pezzi_barre.setdefault(aid, []).append(ot.Pezzo(misura, sub["descrizione"], riga["riga_id"]))
+                _valorizza(sub, a, prezzo)
+            else:
+                a = art(rk["articolo_id"])
+                if a is None:
+                    sub["avvisi"].append("manca l'articolo: indica il codice")
+                _valorizza(sub, a, prezzo)
             finali.append(sub)
     righe_out = finali
 
@@ -542,6 +666,10 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
         controlli.append(f"Anta alta {anta_h:g} mm: sopra il massimo della serie ({se['anta_h_max']:g}).")
     if se["peso_anta_max"] and peso_anta > se["peso_anta_max"]:
         controlli.append(f"Anta di circa {peso_anta:.0f} kg: sopra la portata indicata ({se['peso_anta_max']:g} kg).")
+    for k in {k["id"]: k for k in kit_usati}.values():
+        if k["peso_max"] and peso_anta > k["peso_max"]:
+            controlli.append(f"Anta di circa {peso_anta:.0f} kg: sopra la portata del kit {k['nome']} "
+                             f"({k['peso_max']:g} kg).")
     if not pos.get("vetro_id"):
         controlli.append("Vetro non scelto: mancano costo, peso e Uw.")
     if any(r["variante"] == "fermavetro" for r in righe_out) and fv is None:
@@ -581,6 +709,8 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
            "tipo_misura": pos.get("tipo_misura") or "luce", "variabili": var, "ante": ante,
            "serie": se["nome"], "serie_id": se["id"], "materiale": se["materiale"], "fornitore": se["fornitore"],
            "schema": sc["nome"], "schema_id": sc["id"], "prodotto": sc["prodotto"], "ferramenta": sc["ferramenta"],
+           "sistema_ferramenta": sistema if kit_usati or sistema else None,
+           "kit": sorted({k["nome"] for k in kit_usati}),
            "vetro": dict(vetro) if vetro else None, "spessore_vetro": spessore,
            "fermavetro": fv["codice"] if fv else None,
            "colore_int": col_int["nome"] if col_int else None, "colore_est": col_est["nome"] if col_est else None,
@@ -702,7 +832,8 @@ def _prezzi_finali(out: dict, pos: dict, imp: dict, materiali: float, lavorazion
 # ------------------------------------------------------------------ posizioni nel preventivo
 
 CAMPI = ["nome", "quantita", "modalita", "schema_id", "larghezza_mm", "altezza_mm", "tipo_misura", "variabili",
-         "ante", "vetro_id", "fermavetro_id", "colore_int_id", "colore_est_id", "posa", "ricarico_pct",
+         "ante", "sistema_ferramenta", "vetro_id", "fermavetro_id", "colore_int_id", "colore_est_id", "posa",
+         "ricarico_pct",
          "prezzo_manuale", "ore_produzione", "ore_posa", "fornitore_id", "codice_fornitore", "descrizione",
          "prezzo_acquisto", "scheda", "accessori", "modifiche", "note"]
 _JSON = {"variabili", "ante", "scheda", "accessori", "modifiche"}
@@ -820,6 +951,70 @@ def duplica_posizione(conn, pid: int, pos_id: int) -> int:
     conn.execute("UPDATE posizioni SET nome = COALESCE(nome, '') || ' (copia)' WHERE id = ?", (nid,))
     conn.commit()
     return nid
+
+
+# campi che si possono cambiare su piu' serramenti insieme
+CAMPI_MASSA = {"vetro_id": "Vetro", "colore_int_id": "Colore interno", "colore_est_id": "Colore esterno",
+               "sistema_ferramenta": "Sistema di ferramenta", "posa": "Posa in opera", "ricarico_pct": "Ricarico"}
+_SOLO_PRODUZIONE = {"vetro_id", "colore_int_id", "colore_est_id", "sistema_ferramenta"}
+
+
+def modifica_massa(conn, pid: int, pos_ids: list[int], cambi: dict) -> dict:
+    """Cambia gli stessi campi su piu' serramenti e li ricalcola. Si salva tutto o niente: se un serramento
+    non si calcola con i nuovi valori, non cambia nessuno. Vetro, colori e ferramenta valgono solo per i
+    serramenti in produzione; il sistema di ferramenta solo dove il tipo di ferramenta e' quello giusto.
+    Cambiando il vetro il fermavetro torna automatico (si sceglie dallo spessore)."""
+    cambi = {k: v for k, v in cambi.items() if k in CAMPI_MASSA}
+    if not pos_ids:
+        raise ValueError("Seleziona almeno un serramento.")
+    if not cambi:
+        raise ValueError("Scegli cosa cambiare.")
+    if "vetro_id" in cambi and cambi["vetro_id"] is not None and ct.vetro(conn, cambi["vetro_id"]) is None:
+        raise ValueError("Vetro non trovato.")
+    for k in ("colore_int_id", "colore_est_id"):
+        if cambi.get(k) is not None and not conn.execute("SELECT 1 FROM colori WHERE id = ?", (cambi[k],)).fetchone():
+            raise ValueError("Colore non trovato.")
+    ferr_sistema = None
+    if cambi.get("sistema_ferramenta"):
+        r = conn.execute("SELECT ferramenta FROM kit WHERE sistema = ? AND attivo = 1 LIMIT 1",
+                         (cambi["sistema_ferramenta"],)).fetchone()
+        if r is None:
+            raise ValueError("Sistema di ferramenta non trovato tra i kit caricati.")
+        ferr_sistema = r["ferramenta"]
+    zona = _zona(conn, pid)
+    da_scrivere, saltati, errori = [], [], []
+    for pos_id in dict.fromkeys(pos_ids):
+        r = conn.execute("SELECT p.*, sc.ferramenta FROM posizioni p LEFT JOIN schemi sc ON sc.id = p.schema_id "
+                         "WHERE p.id = ? AND p.preventivo_id = ?", (pos_id, pid)).fetchone()
+        if r is None:
+            continue
+        vals = {}
+        for k, v in cambi.items():
+            if k in _SOLO_PRODUZIONE and r["modalita"] != "produzione":
+                continue
+            if k == "sistema_ferramenta" and v and r["ferramenta"] != ferr_sistema:
+                continue
+            vals[k] = v
+        if "vetro_id" in vals and vals["vetro_id"] != r["vetro_id"]:
+            vals["fermavetro_id"] = None
+        vals = {k: v for k, v in vals.items() if r[k] != v}
+        if not vals:
+            saltati.append(r["nome"])
+            continue
+        try:
+            calc = calcola(conn, {**dict(r), **vals}, zona=zona)
+        except ValueError as e:
+            errori.append(f"{r['nome']}: {e}")
+            continue
+        da_scrivere.append((pos_id, vals, calc))
+    if errori:
+        raise ValueError("nessun serramento cambiato. " + "; ".join(errori))
+    with conn:
+        for pos_id, vals, calc in da_scrivere:
+            conn.execute(f"UPDATE posizioni SET {', '.join(k + ' = ?' for k in vals)} WHERE id = ?",
+                         list(vals.values()) + [pos_id])
+            _scrivi_calcolo(conn, pos_id, calc)
+    return {"cambiati": len(da_scrivere), "invariati": saltati}
 
 
 def copia_posizioni(conn, da_pid: int, a_pid: int) -> None:

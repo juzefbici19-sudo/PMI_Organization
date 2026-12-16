@@ -1,10 +1,13 @@
 """Serramenti nel preventivo: editor della posizione con anteprima, lista di taglio, ordini e spezzoni."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from flask import flash, jsonify, redirect, render_template, request, url_for
 
 from .. import cataloghi as ct
 from .. import configuratore as cf
+from .. import storico as st
 from .. import disegno as dg
 from .. import formule as fo
 from .. import materiali as m
@@ -27,6 +30,7 @@ def dati_dal_form(f) -> dict:
             "modalita": f.get("modalita") or "produzione", "schema_id": _int(f.get("schema_id")),
             "larghezza_mm": num("larghezza_mm"), "altezza_mm": num("altezza_mm"),
             "tipo_misura": f.get("tipo_misura") or "luce", "vetro_id": _int(f.get("vetro_id")),
+            "sistema_ferramenta": (f.get("sistema_ferramenta") or "").strip() or None,
             "fermavetro_id": _int(f.get("fermavetro_id")), "colore_int_id": _int(f.get("colore_int_id")),
             "colore_est_id": _int(f.get("colore_est_id")), "posa": 1 if f.get("posa") else 0,
             "ricarico_pct": num("ricarico_pct"), "prezzo_manuale": num("prezzo_manuale"),
@@ -86,9 +90,12 @@ def registra(app, h):
                                      "sp": f"{v['sp_min']:g}–{v['sp_max']:g} mm" if v["sp_min"] is not None else ""}
                                     for v in ct.varianti(c, se["id"]) if v["tipo"] == "fermavetro"]
         return dict(p=p, pos=pos, calc=calc, dati=dati or {}, SCHEMI=schemi, SERIE=ct.serie_attive(c),
+                    annullabile=st.da_annullare(c, p["id"]),
                     FERMAVETRI=fermavetri, VETRI=ct.vetri_attivi(c), COLORI=ct.colori(c), FERRAMENTE=ct.FERRAMENTE,
                     APERTURE=cf.APERTURE_ANTA, CERNIERE=cf.CERNIERE, MISURE=cf.MISURE, MODALITA=cf.MODALITA,
                     SCHEDA=SCHEDA, FONTI=cf.FONTI, fornitori=m.fornitori(c), imp=cf.impostazioni(c),
+                    SISTEMI={k: ct.sistemi_ferramenta(c, k) for k in ct.FERRAMENTE},
+                    SISTEMA_PRED={k: cf.sistema_predefinito(c, k) for k in ct.FERRAMENTE},
                     svg=dg.svg(calc) if calc else "")
 
     def _dati_riga(r) -> dict:
@@ -106,19 +113,17 @@ def registra(app, h):
         if request.method == "POST":
             dati = dati_dal_form(request.form)
             try:
+                da = st.ultimo_evento(c)
                 pos_id = cf.salva(c, pid, dati)
+                st.registra_operazione(c, pid, f"Aggiunto {cf.posizione(c, pos_id)['nome']}", da)
             except ValueError as e:
                 flash(f"Non salvato: {e}", "errore")
                 return render_template("posizione.html", **_contesto(c, p, dati=dati))
             flash("Serramento aggiunto al preventivo.", "ok")
             return redirect(url_for("posizione", pid=pid, pos_id=pos_id))
         modalita = request.args.get("modalita", "produzione")
-        ultima = c.execute("SELECT * FROM posizioni WHERE preventivo_id = ? AND modalita = 'produzione' "
-                           "ORDER BY ordine DESC LIMIT 1", (pid,)).fetchone()
-        dati = {"modalita": modalita, "quantita": 1, "tipo_misura": "luce"}
-        if ultima is not None and modalita == "produzione":     # stessa serie, vetro e colori dell'ultima
-            dati.update({k: ultima[k] for k in ("schema_id", "vetro_id", "fermavetro_id", "colore_int_id",
-                                                "colore_est_id", "posa", "tipo_misura")})
+        dati = cf.posizione_nuova(c)            # i valori predefiniti (Impostazioni > Configuratore)
+        dati["modalita"] = modalita if modalita in cf.MODALITA else "produzione"
         return render_template("posizione.html", **_contesto(c, p, dati=dati))
 
     @app.route("/preventivi/<int:pid>/serramento/<int:pos_id>", methods=["GET", "POST"])
@@ -131,20 +136,25 @@ def registra(app, h):
             return redirect(url_for("preventivo", pid=pid) if p else url_for("preventivi"))
         if request.method == "POST":
             azione = request.form.get("azione", "salva")
+            nome = r["nome"] or "serramento"
             try:
                 if azione == "salva":
-                    cf.salva(c, pid, dati_dal_form(request.form), pos_id)
+                    with st.operazione(c, pid, f"Modificato {nome}", chiave=f"pos:{pos_id}"):
+                        cf.salva(c, pid, dati_dal_form(request.form), pos_id)
                     flash("Serramento salvato e ricalcolato.", "ok")
                 elif azione == "ricalcola":
-                    cf.ricalcola(c, pos_id)
+                    with st.operazione(c, pid, f"Ricalcolato {nome}"):
+                        cf.ricalcola(c, pos_id)
                     flash("Ricalcolato con i prezzi e il catalogo di oggi.", "ok")
                 elif azione == "duplica":
-                    nid = cf.duplica_posizione(c, pid, pos_id)
+                    with st.operazione(c, pid, f"Copiato {nome}"):
+                        nid = cf.duplica_posizione(c, pid, pos_id)
                     flash("Serramento copiato.", "ok")
                     return redirect(url_for("posizione", pid=pid, pos_id=nid))
                 elif azione == "elimina":
-                    cf.elimina(c, pid, pos_id)
-                    flash("Serramento tolto dal preventivo.", "ok")
+                    with st.operazione(c, pid, f"Tolto {nome}"):
+                        cf.elimina(c, pid, pos_id)
+                    flash(f"{nome} tolto dal preventivo. Se è stato un errore, premi Annulla.", "ok")
                     return redirect(url_for("preventivo", pid=pid) + "#serramenti")
             except ValueError as e:
                 flash(f"Non salvato: {e}", "errore")
@@ -152,6 +162,27 @@ def registra(app, h):
                                                                       dati_dal_form(request.form)))
             return redirect(url_for("posizione", pid=pid, pos_id=pos_id))
         return render_template("posizione.html", **_contesto(c, p, r, cf.calcolo_salvato(r), _dati_riga(r)))
+
+    @app.route("/preventivi/<int:pid>/serramento/<int:pos_id>/autosalva", methods=["POST"])
+    def posizione_autosalva(pid, pos_id):
+        """Salvataggio automatico mentre si compila un serramento gia' nel preventivo: se il calcolo
+        non va (es. misure a meta') non salva e lo dice. Le modifiche ravvicinate sono un solo passo di annulla."""
+        c = db()
+        r = cf.posizione(c, pos_id)
+        if r is None or r["preventivo_id"] != pid:
+            return jsonify({"errore": "Serramento non trovato."}), 404
+        try:
+            with st.operazione(c, pid, f"Modificato {r['nome'] or 'serramento'}", chiave=f"pos:{pos_id}"):
+                cf.salva(c, pid, dati_dal_form(request.form), pos_id)
+        except ValueError as e:
+            return jsonify({"errore": str(e)})
+        p = pv.preventivo(c, pid)
+        r = cf.posizione(c, pos_id)
+        ctx = _contesto(c, p, r, cf.calcolo_salvato(r), _dati_riga(r))
+        op = ctx["annullabile"]
+        return jsonify({"ok": True, "ora": datetime.now().strftime("%H:%M:%S"),
+                        "sotto": render_template("_posizione_sotto.html", **ctx),
+                        "annulla": op["descrizione"] if op else None})
 
     @app.route("/preventivi/<int:pid>/serramento/anteprima", methods=["POST"])
     def posizione_anteprima(pid):
@@ -175,11 +206,34 @@ def registra(app, h):
         f = request.form
         azione = f.get("azione", "")
         if azione == "ricalcola":
-            errori = cf.ricalcola_preventivo(c, pid)
+            with st.operazione(c, pid, "Ricalcolati tutti i serramenti"):
+                errori = cf.ricalcola_preventivo(c, pid)
             flash("Serramenti ricalcolati con i prezzi e il catalogo di oggi." if not errori else
                   "Non ricalcolati: " + "; ".join(errori), "ok" if not errori else "errore")
         elif azione in ("su", "giu"):
-            cf.sposta(c, pid, int(request.values["pos_id"]), -1 if azione == "su" else 1)
+            with st.operazione(c, pid, "Cambiato l'ordine dei serramenti", chiave="ordine"):
+                cf.sposta(c, pid, int(request.values["pos_id"]), -1 if azione == "su" else 1)
+        elif azione == "massa":
+            ids = [int(x) for x in f.getlist("sel") if x.isdigit()]
+            cambi = {}
+            for k in ("vetro_id", "colore_int_id", "colore_est_id"):
+                if f.get(f"m_{k}"):
+                    cambi[k] = _int(f[f"m_{k}"])
+            if f.get("m_sistema_ferramenta"):
+                cambi["sistema_ferramenta"] = None if f["m_sistema_ferramenta"] == "-" else f["m_sistema_ferramenta"]
+            if f.get("m_posa") in ("0", "1"):
+                cambi["posa"] = int(f["m_posa"])
+            if (f.get("m_ricarico_pct") or "").strip():
+                cambi["ricarico_pct"] = fo.numero(f["m_ricarico_pct"])
+            try:
+                with st.operazione(c, pid, f"Modificati {len(ids)} serramenti insieme"):
+                    esito = cf.modifica_massa(c, pid, ids, cambi)
+                msg = f"Cambiati {esito['cambiati']} serramenti e ricalcolati."
+                if esito["invariati"]:
+                    msg += f" Già così o non adatti: {', '.join(esito['invariati'])}."
+                flash(msg, "ok")
+            except ValueError as e:
+                flash(f"Non salvato: {e}", "errore")
         return redirect(url_for("preventivo", pid=pid) + "#serramenti")
 
     def _preventivi_da(pid):

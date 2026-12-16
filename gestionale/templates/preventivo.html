@@ -12,6 +12,7 @@
   .totali-pv { position:sticky; top:12px; }
   .totali-pv table td { padding:4px 0; border:0; } .totali-pv tr.g td { font-weight:700; font-size:17px; border-top:2px solid var(--testo); padding-top:8px; }
   .azioni-pv { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .nascosto { display:none !important; }
 </style>
 <p><a href="{{ url_for('preventivi') }}">← Preventivi</a></p>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
@@ -19,12 +20,19 @@
 <p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='preventivi', riga=p.id) }}">Storico delle modifiche</a></p>
   <div class="azioni-pv">
     <a class="bottone secondario" href="{{ url_for('preventivo_stampa', pid=p.id) }}" target="_blank" rel="noopener" data-apri-doc data-titolo="Preventivo {{ p.numero }}" data-scarica="">Anteprima e stampa</a>
+    <button type="button" class="secondario" id="apri-wa" title="Il PDF e il messaggio per il cliente su WhatsApp">Invia su WhatsApp…</button>
     {% if p.stato != 'accettato' %}<a class="bottone" href="{{ url_for('preventivo_accetta', pid=p.id) }}">Accettato dal cliente…</a>{% endif %}
   </div>
 </div>
 <p class="muto" style="margin-top:0">Del {{ p.data|data }} · valido fino al {{ t.scade_il|data }}{% if p.commessa_id %} · commessa <a href="{{ url_for('commessa', cid=p.commessa_id) }}">{{ p.commessa }}</a>{% endif %}
   {% for r in revisioni %} · <a href="{{ url_for('preventivo', pid=r.id) }}">{{ r.numero }}</a> ({{ NOMI_STATI[r.stato]|lower }}){% endfor %}</p>
 
+<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:-4px 0 10px;font-size:13px">
+  <span class="muto" id="salvataggio-stato">Salvataggio automatico attivo: dati e voci si salvano da soli (per togliere una voce serve "Salva").</span>
+  <form method="post" action="{{ url_for('preventivo_annulla', pid=p.id) }}" id="form-annulla" style="display:inline">
+    <button class="link" id="btn-annulla" title="Rimette com'era l'ultima modifica del preventivo" {{ 'hidden' if not annullabile }}>↶ Annulla: <span>{{ annullabile.descrizione if annullabile else '' }}</span></button>
+  </form>
+</div>
 <form method="post" id="form-pv">
 <div class="layout-pv">
 <div>
@@ -52,8 +60,9 @@
       </div>
     </div>
     {% if posizioni %}
-    <table style="margin-top:10px"><thead><tr><th></th><th>Serramento</th><th class="n">Q.tà</th><th class="n">Prezzo cad.</th><th class="n">Posa cad.</th><th class="n">Totale</th><th class="n">Uw</th><th></th></tr></thead><tbody>
+    <table style="margin-top:10px"><thead><tr><th style="width:24px"><input type="checkbox" id="sel-tutti" form="form-serr" title="Seleziona tutti" style="width:auto"></th><th></th><th>Serramento</th><th class="n">Q.tà</th><th class="n">Prezzo cad.</th><th class="n">Posa cad.</th><th class="n">Totale</th><th class="n">Uw</th><th></th></tr></thead><tbody>
     {% for r, calc in posizioni %}<tr>
+      <td><input type="checkbox" form="form-serr" name="sel" value="{{ r.id }}" data-sel style="width:auto" title="Seleziona per cambiarlo insieme ad altri"></td>
       <td style="width:76px"><a href="{{ url_for('posizione', pid=p.id, pos_id=r.id) }}">{{ disegno_serramento(calc, 70, 84)|safe }}</a></td>
       <td><a href="{{ url_for('posizione', pid=p.id, pos_id=r.id) }}"><b>{{ r.nome }}</b></a>
         <div class="muto" style="font-size:13px">{% if r.modalita == 'rivendita' %}Rivendita · {{ r.descrizione or r.codice_fornitore or '' }}{% else %}{{ r.serie or '' }} · {{ r.tipologia or '' }}{% endif %}
@@ -67,6 +76,20 @@
         <button form="form-serr" name="azione" value="giu" formaction="{{ url_for('posizioni_azioni', pid=p.id) }}?pos_id={{ r.id }}" class="link" title="Giù" {{ 'disabled' if loop.last }}>▼</button></td>
     </tr>{% endfor %}
     </tbody></table>
+    <div id="pannello-massa" class="nascosto" style="margin-top:10px;padding:12px;border:1px solid var(--bordo);border-radius:8px;background:#f7f9fb">
+      <b>Cambia i <span id="n-sel">0</span> serramenti selezionati</b> <span class="muto" style="font-size:13px">· lascia "non cambiare" dove non serve; si ricalcolano tutti e, se uno non va, non cambia nessuno.</span>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+        <label style="flex:2;min-width:220px">Vetro<select name="m_vetro_id" form="form-serr"><option value="">– non cambiare –</option>{% for v in VETRI %}<option value="{{ v.articolo_id }}">{{ v.composizione or v.descrizione or v.codice }}{% if v.spessore_mm %} · {{ v.spessore_mm|num(1) }} mm{% endif %}</option>{% endfor %}</select></label>
+        <label style="flex:1;min-width:150px">Colore interno<select name="m_colore_int_id" form="form-serr"><option value="">– non cambiare –</option>{% for co in COLORI %}<option value="{{ co.id }}">{{ co.nome }}</option>{% endfor %}</select></label>
+        <label style="flex:1;min-width:150px">Colore esterno<select name="m_colore_est_id" form="form-serr"><option value="">– non cambiare –</option>{% for co in COLORI %}<option value="{{ co.id }}">{{ co.nome }}</option>{% endfor %}</select></label>
+        <label style="flex:1;min-width:190px">Sistema di ferramenta<select name="m_sistema_ferramenta" form="form-serr"><option value="">– non cambiare –</option><option value="-">predefinito</option>
+          {% for k, nome, sistemi in SISTEMI if sistemi %}<optgroup label="{{ nome }}">{% for x in sistemi %}<option value="{{ x }}">{{ x }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+        <label style="min-width:120px">Posa in opera<select name="m_posa" form="form-serr"><option value="">– non cambiare –</option><option value="1">sì</option><option value="0">no</option></select></label>
+        <label style="max-width:130px">Ricarico %<input name="m_ricarico_pct" form="form-serr" inputmode="decimal" placeholder="non cambiare"></label>
+      </div>
+      <p class="muto" style="font-size:12px;margin:6px 0 0">Vetro, colori e ferramenta valgono per i serramenti in produzione; cambiando il vetro il fermavetro torna automatico (dallo spessore).</p>
+      <button form="form-serr" name="azione" value="massa" style="margin-top:8px">Applica ai selezionati</button>
+    </div>
     <div class="azioni-pv" style="margin-top:10px">
       <button form="form-serr" name="azione" value="ricalcola" class="secondario" title="Ricalcola tutti con i prezzi e il catalogo di oggi">Ricalcola tutti</button>
       <a class="bottone secondario" href="{{ url_for('preventivo_taglio', pid=p.id) }}" target="_blank" rel="noopener">Lista di taglio</a>
@@ -164,13 +187,32 @@
     {% if p.stato != 'inviato' %}<button name="azione" value="inviato" class="secondario">Segna come inviato</button>{% endif %}
     {% if p.stato not in ('rifiutato', 'accettato') %}<button name="azione" value="rifiutato" class="secondario">Rifiutato</button>{% endif %}
     {% if p.stato != 'bozza' %}<button name="azione" value="bozza" class="secondario">Riporta in bozza</button>{% endif %}
-    <button name="azione" value="duplica" class="secondario" title="Copia questo preventivo in una nuova revisione modificabile">Nuova revisione (copia)</button>
+    <button name="azione" value="duplica" class="secondario" title="Copia in una nuova revisione (-R1, -R2...) ricalcolata con i prezzi di oggi">Nuova revisione (prezzi di oggi)</button>
+    <button name="azione" value="copia_nuovo" class="secondario" title="Copia in un preventivo nuovo, con il prossimo numero e senza commessa: per un lavoro simile">Copia come nuovo preventivo</button>
     <button type="button" class="link" style="color:#9b2c2c" onclick="document.getElementById('conf-elimina').showModal()">Elimina preventivo…</button>
   </div>
 </div>
 </div>
 </form>
 <form method="post" id="form-serr" action="{{ url_for('posizioni_azioni', pid=p.id) }}"></form>
+{% set wa_msg %}Buongiorno{{ ' ' ~ p.cliente if p.cliente }}, le invio il preventivo n. {{ p.numero }} del {{ p.data|data }}{{ ' per ' ~ p.oggetto if p.oggetto }}: totale {{ t.totale|euro }} IVA compresa, valido fino al {{ t.scade_il|data }}. Resto a disposizione per qualsiasi chiarimento.{{ '
+' ~ ditta_nome if ditta_nome }}{% endset %}
+<dialog id="dlg-wa" style="border:0;border-radius:12px;padding:22px;max-width:520px;width:calc(100% - 40px)">
+  <h2 style="margin-top:0">Invia su WhatsApp</h2>
+  <label>Telefono del cliente<input id="wa-tel" value="{{ tel_cliente or '' }}" inputmode="tel" placeholder="es. 333 1234567"></label>
+  {% if p.cliente_id %}<label style="flex-direction:row;gap:6px;align-items:center;font-size:13px;margin-top:4px" id="wa-salva-riga" class="nascosto"><input type="checkbox" id="wa-salva" checked style="width:auto"> salva il numero nella scheda di {{ p.cliente }}</label>{% endif %}
+  <label style="margin-top:10px">Messaggio<textarea id="wa-msg" rows="5">{{ wa_msg }}</textarea></label>
+  <p class="muto" style="font-size:13px;margin:10px 0 6px" id="wa-pdf-stato">Preparo il PDF…</p>
+  <div class="azioni-pv">
+    <a class="bottone secondario" id="wa-scarica" href="{{ url_for('preventivo_pdf', pid=p.id) }}">1. Scarica il PDF</a>
+    <a class="bottone" id="wa-app" href="#" target="_blank" rel="noopener">2. Apri la chat WhatsApp</a>
+    <a class="bottone secondario" id="wa-web" href="#" target="_blank" rel="noopener">oppure WhatsApp Web</a>
+    <button type="button" class="secondario nascosto" id="wa-condividi" title="Il PDF va direttamente in WhatsApp (o in un'altra app) dal menu Condividi">Condividi il PDF…</button>
+  </div>
+  <p class="muto" style="font-size:12px;margin:10px 0 0">WhatsApp non lascia allegare file da un link: nella chat premi la graffetta › Documento e scegli il PDF scaricato. Aprendo la chat il preventivo passa a "inviato"{{ ' (ora è ' ~ NOMI_STATI[p.stato]|lower ~ ')' if p.stato not in ('bozza', 'inviato') }}.</p>
+  <p class="msg errore nascosto" id="wa-errore" style="margin-top:8px"></p>
+  <div style="text-align:right;margin-top:12px"><button type="button" class="secondario" id="wa-chiudi">Chiudi</button></div>
+</dialog>
 <dialog id="conf-elimina" style="border:0;border-radius:12px;padding:22px;max-width:440px">
   <h2 style="margin-top:0">Eliminare il preventivo {{ p.numero }}?</h2>
   <p>Vengono tolte anche le sue {{ t.n }} voci. La commessa collegata non cambia.</p>
@@ -207,9 +249,77 @@
     tm.textContent = euro(m) + (imp ? ' (' + (m / imp * 100).toLocaleString('it-IT', {maximumFractionDigits:1}) + '%)' : '');
     tm.className = m >= 0 ? 'pos' : 'neg';
   }
-  f.addEventListener('input', function(e){ if (e.target.closest('tr.nuova')) return; ricalcola(); document.getElementById('avviso-modifiche').style.display = ''; });
+  f.addEventListener('input', function(e){ if (e.target.form !== f || e.target.closest('tr.nuova')) return; ricalcola(); document.getElementById('avviso-modifiche').style.display = ''; });
   f.addEventListener('change', function(e){ if (e.target.matches('[data-del]') || e.target.id === 'iva') { ricalcola(); document.getElementById('avviso-modifiche').style.display = ''; } });
   ricalcola();
+
+  // salvataggio automatico di dati e voci (1,5 s dopo l'ultima modifica, una richiesta alla volta)
+  var AUTO = '{{ url_for("preventivo_autosalva", pid=p.id) }}', tAuto = null, inVolo = false, ancora = false, inviando = false, dopoVolo = null;
+  var statoSalv = document.getElementById('salvataggio-stato'), fAnn = document.getElementById('form-annulla'), bAnn = document.getElementById('btn-annulla');
+  function datiAuto(){ var fd = new FormData(f); Array.from(fd.keys()).forEach(function(k){ if (/^(r_del_|n_)/.test(k)) fd.delete(k); }); fd.set('azione', 'salva'); return fd; }
+  function programma(e){ if (inviando || e.target.form !== f || e.target.closest('tr.nuova') || e.target.matches('[data-del]')) return;
+    clearTimeout(tAuto); tAuto = setTimeout(autosalva, 1500); statoSalv.className = 'muto'; statoSalv.textContent = 'Modifiche da salvare…'; }
+  function autosalva(){
+    tAuto = null;
+    if (inVolo) { ancora = true; return; }
+    inVolo = true;
+    fetch(AUTO, {method:'POST', body:datiAuto()}).then(function(r){ return r.json(); }).then(function(x){
+      if (x.errore) { statoSalv.className = 'neg'; statoSalv.textContent = 'Non salvato: ' + x.errore; return; }
+      statoSalv.className = 'muto'; statoSalv.textContent = 'Salvato alle ' + x.ora + '.';
+      document.getElementById('avviso-modifiche').style.display = f.querySelector('[data-del]:checked') ? '' : 'none';
+      if (x.annulla && !ancora) { bAnn.hidden = false; bAnn.querySelector('span').textContent = x.annulla; }
+    }).catch(function(){ statoSalv.className = 'neg'; statoSalv.textContent = 'Non salvato: il gestionale non risponde.'; })
+    .finally(function(){ inVolo = false; if (dopoVolo) { dopoVolo(); return; } if (ancora) { ancora = false; autosalva(); } });
+  }
+  f.addEventListener('input', programma);
+  f.addEventListener('change', programma);
+  f.addEventListener('submit', function(){ clearTimeout(tAuto); tAuto = null; inviando = true; });
+  fAnn.addEventListener('submit', function(e){ clearTimeout(tAuto); tAuto = null; ancora = false; inviando = true;
+    if (inVolo) { e.preventDefault(); dopoVolo = function(){ fAnn.submit(); }; } });
+  window.addEventListener('pagehide', function(){ if (tAuto && !inviando) { clearTimeout(tAuto); navigator.sendBeacon(AUTO, datiAuto()); } });
+
+  // selezione dei serramenti per cambiarli insieme
+  var sels = Array.from(document.querySelectorAll('[data-sel]')), tutti = document.getElementById('sel-tutti'), pm = document.getElementById('pannello-massa');
+  function aggiornaSel(){ var n = sels.filter(function(x){ return x.checked; }).length;
+    if (pm) { pm.classList.toggle('nascosto', !n); document.getElementById('n-sel').textContent = n; }
+    if (tutti) { tutti.checked = n && n === sels.length; tutti.indeterminate = n > 0 && n < sels.length; } }
+  sels.forEach(function(x){ x.addEventListener('change', aggiornaSel); });
+  if (tutti) tutti.addEventListener('change', function(){ sels.forEach(function(x){ x.checked = tutti.checked; }); aggiornaSel(); });
+
+  // WhatsApp: PDF pronto all'apertura, link alla chat con il messaggio, stato "inviato"
+  var dlg = document.getElementById('dlg-wa'), tel = document.getElementById('wa-tel'), msg = document.getElementById('wa-msg'),
+      TEL0 = tel.value, pdfBlob = null, NOME_PDF = {{ ('Preventivo ' ~ p.numero ~ (' ' ~ p.cliente if p.cliente else ''))|tojson }}.replace(/[^\w \-.àèéìòù]/g, '-') + '.pdf', segnato = false;
+  function numeroWa(v){ var t = (v || '').replace(/[^\d+]/g, '');
+    if (t.charAt(0) === '+') t = t.slice(1); else if (t.slice(0, 2) === '00') t = t.slice(2); else if (/^[03]/.test(t) && t.length >= 9 && t.length <= 11) t = '39' + t;
+    t = t.replace(/\+/g, ''); return (t.length >= 8 && t.length <= 15) ? t : ''; }
+  function aggiornaLink(){ var n = numeroWa(tel.value), testo = encodeURIComponent(msg.value);
+    document.getElementById('wa-app').href = 'https://wa.me/' + n + '?text=' + testo;
+    document.getElementById('wa-web').href = 'https://web.whatsapp.com/send?' + (n ? 'phone=' + n + '&' : '') + 'text=' + testo;
+    var r = document.getElementById('wa-salva-riga'); if (r) r.classList.toggle('nascosto', !n || numeroWa(TEL0) === n); }
+  function segna(){ var fd = new FormData(); fd.set('telefono', tel.value); var cb = document.getElementById('wa-salva');
+    if (cb && cb.checked && !document.getElementById('wa-salva-riga').classList.contains('nascosto')) fd.set('salva_telefono', '1');
+    fetch('{{ url_for("preventivo_whatsapp", pid=p.id) }}', {method:'POST', body:fd, keepalive:true}).then(function(r){ return r.json(); }).then(function(x){
+      var e = document.getElementById('wa-errore'); if (x.errore) { e.textContent = x.errore; e.classList.remove('nascosto'); } else { segnato = true; e.classList.add('nascosto'); } }); }
+  document.getElementById('apri-wa').addEventListener('click', function(){
+    aggiornaLink(); dlg.showModal(); if (pdfBlob) return;
+    var stato = document.getElementById('wa-pdf-stato'); stato.textContent = 'Preparo il PDF…';
+    fetch('{{ url_for("preventivo_pdf", pid=p.id) }}').then(function(r){ if (!r.ok) throw new Error(); return r.blob(); }).then(function(b){
+      pdfBlob = b; var a = document.getElementById('wa-scarica'); a.href = URL.createObjectURL(b); a.download = NOME_PDF;
+      stato.textContent = 'PDF pronto: ' + NOME_PDF + ' (' + Math.round(b.size / 1024) + ' KB).';
+      var file = new File([b], NOME_PDF, {type:'application/pdf'});
+      if (navigator.canShare && navigator.canShare({files:[file]})) {
+        var bc = document.getElementById('wa-condividi'); bc.classList.remove('nascosto');
+        bc.onclick = function(){ navigator.share({files:[file], text:msg.value}).then(segna).catch(function(){}); };
+      }
+    }).catch(function(){ stato.innerHTML = 'Non sono riuscito a creare il PDF qui: apri <a href="{{ url_for("preventivo_stampa", pid=p.id) }}" target="_blank" rel="noopener">Anteprima e stampa</a> e scegli "Salva come PDF".'; });
+  });
+  tel.addEventListener('input', aggiornaLink); msg.addEventListener('input', aggiornaLink);
+  ['wa-app', 'wa-web'].forEach(function(id){ document.getElementById(id).addEventListener('click', function(e){
+    if (!numeroWa(tel.value) && id === 'wa-app') { e.preventDefault(); tel.setCustomValidity('Scrivi il numero del cliente'); tel.reportValidity(); return; }
+    tel.setCustomValidity(''); segna(); }); });
+  document.getElementById('wa-chiudi').addEventListener('click', function(){ dlg.close(); });
+  dlg.addEventListener('close', function(){ if (segnato) location.reload(); });
+
   var cod = document.getElementById('n-codice');
   cod.addEventListener('change', function(){
     if (!cod.value.trim()) return;

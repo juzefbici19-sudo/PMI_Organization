@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
 
 # tabella -> (nome leggibile, colonne che descrivono la riga)
 TABELLE = {
@@ -70,6 +72,17 @@ def migra(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS chi_scrive (id INTEGER PRIMARY KEY CHECK (id = 1), utente TEXT, "
                  "dispositivo TEXT)")
     conn.execute("INSERT OR IGNORE INTO chi_scrive (id) VALUES (1)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS annullabili (
+        id            INTEGER PRIMARY KEY,
+        il            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now','localtime')),
+        aggiornata    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now','localtime')),
+        preventivo_id INTEGER NOT NULL REFERENCES preventivi(id) ON DELETE CASCADE,
+        chiave        TEXT,
+        descrizione   TEXT NOT NULL,
+        storico_da    INTEGER NOT NULL,     -- eventi dello storico con id > storico_da ...
+        storico_a     INTEGER NOT NULL,     -- ... e <= storico_a
+        annullata     INTEGER NOT NULL DEFAULT 0)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_annullabili_pv ON annullabili(preventivo_id, id)")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_storico_riga ON storico(tabella, riga_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_storico_il ON storico(il)")
     esistenti = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -173,3 +186,104 @@ def dispositivi(conn) -> list[str]:
     """Chi ha fatto modifiche, per il filtro."""
     return [r[0] for r in conn.execute("SELECT DISTINCT dispositivo FROM storico WHERE dispositivo IS NOT NULL "
                                        "ORDER BY 1")]
+
+
+# ------------------------------------------------------------------ annulla (preventivi)
+# Ogni operazione su un preventivo (salvare o togliere un serramento, modificarne tanti insieme, il
+# salvataggio automatico...) segna quali eventi dello storico ha prodotto. "Annulla" rimette quelle righe
+# com'erano, dall'evento piu' recente al piu' vecchio. Si annulla sempre l'ultima operazione ancora valida,
+# come Ctrl+Z; se nel frattempo quelle righe sono cambiate per altre vie non si tocca niente.
+TABELLE_ANNULLA = ("preventivi", "righe_preventivo", "posizioni")
+# colonne che si rifanno ricalcolando: non contano per capire se una riga e' cambiata dopo
+CALCOLATE = {"posizioni": {"costo_materiali", "costo_lavorazione", "costo_posa", "spese_generali",
+                           "prezzo_unitario", "prezzo_posa", "avvisi"}}
+UNISCI_SECONDI = 90         # i salvataggi automatici della stessa cosa entro 90 s sono un solo passo
+TIENI_PASSI = 30            # passi di annulla tenuti per preventivo
+_DEL_PREVENTIVO = ("((tabella = 'preventivi' AND riga_id = :pid) OR (tabella IN ('righe_preventivo', 'posizioni') "
+                   "AND json_extract(COALESCE(dopo, prima), '$.preventivo_id') = :pid))")
+
+
+def ultimo_evento(conn) -> int:
+    return conn.execute("SELECT COALESCE(MAX(id), 0) FROM storico").fetchone()[0]
+
+
+def registra_operazione(conn, preventivo_id: int, descrizione: str, da: int, chiave: str | None = None) -> int | None:
+    """Segna come un passo di annulla gli eventi del preventivo dopo `da`. None se non e' cambiato niente."""
+    a = ultimo_evento(conn)
+    if not conn.execute(f"SELECT 1 FROM storico WHERE id > :da AND id <= :a AND {_DEL_PREVENTIVO} LIMIT 1",
+                        {"da": da, "a": a, "pid": preventivo_id}).fetchone():
+        return None
+    adesso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with conn:
+        ultima = conn.execute("SELECT * FROM annullabili WHERE preventivo_id = ? ORDER BY id DESC LIMIT 1",
+                              (preventivo_id,)).fetchone()
+        if (chiave and ultima is not None and not ultima["annullata"] and ultima["chiave"] == chiave
+                and (datetime.now() - datetime.fromisoformat(ultima["aggiornata"])).total_seconds() < UNISCI_SECONDI):
+            conn.execute("UPDATE annullabili SET storico_a = ?, aggiornata = ? WHERE id = ?", (a, adesso, ultima["id"]))
+            return ultima["id"]
+        oid = conn.execute("INSERT INTO annullabili (preventivo_id, chiave, descrizione, storico_da, storico_a, il, "
+                           "aggiornata) VALUES (?,?,?,?,?,?,?)",
+                           (preventivo_id, chiave, descrizione, da, a, adesso, adesso)).lastrowid
+        conn.execute("DELETE FROM annullabili WHERE preventivo_id = ? AND id NOT IN (SELECT id FROM annullabili "
+                     "WHERE preventivo_id = ? ORDER BY id DESC LIMIT ?)", (preventivo_id, preventivo_id, TIENI_PASSI))
+    return oid
+
+
+@contextmanager
+def operazione(conn, preventivo_id: int, descrizione: str, chiave: str | None = None):
+    """with operazione(conn, pid, "Salvato Pos. 3"): ...  -> diventa un passo di annulla (se va a buon fine)."""
+    da = ultimo_evento(conn)
+    yield
+    registra_operazione(conn, preventivo_id, descrizione, da, chiave)
+
+
+def da_annullare(conn, preventivo_id: int) -> sqlite3.Row | None:
+    """L'ultima operazione che si puo' annullare."""
+    return conn.execute("SELECT * FROM annullabili WHERE preventivo_id = ? AND annullata = 0 ORDER BY id DESC "
+                        "LIMIT 1", (preventivo_id,)).fetchone()
+
+
+def annulla(conn, preventivo_id: int) -> dict:
+    """Annulla l'ultima operazione del preventivo. Restituisce descrizione e serramenti da ricalcolare."""
+    op = da_annullare(conn, preventivo_id)
+    if op is None:
+        raise ValueError("Non c'è niente da annullare.")
+    toccate: set[int] = set()
+    with conn:
+        conn.execute("UPDATE annullabili SET annullata = 1 WHERE id = ?", (op["id"],))
+        eventi = conn.execute(f"SELECT * FROM storico WHERE id > :da AND id <= :a AND {_DEL_PREVENTIVO} "
+                              "ORDER BY id DESC", {"da": op["storico_da"], "a": op["storico_a"],
+                                                   "pid": preventivo_id}).fetchall()
+        ultimo: dict = {}
+        for e in eventi:
+            ultimo.setdefault((e["tabella"], e["riga_id"]), e)
+        for (t, rid), e in ultimo.items():          # le righe devono essere ancora come le ha lasciate
+            ora = conn.execute(f'SELECT * FROM "{t}" WHERE rowid = ?', (rid,)).fetchone()
+            dopo = json.loads(e["dopo"]) if e["dopo"] else None
+            if dopo is None:
+                cambiata = ora is not None
+            else:
+                salta = IGNORA | CALCOLATE.get(t, set())
+                cambiata = ora is None or any(ora[k] != v for k, v in dopo.items() if k not in salta and k in ora.keys())
+            if cambiata:
+                nome = TABELLE.get(t, (t,))[0].lower()
+                raise ValueError(f"Non si può annullare \"{op['descrizione']}\": un {nome} è stato cambiato "
+                                 "dopo, da un'altra pagina o da un altro dispositivo.")
+        for e in eventi:
+            t, rid = e["tabella"], e["riga_id"]
+            colonne = {r[1] for r in conn.execute(f'PRAGMA table_info("{t}")')}
+            if e["azione"] == "I":
+                conn.execute(f'DELETE FROM "{t}" WHERE rowid = ?', (rid,))
+            else:
+                prima = {k: v for k, v in json.loads(e["prima"]).items() if k in colonne}
+                if e["azione"] == "U":
+                    conn.execute(f'UPDATE "{t}" SET {", ".join(f"{chr(34)}{k}{chr(34)} = ?" for k in prima)} '
+                                 "WHERE rowid = ?", list(prima.values()) + [rid])
+                else:
+                    conn.execute(f'INSERT INTO "{t}" ({", ".join(f"{chr(34)}{k}{chr(34)}" for k in prima)}) '
+                                 f'VALUES ({", ".join("?" * len(prima))})', list(prima.values()))
+            if t == "posizioni":
+                toccate.add(rid)
+    esistono = [r[0] for r in conn.execute(
+        f"SELECT id FROM posizioni WHERE id IN ({', '.join('?' * len(toccate))})", list(toccate))] if toccate else []
+    return {"descrizione": op["descrizione"], "posizioni": esistono}

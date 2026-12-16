@@ -1,0 +1,530 @@
+{
+ "nome": "Roto NX pista 16",
+ "anno": 2024,
+ "versione": "CTL_107_IT 02-2024",
+ "tipo": "accessori",
+ "note": "Ferramenta anta-ribalta a nastro per profili in alluminio con cava da 16 mm (asse 9). Codici dal catalogo Roto NX; i prezzi si aggiungono da listino o fatture.",
+ "articoli": [
+  {
+   "codice": "742199",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 280–570 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "795277",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 571–710 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "893472",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 711–800 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "619592",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 801–1000 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "619593",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 1001–1200 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "619594",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 1201–1400 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "619595",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 1401–1600 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "619596",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 1601–1800 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "794637",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 1801–2000 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "795280",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 2001–2200 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "795282",
+   "descrizione": "Roto NX cremonese AR KSR sede maniglia costante E15, anta alta 2201–2400 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "260275",
+   "descrizione": "Roto NX movimento angolare standard 110/110, 1 nottolino E, superiore",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "260277",
+   "descrizione": "Roto NX movimento angolare standard 110/110, 1 nottolino P, superiore/inferiore",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "260280",
+   "descrizione": "Roto NX movimento angolare speciale corto 110/10, 1 nottolino E",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "293521",
+   "descrizione": "Roto NX movimento angolare articolazione 180/0",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787345",
+   "descrizione": "Roto NX guida articolazione sicurezza base, anta larga 290–410 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787346",
+   "descrizione": "Roto NX guida articolazione sicurezza base, anta larga 411–600 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787347",
+   "descrizione": "Roto NX guida articolazione sicurezza base, anta larga 601–800 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787348",
+   "descrizione": "Roto NX guida articolazione sicurezza base, anta larga 801–1000 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787350",
+   "descrizione": "Roto NX guida articolazione sicurezza base, anta larga 1001–1200 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787351",
+   "descrizione": "Roto NX guida articolazione sicurezza base, anta larga 1201–1400 mm",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787225",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 290–410 mm, sinistra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787226",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 290–410 mm, destra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787227",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 411–600 mm, sinistra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787228",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 411–600 mm, destra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787229",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 601–800 mm, sinistra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787230",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 601–800 mm, destra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787231",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 801–1400 mm, sinistra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787232",
+   "descrizione": "Roto NX braccio articolazione 12/20-9, anta larga 801–1400 mm, destra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "859172",
+   "descrizione": "Roto NX supporto articolazione P 6/130, max 130 kg",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "834705",
+   "descrizione": "Roto NX perno supporto articolazione",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "2007201",
+   "descrizione": "Roto NX cerniera angolare battuta 12/20-9 standard, sinistra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "2007202",
+   "descrizione": "Roto NX cerniera angolare battuta 12/20-9 standard, destra",
+   "famiglia": "accessorio",
+   "um": "pz"
+  },
+  {
+   "codice": "787208",
+   "descrizione": "Roto NX sostegno angolare P 6/130, max 130 kg",
+   "famiglia": "accessorio",
+   "um": "pz"
+  }
+ ],
+ "serie": [],
+ "vetri": [],
+ "colori": [],
+ "kit": [
+  {
+   "nome": "Roto NX anta-ribalta",
+   "sistema": "Roto NX",
+   "ferramenta": "nastro",
+   "apertura": "anta_ribalta",
+   "h_min": 280,
+   "h_max": 2400,
+   "l_min": 290,
+   "l_max": 1400,
+   "peso_max": 130,
+   "note": "Catalogo Roto NX CTL_107_IT 02/2024, lato cerniera A16, sicurezza base, cremonese AR KSR a sede maniglia costante con entrata 15 mm. Misure dell'anta: larghezza 290–1400 mm (oltre serve la forbice secondaria), altezza 280–2400 mm (oltre serve una chiusura centrale). Da verificare: sistema 12/20-9 (se il profilo è 12/18-9 cambiano braccio e cerniera angolare), supporto P 6/130, movimento angolare corto. Incontri, chiusure centrali e coperture si completano col fornitore.",
+   "righe": [
+    {
+     "tipo": "accessorio",
+     "codice": "742199",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 280,
+     "h_max": 570
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "795277",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 571,
+     "h_max": 710
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "893472",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 711,
+     "h_max": 800
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "619592",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 801,
+     "h_max": 1000
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "619593",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 1001,
+     "h_max": 1200
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "619594",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 1201,
+     "h_max": 1400
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "619595",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 1401,
+     "h_max": 1600
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "619596",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 1601,
+     "h_max": 1800
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "794637",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 1801,
+     "h_max": 2000
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "795280",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 2001,
+     "h_max": 2200
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "795282",
+     "descrizione": "Cremonese AR (entrata 15, sede maniglia costante)",
+     "quantita": 1,
+     "h_min": 2201,
+     "h_max": 2400
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "260275",
+     "descrizione": "Movimento angolare superiore lato cremonese",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "260277",
+     "descrizione": "Movimento angolare inferiore lato cremonese",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "260280",
+     "descrizione": "Movimento angolare speciale corto",
+     "quantita": 1,
+     "da_verificare": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "293521",
+     "descrizione": "Movimento angolare articolazione",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787345",
+     "descrizione": "Guida articolazione",
+     "quantita": 1,
+     "l_min": 290,
+     "l_max": 410
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787346",
+     "descrizione": "Guida articolazione",
+     "quantita": 1,
+     "l_min": 411,
+     "l_max": 600
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787347",
+     "descrizione": "Guida articolazione",
+     "quantita": 1,
+     "l_min": 601,
+     "l_max": 800
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787348",
+     "descrizione": "Guida articolazione",
+     "quantita": 1,
+     "l_min": 801,
+     "l_max": 1000
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787350",
+     "descrizione": "Guida articolazione",
+     "quantita": 1,
+     "l_min": 1001,
+     "l_max": 1200
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787351",
+     "descrizione": "Guida articolazione",
+     "quantita": 1,
+     "l_min": 1201,
+     "l_max": 1400
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787225",
+     "descrizione": "Braccio articolazione 12/20-9 (sinistra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 290,
+     "l_max": 410,
+     "lato": "sx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787226",
+     "descrizione": "Braccio articolazione 12/20-9 (destra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 290,
+     "l_max": 410,
+     "lato": "dx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787227",
+     "descrizione": "Braccio articolazione 12/20-9 (sinistra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 411,
+     "l_max": 600,
+     "lato": "sx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787228",
+     "descrizione": "Braccio articolazione 12/20-9 (destra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 411,
+     "l_max": 600,
+     "lato": "dx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787229",
+     "descrizione": "Braccio articolazione 12/20-9 (sinistra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 601,
+     "l_max": 800,
+     "lato": "sx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787230",
+     "descrizione": "Braccio articolazione 12/20-9 (destra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 601,
+     "l_max": 800,
+     "lato": "dx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787231",
+     "descrizione": "Braccio articolazione 12/20-9 (sinistra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 801,
+     "l_max": 1400,
+     "lato": "sx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787232",
+     "descrizione": "Braccio articolazione 12/20-9 (destra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "l_min": 801,
+     "l_max": 1400,
+     "lato": "dx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "859172",
+     "descrizione": "Supporto articolazione P 6/130",
+     "quantita": 1,
+     "da_verificare": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "834705",
+     "descrizione": "Perno supporto articolazione",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "2007201",
+     "descrizione": "Cerniera angolare 12/20-9 (sinistra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "lato": "sx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "2007202",
+     "descrizione": "Cerniera angolare 12/20-9 (destra)",
+     "quantita": 1,
+     "da_verificare": 1,
+     "lato": "dx"
+    },
+    {
+     "tipo": "accessorio",
+     "codice": "787208",
+     "descrizione": "Sostegno angolare P 6/130",
+     "quantita": 1,
+     "da_verificare": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": null,
+     "descrizione": "Incontro AR e incontri sul telaio (dipendono dal profilo: il PE75 non è nell'elenco Roto)",
+     "quantita": 1,
+     "da_verificare": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": null,
+     "descrizione": "Chiusure centrali e dispositivo falsa manovra (numero secondo le misure dell'anta)",
+     "quantita": 1,
+     "da_verificare": 1
+    },
+    {
+     "tipo": "accessorio",
+     "codice": null,
+     "descrizione": "Coperture di cerniera e supporto nel colore scelto",
+     "quantita": 1,
+     "da_verificare": 1
+    }
+   ]
+  }
+ ]
+}

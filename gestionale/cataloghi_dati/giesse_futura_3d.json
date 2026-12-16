@@ -1,0 +1,424 @@
+{
+ "nome": "Giesse Futura 3D",
+ "anno": 2025,
+ "versione": "2025",
+ "tipo": "accessori",
+ "note": "Ferramenta anta-ribalta a camera europea. Dalle istruzioni di montaggio Giesse I01800050QN (Futura 3D R, 05-2024) e I0374005 (Futura 3D 130, 02-2025): misure dell'anta per taglia, portata e regole di taglio delle aste. Le aste si tagliano dall'asta della serie (variante «asta», per il PE75 il PR50550). Nelle istruzioni non ci sono i codici: i pezzi hanno solo la descrizione, codici e prezzi si aggiungono dal listino Giesse. HA e LA sono le misure dell'anta (taglio dei profili d'anta), Hm l'altezza della maniglia dal basso dell'anta.",
+ "articoli": [],
+ "serie": [],
+ "vetri": [],
+ "colori": [],
+ "kit": [
+  {
+   "nome": "Giesse Futura 3D R anta-ribalta",
+   "sistema": "Giesse Futura 3D R",
+   "ferramenta": "camera_europea",
+   "apertura": "anta_ribalta",
+   "h_min": 600,
+   "h_max": 2500,
+   "l_min": 360,
+   "l_max": 1700,
+   "peso_max": 110,
+   "note": "Istruzioni I01800050QN 05-2024 (anche R micro). Misure dell'anta: T0 360–425, T1 426–580, T2 581–1700 mm; maniglia Hm almeno 250 mm. Aste con la cremonese (B1 e C1); con la martellina B = HA−Hm−220 e C = Hm−222 (Hm almeno 295).",
+   "righe": [
+    {
+     "tipo": "accessorio",
+     "descrizione": "Kit Giesse Futura 3D R: cremonese, angolari, cerniera e braccio (codici e prezzi dal listino Giesse)",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T0 (anta larga 360–425 mm)",
+     "quantita": 1,
+     "l_min": 360,
+     "l_max": 425
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T1 (anta larga 426–580 mm)",
+     "quantita": 1,
+     "l_min": 426,
+     "l_max": 580
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T2 (anta larga 581–1700 mm)",
+     "quantita": 1,
+     "l_min": 581,
+     "l_max": 1700
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura supplementare lato cerniere (ante alte oltre 1200 mm)",
+     "quantita": 1,
+     "h_min": 1201
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura inferiore (ante larghe oltre 1000 mm)",
+     "quantita": 1,
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta B (dalla cremonese in su)",
+     "misura": "HA-Hm-202"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta C (dalla cremonese in giù)",
+     "misura": "Hm-204"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta E (lato cerniere)",
+     "misura": "HA/2-90",
+     "h_min": 1201
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A1 (superiore)",
+     "misura": "LA-358",
+     "l_min": 426,
+     "l_max": 580
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A2 (superiore)",
+     "misura": "LA-513",
+     "l_min": 581,
+     "l_max": 1000
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta F (superiore)",
+     "misura": "LA-615",
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta D (inferiore)",
+     "misura": "LA/2-90",
+     "l_min": 1001
+    }
+   ]
+  },
+  {
+   "nome": "Giesse Futura 3D R lgc anta-ribalta",
+   "sistema": "Giesse Futura 3D R lgc",
+   "ferramenta": "camera_europea",
+   "apertura": "anta_ribalta",
+   "h_min": 600,
+   "h_max": 2500,
+   "l_min": 360,
+   "l_max": 1700,
+   "peso_max": 110,
+   "note": "Istruzioni I01800050QN 05-2024. Come la R, ma sopra 1000 mm di larghezza: F = LA−912, G = 272, D = LA/2−170.",
+   "righe": [
+    {
+     "tipo": "accessorio",
+     "descrizione": "Kit Giesse Futura 3D R lgc: cremonese, angolari, cerniera e braccio (codici e prezzi dal listino Giesse)",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T0 (anta larga 360–425 mm)",
+     "quantita": 1,
+     "l_min": 360,
+     "l_max": 425
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T1 (anta larga 426–580 mm)",
+     "quantita": 1,
+     "l_min": 426,
+     "l_max": 580
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T2 (anta larga 581–1700 mm)",
+     "quantita": 1,
+     "l_min": 581,
+     "l_max": 1700
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura supplementare lato cerniere (ante alte oltre 1200 mm)",
+     "quantita": 1,
+     "h_min": 1201
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura inferiore (ante larghe oltre 1000 mm)",
+     "quantita": 1,
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta B (dalla cremonese in su)",
+     "misura": "HA-Hm-202"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta C (dalla cremonese in giù)",
+     "misura": "Hm-204"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta E (lato cerniere)",
+     "misura": "HA/2-90",
+     "h_min": 1201
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A1 (superiore)",
+     "misura": "LA-358",
+     "l_min": 426,
+     "l_max": 580
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A2 (superiore)",
+     "misura": "LA-513",
+     "l_min": 581,
+     "l_max": 1000
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta F (superiore)",
+     "misura": "LA-912",
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta G (superiore)",
+     "misura": "272",
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta D (inferiore)",
+     "misura": "LA/2-170",
+     "l_min": 1001
+    }
+   ]
+  },
+  {
+   "nome": "Giesse Futura 3D 130 anta-ribalta",
+   "sistema": "Giesse Futura 3D 130",
+   "ferramenta": "camera_europea",
+   "apertura": "anta_ribalta",
+   "h_min": 600,
+   "h_max": 3000,
+   "l_min": 350,
+   "l_max": 1800,
+   "peso_max": 130,
+   "note": "Istruzioni I0374005 02-2025 (anche 130 micro, che parte da 410 mm). Misure dell'anta: T0 350–410, T1 411–700, T2 701–1800 mm; maniglia Hm almeno 250 mm.",
+   "righe": [
+    {
+     "tipo": "accessorio",
+     "descrizione": "Kit Giesse Futura 3D 130: cremonese, angolari, cerniera e braccio (codici e prezzi dal listino Giesse)",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T0 (anta larga 350–410 mm)",
+     "quantita": 1,
+     "l_min": 350,
+     "l_max": 410
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T1 (anta larga 411–700 mm)",
+     "quantita": 1,
+     "l_min": 411,
+     "l_max": 700
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T2 (anta larga 701–1800 mm)",
+     "quantita": 1,
+     "l_min": 701,
+     "l_max": 1800
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura supplementare lato cerniere (ante alte oltre 1200 mm)",
+     "quantita": 1,
+     "h_min": 1201
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura inferiore (ante larghe oltre 1000 mm)",
+     "quantita": 1,
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta B (dalla cremonese in su)",
+     "misura": "HA-Hm-207"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta C (dalla cremonese in giù)",
+     "misura": "Hm-207"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta E (lato cerniere)",
+     "misura": "HA/2-69",
+     "h_min": 1201
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A1 (superiore)",
+     "misura": "LA-355",
+     "l_min": 411,
+     "l_max": 700
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A2 (superiore)",
+     "misura": "LA-510",
+     "l_min": 701,
+     "l_max": 1000
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta F (superiore)",
+     "misura": "LA-605",
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta D (inferiore)",
+     "misura": "LA/2-69",
+     "l_min": 1001
+    }
+   ]
+  },
+  {
+   "nome": "Giesse Futura 3D 130 lgc anta-ribalta",
+   "sistema": "Giesse Futura 3D 130 lgc",
+   "ferramenta": "camera_europea",
+   "apertura": "anta_ribalta",
+   "h_min": 600,
+   "h_max": 3000,
+   "l_min": 390,
+   "l_max": 1800,
+   "peso_max": 130,
+   "note": "Istruzioni I0374005 02-2025 (anche 130 micro lgc, che parte da 410 mm). Misure dell'anta: T1 390–700, T2 701–1800 mm. Sopra 1000 mm: F = LA−896, G = 268, D = LA/2−139.",
+   "righe": [
+    {
+     "tipo": "accessorio",
+     "descrizione": "Kit Giesse Futura 3D 130 lgc: cremonese, angolari, cerniera e braccio (codici e prezzi dal listino Giesse)",
+     "quantita": 1
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T1 (anta larga 390–700 mm)",
+     "quantita": 1,
+     "l_min": 390,
+     "l_max": 700
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Forbice taglia T2 (anta larga 701–1800 mm)",
+     "quantita": 1,
+     "l_min": 701,
+     "l_max": 1800
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura supplementare lato cerniere (ante alte oltre 1200 mm)",
+     "quantita": 1,
+     "h_min": 1201
+    },
+    {
+     "tipo": "accessorio",
+     "descrizione": "Chiusura inferiore (ante larghe oltre 1000 mm)",
+     "quantita": 1,
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta B (dalla cremonese in su)",
+     "misura": "HA-Hm-207"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta C (dalla cremonese in giù)",
+     "misura": "Hm-207"
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta E (lato cerniere)",
+     "misura": "HA/2-69",
+     "h_min": 1201
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A1 (superiore)",
+     "misura": "LA-355",
+     "l_min": 390,
+     "l_max": 700
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta A2 (superiore)",
+     "misura": "LA-510",
+     "l_min": 701,
+     "l_max": 1000
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta F (superiore)",
+     "misura": "LA-896",
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta G (superiore)",
+     "misura": "268",
+     "l_min": 1001
+    },
+    {
+     "tipo": "asta",
+     "quantita": 1,
+     "descrizione": "Asta D (inferiore)",
+     "misura": "LA/2-139",
+     "l_min": 1001
+    }
+   ]
+  }
+ ]
+}
