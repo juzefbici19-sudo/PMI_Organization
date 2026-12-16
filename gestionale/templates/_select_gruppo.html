@@ -1,0 +1,5 @@
+<select name="{{ nome_campo or 'gruppo_lavoro_id' }}" {{ (attr or '')|safe }}>
+  <option value="">{{ vuoto or '–' }}</option>
+  {% if con_da_assegnare %}<option value="-1" {{ 'selected' if gsel == -1 }}>Da assegnare</option>{% endif %}
+  {% for g in GRUPPI_LAVORO %}<option value="{{ g.id }}" {{ 'selected' if g.id == gsel }}>{{ '   › ' if g.livello }}{{ g.nome }}</option>{% endfor %}
+</select>

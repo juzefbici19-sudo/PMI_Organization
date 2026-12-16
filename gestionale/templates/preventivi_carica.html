@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% block titolo %}Carica preventivi{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('preventivi') }}">← Preventivi</a></p>
+<h1>Carica preventivi</h1>
+<p class="muto">Controlla e correggi, poi conferma. Niente è ancora salvato.</p>
+<form method="post" action="{{ url_for('preventivi_carica') }}">
+<input type="hidden" name="azione" value="salva"><input type="hidden" name="n" value="{{ letti|length }}">
+<datalist id="elenco-clienti">{% for x in clienti %}<option value="{{ x.nome }}">{% endfor %}</datalist>
+{% for x in letti %}{% set k = 'p' ~ loop.index0 ~ '_' %}
+<div class="card pc-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <h2 style="margin:0">{{ x.file }}</h2>
+    <label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="{{ k }}carica" value="1" {{ 'checked' if not x.doppio }}> Carica</label>
+  </div>
+  <input type="hidden" name="{{ k }}file" value="{{ x.file }}">
+  {% if x.doppio %}<div class="msg avviso">C'è già il preventivo {{ x.doppio.numero }} per {{ x.cliente }} con la stessa data: l'ho lasciato senza spunta.</div>{% endif %}
+  {% for a in x.avvisi %}<div class="msg avviso">{{ a }}</div>{% endfor %}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+    <label>Numero<input name="{{ k }}numero" value="{{ x.numero }}" style="width:110px"></label>
+    <label>Data<input type="date" name="{{ k }}data" value="{{ x.data }}"></label>
+    <label style="flex:1;min-width:160px">Cliente{% if x.cliente_nuovo %} <span class="muto" style="font-size:12px">(nuovo: lo aggiungo ai clienti)</span>{% endif %}<input name="{{ k }}cliente" value="{{ x.cliente }}" list="elenco-clienti" required></label>
+    <label style="flex:1;min-width:160px">Oggetto<input name="{{ k }}oggetto" value="{{ x.oggetto }}"></label>
+    <label>Stato<select name="{{ k }}stato">{% for s, n in STATI %}<option value="{{ s }}" {{ 'selected' if s == 'inviato' }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>IVA<select name="{{ k }}aliquota_id">{% for a in ALIQUOTE_IVA %}<option value="{{ a.id }}">{{ a.pct|num(0) }}% {{ a.descrizione }}</option>{% endfor %}</select></label>
+  </div>
+  <input type="hidden" name="{{ k }}nv" value="{{ x.voci|length + 1 }}">
+  <table class="mini"><thead><tr><th>Descrizione</th><th class="n" style="width:80px">Q.tà</th><th class="n" style="width:120px">Prezzo € (senza IVA)</th><th class="n" style="width:110px">Importo</th><th style="width:30px"></th></tr></thead><tbody>
+  {% for v in x.voci + [{'descrizione': '', 'quantita': 1, 'prezzo': none}] %}{% set kv = k ~ 'v' ~ loop.index0 ~ '_' %}
+  <tr><td><input name="{{ kv }}descr" value="{{ v.descrizione }}" style="width:100%" {% if not v.descrizione %}placeholder="+ aggiungi una voce"{% endif %}></td>
+    <td class="n"><input name="{{ kv }}q" value="{{ v.quantita|campo }}" size="4" style="text-align:right"></td>
+    <td class="n"><input name="{{ kv }}prezzo" value="{{ v.prezzo|campo if v.prezzo is not none else '' }}" size="9" style="text-align:right"></td>
+    <td class="n muto">{{ (v.quantita * v.prezzo)|euro if v.prezzo is not none else '' }}</td>
+    <td>{% if v.descrizione %}<label title="Non caricare questa voce" style="flex-direction:row"><input type="checkbox" name="{{ kv }}togli" value="1"> ✕</label>{% endif %}</td></tr>
+  {% endfor %}
+  <tr><td colspan="3"><b>Totale senza IVA</b></td><td class="n"><b>{{ x.totale|euro }}</b></td><td></td></tr>
+  </tbody></table>
+  <label style="margin-top:10px">Condizioni (consegna, pagamento, validità)<textarea name="{{ k }}condizioni" rows="{{ [(x.condizioni|join('\n')).split('\n')|length + 1, 9]|min }}">{{ x.condizioni|join('\n') }}</textarea></label>
+</div>
+{% endfor %}
+<div style="display:flex;gap:10px;margin-bottom:30px">
+  <button>Conferma e carica</button>
+  <a class="bottone secondario" href="{{ url_for('preventivi') }}">Annulla</a>
+</div>
+</form>
+{% endblock %}

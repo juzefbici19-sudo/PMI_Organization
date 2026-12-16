@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block titolo %}Categorie{% endblock %}
+{% block corpo %}
+<h1>Bilancio</h1>
+{% include "_bilancio_nav.html" %}
+<div class="card">
+  <h2>Nuova categoria</h2>
+  <form class="riga" method="post">
+    <label>Nome<input name="nome" required placeholder="es. Noleggio ponteggi"></label>
+    <label>Tipo<select name="tipo"><option value="uscita">Uscita</option><option value="entrata">Entrata</option></select></label>
+    <label>Gruppo<input name="gruppo" list="gruppi" placeholder="es. Servizi"></label>
+    <label>Per i margini<select name="natura">{% for k, v in NATURE.items() %}<option value="{{ k }}" {{ 'selected' if k=='indiretto' }}>{{ v }}</option>{% endfor %}</select></label>
+    <datalist id="gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
+    <button>Aggiungi</button>
+  </form>
+  <p class="muto"><b>Per i margini</b>: i costi diretti (materiali, posatori…) si tolgono dai ricavi del loro gruppo di lavoro; quelli indiretti (affitto, utenze, commercialista…) vanno nei costi generali. Una spesa collegata a una commessa conta sempre come diretta. Le categorie si possono rinominare o disattivare: una categoria disattivata non compare più nelle scelte, ma i movimenti già registrati restano.</p>
+</div>
+<div class="card">
+  <table><thead><tr><th>Tipo</th><th>Gruppo</th><th>Nome</th><th>Per i margini</th><th>Attiva</th><th class="n">Movimenti</th><th></th></tr></thead><tbody>
+  {% for c in cats %}{% set f = 'cat' ~ c.id %}<tr>
+    <td><span class="etichetta">{{ c.tipo }}</span></td>
+    <td><input form="{{ f }}" name="gruppo" value="{{ c.gruppo }}" list="gruppi" size="22"></td>
+    <td><input form="{{ f }}" name="nome" value="{{ c.nome }}" size="34"></td>
+    <td>{% if c.tipo == 'uscita' %}<select form="{{ f }}" name="natura">{% for k, v in NATURE.items() %}<option value="{{ k }}" {{ 'selected' if c.natura==k }}>{{ v }}</option>{% endfor %}</select>{% else %}<span class="muto">ricavo</span>{% endif %}</td>
+    <td><input form="{{ f }}" type="checkbox" name="attiva" value="1" {{ 'checked' if c.attiva }}></td>
+    <td class="n">{{ uso.get(c.id, 0) }}</td>
+    <td><form id="{{ f }}" method="post"><input type="hidden" name="id" value="{{ c.id }}"><button class="link">salva</button></form></td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

@@ -1,0 +1,177 @@
+{% extends "base.html" %}{% block titolo %}Magazzino{% endblock %}
+{% import "_panoramica.html" as pg %}
+{% block panoramica %}
+<section><div class="pan-kpi"><div class="muto">Valore<b>{{ pan.valore|euro }}</b></div><div class="muto">In giacenza<b>{{ pan.articoli_in_giacenza }}</b></div></div>
+  <div class="pan-nota">All'ultimo prezzo d'acquisto{% if pan.senza_valore %}; {{ pan.senza_valore }} articoli senza prezzo non sono contati{% endif %}.</div></section>
+<section><h4>Valore per famiglia</h4>
+  {{ pg.anello(pan.fette, (pan.valore / 1000)|round|int ~ 'k' if pan.valore >= 10000 else pan.valore|round|int, 'euro', 'magazzino', 'famiglia', famiglia if vista == 'disponibilita' else '') }}</section>
+<section><h4>Scorte</h4>
+  {% set tot = [pan.articoli_in_giacenza, pan.stato.da_ordinare, pan.stato.sotto_scorta, pan.stato.impegnati, 1]|max %}
+  {{ pg.barra('Da ordinare', pan.stato.da_ordinare, tot, url_for('magazzino', solo='da_ordinare') if pan.stato.da_ordinare else none, 'rosso', solo == 'da_ordinare', "Servono per gli impegni o per tornare alla scorta minima") }}
+  {{ pg.barra('Sotto la scorta minima', pan.stato.sotto_scorta, tot, url_for('magazzino', solo='sotto_scorta') if pan.stato.sotto_scorta else none, 'avviso', solo == 'sotto_scorta') }}
+  {{ pg.barra('Impegnati da preventivi e commesse', pan.stato.impegnati, tot, url_for('magazzino', solo='impegnati') if pan.stato.impegnati else none, '', solo == 'impegnati') }}
+  {% if pan.stato.negativo %}{{ pg.barra('Giacenza sotto zero', pan.stato.negativo, tot, none, 'rosso', false, "Scarichi senza carico: controlla i movimenti o fai un inventario") }}{% endif %}
+</section>
+<section><h4>Movimenti, ultime 8 settimane</h4>
+  <div class="pan-sett">{% for w in pan.settimane %}<a href="{{ url_for('magazzino', vista='movimenti', dal=w.dal, al=w.al) }}" title="Settimana dal {{ w.dal|data }}: {{ w.carichi }} carichi, {{ w.scarichi }} scarichi">
+    <i class="car" style="height:{{ (w.carichi / pan.massimo * 100)|round(1) }}%"></i><i class="sca" style="height:{{ (w.scarichi / pan.massimo * 100)|round(1) }}%"></i></a>{% endfor %}</div>
+  <div class="pan-nota"><span class="pan-pall" style="display:inline-block;background:#00b894"></span> carichi · <span class="pan-pall" style="display:inline-block;background:#f47230"></span> scarichi · clic su una settimana per vederla</div>
+</section>
+{% endblock %}
+{% block corpo %}
+<h1>Magazzino</h1>
+<div class="sottonav" style="align-items:center;flex-wrap:wrap">
+  <a href="{{ url_for('magazzino', vista='disponibilita') }}" class="{{ 'attivo' if vista=='disponibilita' }}">Disponibilità</a>
+  <a href="{{ url_for('magazzino', vista='inventario') }}" class="{{ 'attivo' if vista=='inventario' }}">Inventario valorizzato</a>
+  <a href="{{ url_for('magazzino', vista='movimenti') }}" class="{{ 'attivo' if vista=='movimenti' }}">Movimenti e resi</a>
+  <span style="flex:1"></span>
+  <button type="button" onclick="apriMovimento()">+ Registra movimento o reso</button>
+</div>
+<style>
+  .imp-commesse { font-size:12px; color:var(--muto); } .imp-commesse a { white-space:nowrap; }
+  .da-ord { color:#b3261e; font-weight:600; }
+  .badge-mov { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef2f7; }
+  .badge-mov.reso_fornitore { background:#fdecea; color:#8a1c14; } .badge-mov.reso_cantiere { background:#e6f4ea; color:#1e6b34; }
+  .badge-mov.prelievo { background:#fff4e0; color:#7a4b00; }
+</style>
+
+{% if vista == 'disponibilita' %}
+<div class="card">
+  <form class="riga" method="get" data-auto>
+    <input type="hidden" name="vista" value="disponibilita">
+    <label>Cerca<input name="q" value="{{ q }}" placeholder="codice o descrizione"></label>
+    <label>Famiglia<select name="famiglia"><option value="">Tutte</option>{% for x in FAMIGLIE %}<option {{ 'selected' if x==famiglia }}>{{ x }}</option>{% endfor %}</select></label>
+    <input type="hidden" name="solo" value="{{ solo }}">
+    <button class="applica">Mostra</button>
+    <span class="filtri-azioni"></span>
+    <span style="flex:1"></span>
+    <a class="bottone secondario" href="{{ url_for('magazzino_da_ordinare') }}">Excel "da ordinare"</a>
+    <a class="bottone secondario" href="{{ url_for('magazzino_tutto') }}">Excel di tutto il magazzino</a>
+  </form>
+  <div data-zona="disp">
+  <p style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0">
+    <a class="chip {{ 'attivo' if not solo }}" href="{{ url_for('magazzino', vista='disponibilita', q=q, famiglia=famiglia) }}">Tutti</a>
+    <a class="chip {{ 'attivo' if solo=='impegnati' }}" href="{{ url_for('magazzino', vista='disponibilita', q=q, famiglia=famiglia, solo='impegnati') }}">Impegnati da commesse ({{ n_impegnati }})</a>
+    <a class="chip {{ 'attivo' if solo=='da_ordinare' }}" href="{{ url_for('magazzino', vista='disponibilita', q=q, famiglia=famiglia, solo='da_ordinare') }}">Da ordinare ({{ n_da_ordinare }})</a>
+    <a class="chip {{ 'attivo' if solo=='sotto_scorta' }}" href="{{ url_for('magazzino', vista='disponibilita', q=q, famiglia=famiglia, solo='sotto_scorta') }}">Sotto la scorta minima ({{ n_sotto_scorta }})</a>
+  </p>
+  <table style="margin-top:12px"><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Giacenza</th><th class="n">Impegnato</th><th class="n">Disponibile</th><th class="n">Scorta min.</th><th class="n">Da ordinare</th><th>UM</th><th>Fornitore preferito</th></tr></thead><tbody>
+  {% for r in righe %}<tr>
+    <td><a href="{{ url_for('articolo', aid=r.articolo_id) }}">{{ r.codice }}</a></td>
+    <td>{{ r.descrizione or '' }}{% if r.commesse %}<div class="imp-commesse">per {% for x in r.commesse %}{% if x.tipo == 'preventivo' %}<a href="{{ url_for('preventivo', pid=x.id) }}">preventivo {{ x.numero }}{% else %}<a href="{{ url_for('commessa', cid=x.id) }}">{{ x.numero }}{% endif %}{% if x.cliente %} {{ x.cliente }}{% endif %}</a> ({{ x.quantita|num(3) }}){{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</td>
+    <td class="n {{ 'neg' if r.giacenza < 0 }}">{{ r.giacenza|num(3) }}</td>
+    <td class="n">{{ r.impegnato|num(3) if r.impegnato else '–' }}</td>
+    <td class="n {{ 'neg' if r.disponibile < -1e-9 }}">{{ r.disponibile|num(3) }}</td>
+    <td class="n">{% if r.scorta_minima %}<span class="{{ 'da-ord' if r.sotto_scorta }}" {% if r.sotto_scorta %}title="Sotto la scorta minima"{% endif %}>{{ r.scorta_minima|num(3) }}</span>{% else %}<span class="muto">–</span>{% endif %}</td>
+    <td class="n">{% if r.da_ordinare > 1e-9 %}<span class="da-ord">{{ r.da_ordinare|num(3) }}</span>{% endif %}</td>
+    <td>{{ r.um }}</td><td>{{ r.fornitore or '' }}</td>
+  </tr>{% else %}<tr><td colspan="9" class="muto">{% if solo=='da_ordinare' %}Niente da ordinare: il magazzino copre tutte le commesse accettate.{% else %}Nessun articolo in giacenza o impegnato.{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  </div>
+  <p class="muto" style="margin-top:8px;font-size:13px">Impegnato = materiale non ancora prelevato delle commesse <b>accettate, in produzione o in posa</b>, più quello dei preventivi aperti con "Impegna il magazzino" acceso. Disponibile = giacenza di tutti i magazzini meno l'impegnato. Da ordinare = quanto serve per coprire gli impegni e tornare alla scorta minima (la scorta si imposta nella scheda dell'articolo). Quando prelevi il materiale dalla pagina della commessa, l'impegno si scioglie da solo.</p>
+</div>
+
+{% elif vista == 'inventario' %}
+<div class="card">
+  <form class="riga" method="get" data-auto-invia>
+    <input type="hidden" name="vista" value="inventario">
+    <label>Inventario alla data<input type="date" name="data" value="{{ data }}"></label>
+    <label>Magazzino<select name="magazzino"><option value="">Tutti</option>{% for m in magazzini %}<option {{ 'selected' if m.codice==mag }}>{{ m.codice }}</option>{% endfor %}</select></label>
+    <button class="applica">Mostra</button>
+    <a class="bottone secondario" href="{{ url_for('magazzino_excel', data=data, magazzino=mag) }}">Scarica Excel</a>
+    <a class="bottone secondario" href="{{ url_for('magazzino_modello', magazzino=mag) }}">Modello per conteggio</a>
+    <a href="{{ url_for('importa') }}">Carica un nuovo inventario →</a>
+  </form>
+  {% if senza_prezzo %}<p class="msg avviso">{{ senza_prezzo }} articoli in giacenza non hanno un prezzo valido a questa data.</p>{% endif %}
+  <table style="margin-top:12px"><thead><tr><th>Magazzino</th><th>Codice</th><th>Descrizione</th><th class="n">Giacenza</th><th>UM</th><th class="n">Prezzo</th><th class="n">Valore</th></tr></thead><tbody>
+  {% for r in righe %}<tr><td>{{ r.magazzino }}</td><td>{{ r.codice }}</td><td>{{ r.descrizione }}</td><td class="n {{ 'neg' if r.giacenza<0 }}">{{ r.giacenza|num(3) }}</td><td>{{ r.um }}</td>
+    <td class="n">{% if r.prezzo is not none %}{{ r.prezzo|euro }}/{{ r.um_prezzo }}{% else %}–{% endif %}</td><td class="n">{{ r.valore|euro }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muto">Nessuna giacenza a questa data.</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="6">Totale</td><td class="n">{{ totale|euro }}</td></tr></tfoot></table>
+</div>
+<div class="card">
+  <h2>Magazzini</h2>
+  <p>{% for m in magazzini %}<span class="etichetta">{{ m.codice }}</span> {% else %}<span class="muto">Nessuno.</span>{% endfor %}</p>
+  <form class="riga" method="post" action="{{ url_for('magazzino_nuovo') }}">
+    <label>Codice<input name="codice" placeholder="es. SEDE, DEPOSITO, FURGONE" required></label>
+    <label>Nome<input name="nome" placeholder="es. Sede di Nereto"></label>
+    <button class="secondario">Aggiungi magazzino</button>
+  </form>
+</div>
+
+{% else %}
+<div class="card">
+  <form class="riga" method="get" data-auto>
+    <input type="hidden" name="vista" value="movimenti">
+    <label>Cerca<input name="q" value="{{ f.q }}" placeholder="articolo, commessa, nota"></label>
+    <label>Tipo<select name="tipo">
+      {% for k, n in [('', 'Tutti'), ('carico', 'Carichi'), ('scarico', 'Scarichi'), ('prelievo', 'Prelievi per commessa'), ('resi', 'Tutti i resi'), ('reso_fornitore', 'Resi al fornitore'), ('reso_cantiere', 'Resi dal cantiere'), ('trasferimento', 'Trasferimenti'), ('rettifica', 'Rettifiche inventario')] %}<option value="{{ k }}" {{ 'selected' if f.tipo==k }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Magazzino<select name="magazzino"><option value="">Tutti</option>{% for m in magazzini %}<option {{ 'selected' if m.codice==f.magazzino }}>{{ m.codice }}</option>{% endfor %}</select></label>
+    <label>Dal<input type="date" name="dal" value="{{ f.dal }}"></label>
+    <label>Al<input type="date" name="al" value="{{ f.al }}"></label>
+    <button class="applica">Mostra</button>
+    <span class="filtri-azioni"></span>
+  </form>
+  <div data-zona="mov">
+  <table style="margin-top:12px"><thead><tr><th>Data</th><th>Movimento</th><th>Articolo</th><th class="n">Quantità</th><th>Magazzino</th><th>Commessa / fornitore</th><th>Note</th></tr></thead><tbody>
+  {% for r in righe %}<tr>
+    <td>{{ r.data|data }}</td>
+    <td><span class="badge-mov {{ r.causale or '' }}">{{ nome_movimento(r) }}</span></td>
+    <td>{{ r.codice }}<div class="muto" style="font-size:12px">{{ r.descrizione or '' }}</div></td>
+    <td class="n {{ 'neg' if r.quantita < 0 else 'pos' }}">{{ '+' if r.quantita > 0 }}{{ r.quantita|num(3) }} {{ r.um }}</td>
+    <td>{{ r.magazzino }}</td>
+    <td>{% if r.cid %}<a href="{{ url_for('commessa', cid=r.cid) }}">{{ r.commessa }}</a>{% endif %}{% if r.fornitore %}{{ ' · ' if r.cid }}{{ r.fornitore }}{% endif %}</td>
+    <td class="muto">{{ r.note or '' }}</td>
+  </tr>{% else %}<tr><td colspan="7" class="muto">Nessun movimento con questi filtri.</td></tr>{% endfor %}
+  </tbody></table>
+  {% if righe|length >= 300 %}<p class="muto">Mostro gli ultimi 300: restringi le date per vedere i precedenti.</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<dialog id="dlg-mov" style="border:0;border-radius:12px;padding:22px;max-width:760px;width:94%">
+  <h2 style="margin-top:0">Registra un movimento</h2>
+  {% if not magazzini %}<p class="msg avviso">Prima crea almeno un magazzino in "Inventario valorizzato" (es. SEDE).</p>{% endif %}
+  <form class="riga" method="post" action="{{ url_for('movimento') }}" id="form-mov">
+    <input type="hidden" name="torna" value="{{ request.full_path }}">
+    <label>Tipo<select name="tipo" id="tipo-mov">
+      <option value="carico">Carico (entra)</option><option value="scarico">Scarico (esce)</option><option value="trasferimento">Trasferimento</option>
+      <option value="reso_fornitore">Reso al fornitore (esce)</option><option value="reso_cantiere">Reso dal cantiere (rientra)</option></select></label>
+    <label>Articolo<input name="codice" list="codici" required size="16"></label>
+    <datalist id="codici">{% for c in codici %}<option value="{{ c.codice }}">{{ c.descrizione }}</option>{% endfor %}</datalist>
+    <label>Quantità<input name="quantita" required size="7" inputmode="decimal"></label>
+    <label>Magazzino<select name="magazzino">{% for m in magazzini %}<option>{{ m.codice }}</option>{% endfor %}</select></label>
+    <label data-per="trasferimento" hidden>Verso<select name="a_magazzino">{% for m in magazzini %}<option>{{ m.codice }}</option>{% endfor %}</select></label>
+    <label data-per="reso_fornitore" hidden>Fornitore<select name="fornitore_id"><option value="">–</option>{% for x in fornitori %}<option value="{{ x.id }}">{{ x.nome }}</option>{% endfor %}</select></label>
+    <label>Data<input type="date" name="data" value="{{ oggi }}"></label>
+    <label data-per="carico scarico trasferimento reso_fornitore reso_cantiere">Commessa<input name="commessa" size="10" list="elenco-commesse" autocomplete="off"></label>
+    <datalist id="elenco-commesse">{% for x in commesse_aperte %}<option value="{{ x.numero }}">{{ x.cliente or '' }}</option>{% endfor %}</datalist>
+    <label>Note<input name="note" size="14"></label>
+  </form>
+  <p class="muto" id="aiuto-mov" style="font-size:13px;margin-top:6px"></p>
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">
+    <button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+    <button form="form-mov">Registra</button>
+  </div>
+</dialog>
+<script>
+(function(){
+  var sel = document.getElementById('tipo-mov'), aiuto = document.getElementById('aiuto-mov');
+  var testi = {
+    reso_fornitore: 'Il materiale esce dal magazzino e torna al fornitore. La nota di credito la registri poi con le fatture.',
+    reso_cantiere: 'Materiale avanzato che torna dal cantiere: rientra in magazzino e non conta più come prelevato per la commessa (serve la commessa).',
+    carico: '', scarico: 'Per scaricare il materiale di una commessa è più comodo "Preleva dal magazzino" nella pagina della commessa.', trasferimento: ''};
+  function aggiorna(){ var t = sel.value;
+    document.querySelectorAll('#form-mov [data-per]').forEach(function(el){ el.hidden = el.dataset.per.split(' ').indexOf(t) < 0; });
+    var com = document.querySelector('#form-mov [name=commessa]'); com.required = (t === 'reso_cantiere');
+    aiuto.textContent = testi[t] || ''; }
+  sel.addEventListener('change', aggiorna); aggiorna();
+  window.apriMovimento = function(tipo, commessa){ if (tipo) sel.value = tipo; aggiorna();
+    if (commessa) document.querySelector('#form-mov [name=commessa]').value = commessa;
+    document.getElementById('dlg-mov').showModal(); };
+  // arrivo da un'altra pagina, es. "Reso dal cantiere" dalla commessa
+  var u = new URLSearchParams(location.search);
+  if (u.get('registra')) apriMovimento(u.get('registra'), u.get('commessa'));
+})();
+</script>
+{% endblock %}

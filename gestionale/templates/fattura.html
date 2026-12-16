@@ -1,0 +1,111 @@
+{% extends "base.html" %}{% block titolo %}Fattura {{ fa.numero }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('fatture') }}">← Fatture</a></p>
+<div style="display:flex;align-items:center;justify-content:space-between">
+<h1>{{ TIPI_DOC.get(fa.tipo_documento, 'Fattura') }} {{ fa.numero }} del {{ fa.data|data }} <span class="etichetta">{{ 'Acquisto' if fa.tipo=='acquisto' else 'Vendita' }}</span></h1>
+<p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='fatture', riga=fa.id) }}">Storico delle modifiche</a></p>
+<span style="display:flex;gap:8px">{% if file_ok %}<a class="bottone secondario" href="{{ url_for('fattura_file', fid=fa.id, scarica=1) }}" title="Salva il file originale ({{ fa.file_nome }})">Scarica</a>{% endif %}
+{% if file_ok and (fa.file_nome or '')|lower is match_pdf %}<a class="bottone secondario" href="{{ url_for('fattura_file', fid=fa.id) }}" target="_blank" rel="noopener"
+  data-apri-doc data-titolo="{{ fa.file_nome }}">Apri il file originale</a>
+{% else %}<a class="bottone secondario" href="{{ url_for('fattura_vista', fid=fa.id) }}" target="_blank" rel="noopener"
+  data-apri-doc data-titolo="{{ TIPI_DOC.get(fa.tipo_documento, 'Fattura') }} {{ fa.numero }}" {% if file_ok %}data-scarica="{{ url_for('fattura_file', fid=fa.id, scarica=1) }}"{% else %}data-scarica=""{% endif %}>Vedi la fattura</a>{% endif %}</span>
+</div>
+<div class="griglia">
+  <div class="card"><div class="muto">{{ 'Fornitore' if fa.tipo=='acquisto' else 'Cliente' }}</div>
+    <b>{% if fa.fornitore_id %}<a href="{{ url_for('fornitore', fid=fa.fornitore_id) }}">{{ fa.controparte }}</a>{% else %}{{ fa.controparte }}{% endif %}</b>
+    <div class="muto">P.IVA {{ fa.controparte_piva or '–' }}{% if fa.controparte_cf %} · C.F. {{ fa.controparte_cf }}{% endif %}</div><div class="muto">{{ fa.controparte_indirizzo or '' }}</div></div>
+  <div class="card kpi"><div class="lab">Imponibile · IVA</div><div class="val">{{ fa.imponibile|euro }}</div><div class="muto">IVA {{ fa.imposta|euro }}</div></div>
+  <div class="card kpi"><div class="lab">Totale</div><div class="val">{{ fa.totale|euro }}</div></div>
+  <div class="card"><div class="muto">Collegamenti</div>
+    <div>Commessa: {% if fa.commessa_id %}<a href="{{ url_for('commessa', cid=fa.commessa_id) }}">{{ fa.commessa }}</a>{% else %}–{% endif %}</div>
+    <div>Categoria: {{ fa.categoria or '–' }}</div>
+    <form method="post" action="{{ url_for('fattura_gruppo', fid=fa.id) }}" style="margin:4px 0">Gruppo di lavoro:
+      {% with gsel=fa.gruppo_lavoro_id, vuoto='da assegnare', attr='onchange=this.form.submit() style="padding:3px 6px;font-size:13px"' %}{% include "_select_gruppo.html" %}{% endwith %}</form>{% if fa.ddt %}<div class="muto">DDT {{ fa.ddt }}</div>{% endif %}
+    <div class="muto">Da {{ fa.file_nome or 'inserimento a mano' }} ({{ fa.formato }})</div></div>
+</div>
+{% if fa.tipo == 'acquisto' and spesa %}{% set attuale = fa.tipo_spesa or 'materiale' %}
+<div class="card" id="tipo-spesa"><h2>Tipo di spesa</h2>
+  {% if not fa.tipo_spesa and spesa.tipo == 'generale' %}<div class="msg avviso">Sembra una <b>spesa generale</b>{% if spesa.categoria %} ({{ spesa.categoria|lower }}{% if spesa.frequenza > 1 %}, {{ FREQUENZE[spesa.frequenza]|lower }}{% endif %}){% endif %}, non un acquisto di materiale.</div>{% endif %}
+  <form method="post" action="{{ url_for('fattura_tipo_spesa', fid=fa.id) }}" class="tipo-spesa">
+    <div class="scelta-tipo">{% for k, v in TIPI_SPESA.items() %}<label><input type="radio" name="tipo_spesa" value="{{ k }}" {{ 'checked' if (k == attuale if fa.tipo_spesa else k == spesa.tipo) }}><span>{{ v }}</span></label>{% endfor %}</div>
+    <fieldset data-gen>
+      <p><label>Categoria<select name="categoria_id">{% for cat in categorie if cat.tipo == 'uscita' %}<option value="{{ cat.id }}" {{ 'selected' if cat.id == fa.categoria_id }}>{{ cat.gruppo }} · {{ cat.nome }}</option>{% endfor %}</select></label></p>
+      {% if spesa.legata %}<p class="muto">Collegata alla spesa ricorrente <a href="{{ url_for('bilancio_fisse') }}">{{ spesa.legata.descrizione }}</a> ({{ FREQUENZE[spesa.legata.frequenza]|lower }}).</p>
+      {% elif ricorrente %}<p><label class="riga"><input type="checkbox" name="ricorrente" value="id:{{ ricorrente.id }}" checked> Conferma la spesa ricorrente <b>{{ ricorrente.descrizione }}</b> con l'importo vero</label></p>
+      {% else %}<p><label class="riga"><input type="checkbox" name="ricorrente" value="nuova" checked> Aggiungila alle spese ricorrenti,
+        <select name="ric_frequenza">{% for n, nome in FREQUENZE.items() %}<option value="{{ n }}" {{ 'selected' if n == spesa.frequenza }}>{{ nome|lower }}</option>{% endfor %}</select></label></p>{% endif %}
+      {% if spesa.prezzi or spesa.carichi %}<p class="msg avviso">Toglie {{ spesa.prezzi }} prezzi e {{ spesa.carichi }} carichi di magazzino creati da questa fattura.</p>{% endif %}
+    </fieldset>
+    <button>Salva</button>
+  </form>
+</div>
+<style>
+.scelta-tipo{display:inline-flex;border:1px solid var(--bordo);border-radius:8px;overflow:hidden;margin-bottom:10px}
+.scelta-tipo label{display:block;margin:0;cursor:pointer}
+.scelta-tipo input{display:none}
+.scelta-tipo span{display:block;padding:7px 14px;font-size:14px;color:var(--testo)}
+.scelta-tipo input:checked+span{background:var(--blu);color:#fff}
+fieldset[data-gen],fieldset[data-mat]{border:0;padding:0;margin:0}
+label.riga{flex-direction:row;gap:8px;align-items:center;color:var(--testo)}
+</style>
+<script>
+document.querySelectorAll('.scelta-tipo').forEach(function(sc){
+  var form = sc.closest('form');
+  function aggiorna(){
+    var gen = (form.querySelector('input[name=tipo_spesa]:checked')||{}).value === 'generale';
+    form.querySelectorAll('fieldset[data-gen]').forEach(function(f){ f.disabled = !gen; f.style.display = gen ? '' : 'none'; });
+    form.querySelectorAll('fieldset[data-mat]').forEach(function(f){ f.disabled = gen; f.style.display = gen ? 'none' : ''; });
+  }
+  sc.addEventListener('change', aggiorna); aggiorna();
+});
+</script>
+{% endif %}
+<div class="card"><h2>Righe</h2>
+  <table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Quantità</th><th>UM</th><th class="n">Listino</th><th class="n">Sconto</th><th class="n">Prezzo netto</th><th class="n">Importo</th><th class="n">IVA</th></tr></thead><tbody>
+  {% for r in righe %}<tr><td>{% if r.articolo_id %}<a href="{{ url_for('articolo', aid=r.articolo_id) }}">{{ r.codice }}</a>{% else %}{{ r.codice or '' }}{% endif %}</td><td>{{ r.descrizione }}</td>
+    <td class="n">{{ r.quantita|num(3) if r.quantita is not none else '' }}</td><td>{{ r.um or '' }}</td><td class="n">{{ r.prezzo_listino|num(4) if r.prezzo_listino is not none else '' }}</td>
+    <td class="n">{{ r.sconto|euro if r.sconto else '' }}</td><td class="n">{{ r.prezzo|num(4) if r.prezzo is not none else '' }}</td><td class="n">{{ r.importo|euro }}</td><td class="n">{{ r.iva_pct|num(0) if r.iva_pct is not none else '' }}%</td></tr>{% endfor %}
+  </tbody></table></div>
+<div class="card" id="collegate"><h2>Fatture collegate</h2>
+  {% set tutte = coll.precedenti + coll.successive %}
+  {% if catena %}
+  <p class="muto" style="margin-top:-4px">Tutte le fatture dello stesso lavoro, in ordine di data. Le note di credito sono in negativo.</p>
+  <table><thead><tr><th>Data</th><th>Documento</th><th>Legame con questa</th><th class="n">Imponibile</th><th class="n">Totale</th><th></th></tr></thead><tbody>
+  {% for x in catena %}{% set l = (tutte|selectattr('id', 'equalto', x.id)|first) %}{% set sg = -1 if x.tipo_documento == 'TD04' else 1 %}
+  <tr{% if x.id == fa.id %} style="background:#f3f6fa;font-weight:600"{% endif %}><td>{{ x.data|data }}</td>
+    <td>{% if x.id == fa.id %}{{ TIPI_DOC.get(x.tipo_documento, 'Fattura') }} {{ x.numero }} <span class="muto">(questa)</span>{% else %}<a href="{{ url_for('fattura', fid=x.id) }}">{{ TIPI_DOC.get(x.tipo_documento, 'Fattura') }} {{ x.numero }}</a>{% endif %}</td>
+    <td class="muto">{% if l %}{% if l in coll.precedenti %}questa è {{ TIPI_COLLEGAMENTO.get(l.tipo_collegamento, '')|lower }} di quella{% else %}{{ TIPI_COLLEGAMENTO.get(l.tipo_collegamento, '') }} di questa{% endif %}{% elif x.id != fa.id %}tramite un'altra fattura{% endif %}</td>
+    <td class="n">{{ (sg * (x.imponibile or 0))|euro }}</td><td class="n">{{ (sg * (x.totale or 0))|euro }}</td>
+    <td>{% if l %}<form method="post" action="{{ url_for('fattura_collega', fid=fa.id) }}" style="display:inline"><input type="hidden" name="azione" value="togli"><input type="hidden" name="link_id" value="{{ l.link_id }}"><button class="link">scollega</button></form>{% endif %}</td></tr>{% endfor %}
+  <tr><td colspan="3"><b>Tutto il lavoro</b></td><td class="n"><b>{{ totale_lavoro|euro }}</b></td><td></td><td></td></tr>
+  </tbody></table>
+  {% else %}<p class="muto" style="margin-top:-4px">Nessuna. Se questa fattura integra, estende o storna un'altra fattura (anche con una nota di credito), collegale: vedi la catena e il totale del lavoro su tutte e due.</p>{% endif %}
+  {% if candidate %}
+  <form method="post" action="{{ url_for('fattura_collega', fid=fa.id) }}" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:10px">
+    <label>Questa fattura è
+      <select name="tipo">{% for k, v in TIPI_COLLEGAMENTO.items() %}<option value="{{ k }}" {{ 'selected' if k == ('nota_credito' if fa.tipo_documento == 'TD04' else 'integrazione') }}>{{ v|lower }}</option>{% endfor %}</select></label>
+    <label>della fattura
+      <select name="altra_id" required><option value="">scegli…</option>{% for x in candidate %}<option value="{{ x.id }}">{{ x.numero }} del {{ x.data|data }} · {{ x.totale|euro }}</option>{% endfor %}</select></label>
+    <input type="hidden" name="verso" value="precedente">
+    <label style="flex-direction:row;gap:6px;align-items:center;color:var(--testo);padding-bottom:6px"><input type="checkbox" name="stessa_commessa" value="1" checked> stessa commessa</label>
+    <button class="secondario">Collega</button>
+  </form>
+  <div class="muto" style="font-size:12px;margin-top:4px">Elenco le fatture {{ 'dello stesso fornitore' if fa.tipo == 'acquisto' else 'dello stesso cliente' }}. Con "stessa commessa", se questa non ha commessa prende quella dell'altra.</div>
+  {% endif %}
+</div>
+<div class="card"><h2>Scadenze</h2>
+  <table><thead><tr><th>Data</th><th class="n">Importo</th><th>Modalità</th><th>IBAN</th><th>Bilancio</th></tr></thead><tbody>
+  {% for s in scad %}<tr><td>{{ s.data|data }}</td><td class="n">{{ s.importo|euro }}</td><td>{{ s.modalita or '' }}</td><td class="muto">{{ s.iban or '' }}</td>
+    <td>{% if not s.movimento_id %}<span class="muto">non registrata</span>{% elif s.pagato %}<span class="etichetta" style="background:#e6f4ea;color:var(--verde)">{{ 'pagata' if fa.tipo=='acquisto' else 'incassata' }} il {{ s.data_pagamento|data }}</span> <button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=s.movimento_id) }}" data-torna="{{ url_for('fattura', fid=fa.id) }}" data-tipo="{{ 'uscita' if fa.tipo=='acquisto' else 'entrata' }}" data-data="{{ s.data_pagamento or '' }}">cambia data</button>
+      {% else %}<button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=s.movimento_id) }}" data-torna="{{ url_for('fattura', fid=fa.id) }}" data-tipo="{{ 'uscita' if fa.tipo=='acquisto' else 'entrata' }}" data-data="{{ '' }}">{{ 'segna pagata' if fa.tipo=='acquisto' else 'segna incassata' }}</button>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+<button type="button" class="secondario" style="color:var(--rosso);border-color:var(--rosso)" onclick="document.getElementById('dlg_elimina_fattura').showModal()">Elimina fattura</button>
+{% set pagate = scad|selectattr('pagato')|list %}
+<dialog class="popup" id="dlg_elimina_fattura"><form method="post">
+  <div class="testa">Eliminare la fattura {{ fa.numero }}?</div>
+  <div class="corpo"><p>Vanno via anche i prezzi, i carichi di magazzino e le voci del Bilancio creati da questa fattura.</p>
+    {% if pagate %}<p><label class="riga" style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="tieni_pagati" value="1"> Tieni nel Bilancio {{ 'il pagamento già fatto' if pagate|length == 1 else 'i ' ~ pagate|length ~ ' pagamenti già fatti' }} ({{ pagate|sum(attribute='importo')|euro }}) come voce a mano</label></p>{% endif %}</div>
+  <div class="piede"><button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+    <button name="azione" value="elimina" style="background:var(--rosso);border-color:var(--rosso)">Elimina</button></div>
+</form></dialog>
+{% endblock %}

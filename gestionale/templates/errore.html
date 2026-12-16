@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block titolo %}{{ titolo }}{% endblock %}
+{% block corpo %}
+<h1>{{ titolo }}</h1>
+<div class="card">
+  <p>{{ testo }}</p>
+  {% if errore %}<p class="muto">Dettaglio tecnico: <code>{{ errore }}</code></p>{% endif %}
+  {% if registro %}<p class="muto">L'errore è stato annotato in <code>{{ registro }}</code>: se si ripete, mandami quel file o uno screenshot.</p>{% endif %}
+  <p style="margin-top:14px"><a class="bottone secondario" href="javascript:history.back()">← Torna indietro</a> <a class="bottone" href="{{ url_for('riepilogo') }}">Vai al Riepilogo</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Report {{ d.dal|data }} – {{ d.al|data }}</title>
+{% include "_report_stile.html" %}</head><body>
+<div class="barra">
+  <button onclick="window.print()">Stampa o salva in PDF</button>
+  <a class="sec" href="{{ url_for('riepilogo_report', excel=1, **args) }}">Scarica Excel</a>
+  <span class="muto">Per il PDF scegli "Salva come PDF" come stampante.</span>
+</div>
+<div class="foglio">
+  {% include "_report_testa.html" %}
+  <h1>Andamento dal {{ d.dal|data }} al {{ d.al|data }}</h1>
+  <div class="muto">{% if filtri_testo %}Filtri: {{ filtri_testo }} · {% endif %}importi senza IVA, salvo dove indicato</div>
+  <div class="kpi">
+    <div><span>Ricavi</span><b>{{ k.ricavi_netto|euro }}</b><span>con IVA {{ k.ricavi_lordo|euro }}</span></div>
+    <div><span>Costi</span><b>{{ k.costi|euro }}</b><span>diretti {{ k.costi_diretti|euro }} · generali {{ k.costi_indiretti|euro }}</span></div>
+    <div><span>Margine</span><b class="{{ 'pos' if k.margine >= 0 else 'neg' }}">{{ k.margine|euro }}</b><span>{% if k.margine_pct is not none %}{{ k.margine_pct|num(1) }}% dei ricavi{% endif %}</span></div>
+    <div><span>Da incassare / da pagare</span><b>{{ k.crediti|euro }} / {{ k.debiti|euro }}</b><span>scaduti {{ k.crediti_scaduti|euro }} / {{ k.debiti_scaduti|euro }}</span></div>
+  </div>
+
+  <h2>Mese per mese</h2>
+  <table><thead><tr><th>Mese</th><th class="n">Ricavi</th><th class="n">Costi</th><th class="n">Margine</th></tr></thead><tbody>
+  {% for m in d.mesi %}{% set mg = m.ricavi - m.costi %}<tr><td>{{ MESI[m.mese[5:7]|int] }} {{ m.mese[:4] }}</td><td class="n">{{ m.ricavi|euro }}</td><td class="n">{{ m.costi|euro }}</td><td class="n {{ 'pos' if mg >= 0 else 'neg' }}">{{ mg|euro }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td>Totale</td><td class="n">{{ k.ricavi_netto|euro }}</td><td class="n">{{ k.costi|euro }}</td><td class="n">{{ k.margine|euro }}</td></tr></tfoot></table>
+
+  <h2>Margini per gruppo di lavoro</h2>
+  {% set t = d.margini.totali %}
+  <table><thead><tr><th>Gruppo</th><th class="n">Ricavi</th><th class="n">Costi diretti</th><th class="n">Margine di contribuzione</th><th class="n">%</th></tr></thead><tbody>
+  {% for g in d.margini.gruppi if not g.generale %}<tr><td>{{ g.nome }}</td><td class="n">{{ g.ricavi|euro }}</td><td class="n">{{ g.diretti|euro }}</td><td class="n {{ 'pos' if g.margine >= 0 else 'neg' }}">{{ g.margine|euro }}</td><td class="n">{{ g.margine_pct|num(1) if g.margine_pct is not none else '' }}</td></tr>{% endfor %}
+  <tr><td>Costi generali aziendali</td><td></td><td></td><td class="n neg">−{{ t.indiretti|euro }}</td><td></td></tr>
+  </tbody><tfoot><tr><td>Margine dell'azienda</td><td class="n">{{ t.ricavi|euro }}</td><td class="n">{{ t.diretti|euro }}</td><td class="n">{{ t.margine|euro }}</td><td class="n">{{ t.margine_pct|num(1) if t.margine_pct is not none else '' }}</td></tr></tfoot></table>
+
+  {% if d.commesse %}
+  <h2>Commesse con movimenti nel periodo</h2>
+  <table><thead><tr><th>Commessa</th><th>Cliente</th><th>Stato</th><th class="n">Valore previsto</th><th class="n">Fatturato</th><th class="n">Costi</th><th class="n">Margine</th></tr></thead><tbody>
+  {% for r in d.commesse %}<tr><td>{{ r.numero }}</td><td>{{ r.cliente or '' }}</td><td>{{ NOMI_STATI.get(r.stato, r.stato) }}</td><td class="n">{{ r.valore_previsto|euro if r.valore_previsto else '' }}</td><td class="n">{{ r.ricavi|euro }}</td><td class="n">{{ r.costi|euro }}</td><td class="n {{ 'pos' if (r.margine or 0) >= 0 else 'neg' }}">{{ r.margine|euro if r.margine is not none else '' }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  <p class="muto" style="margin-top:14px">L'elenco completo delle {{ d.voci|length }} voci è nel file Excel (foglio "Voci").</p>
+  <div class="piede"><span>{{ DITTA.ditta_nome or '' }}</span><span>BCI PMI · {{ VERSIONE }}</span></div>
+</div>
+</body></html>

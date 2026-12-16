@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Commesse · previsto e consuntivo</title>
+{% include "_report_stile.html" %}</head><body>
+<div class="barra">
+  <button onclick="window.print()">Stampa o salva in PDF</button>
+  <a class="sec" href="{{ url_for('commesse_report', stato=stato, q=q, excel=1) }}">Scarica Excel</a>
+  <span class="muto">Per il PDF scegli "Salva come PDF" come stampante.</span>
+</div>
+<div class="foglio">
+  {% include "_report_testa.html" %}
+  <h1>Commesse: previsto e consuntivo</h1>
+  <div class="muto">{{ 'Commesse aperte' if stato == 'aperte' else 'Tutte le commesse' if stato == 'tutte' else 'Stato: ' ~ NOMI_STATI.get(stato, stato) }}{% if q %} · ricerca "{{ q }}"{% endif %} · importi senza IVA · {{ righe|length }} commesse</div>
+  <table style="margin-top:12px"><thead><tr><th>Commessa</th><th>Cliente e lavoro</th><th>Stato</th>
+    <th class="n">Valore previsto</th><th class="n">Costi previsti</th><th class="n">Margine previsto</th>
+    <th class="n">Fatturato</th><th class="n">Costi a oggi</th><th class="n">Margine a oggi</th><th class="n">Da fatturare</th></tr></thead><tbody>
+  {% for r in righe %}<tr>
+    <td><b>{{ r.numero }}</b></td>
+    <td>{{ r.cliente or '' }}{% if r.descrizione %}<div class="muto">{{ r.descrizione }}</div>{% endif %}</td>
+    <td>{{ NOMI_STATI.get(r.stato, r.stato) }}</td>
+    <td class="n">{{ r.valore_previsto|euro if r.valore_previsto else '' }}</td>
+    <td class="n">{{ r.costi_previsti|euro if r.costi_previsti is not none else '' }}</td>
+    <td class="n">{% if r.margine_previsto is not none %}{{ r.margine_previsto|euro }}<div class="muto">{{ r.margine_previsto_pct|num(1) }}%</div>{% endif %}</td>
+    <td class="n">{{ r.ricavi|euro if r.ricavi else '' }}</td>
+    <td class="n">{{ r.costi|euro if r.costi else '' }}</td>
+    <td class="n {{ 'pos' if (r.margine or 0) >= 0 else 'neg' }}">{% if r.margine is not none %}{{ r.margine|euro }}<div class="muto">{{ r.margine_a_oggi_pct|num(1) }}%</div>{% endif %}</td>
+    <td class="n">{{ r.da_fatturare|euro if r.da_fatturare else '' }}</td>
+  </tr>{% else %}<tr><td colspan="10" class="muto">Nessuna commessa.</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="3">Totale</td><td class="n">{{ tot.valore_previsto|euro }}</td><td class="n">{{ tot.costi_previsti|euro }}</td><td class="n">{{ tot.margine_previsto|euro }}</td>
+    <td class="n">{{ tot.ricavi|euro }}</td><td class="n">{{ tot.costi|euro }}</td><td class="n">{{ tot.margine|euro }}</td><td class="n">{{ tot.da_fatturare|euro }}</td></tr></tfoot></table>
+  <p class="muto" style="margin-top:12px">Previsto: dal preventivo accettato o dai valori scritti nella commessa. A oggi: fatture e voci del Bilancio collegate, più le ore dei dipendenti.</p>
+  <div class="piede"><span>{{ DITTA.ditta_nome or '' }}</span><span>BCI PMI · {{ VERSIONE }}</span></div>
+</div>
+</body></html>

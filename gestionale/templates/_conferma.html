@@ -1,0 +1,2 @@
+{% if r.da_confermare %}<span class="etichetta" style="background:#fff4d6;color:#8a6100" title="Importo stimato: inserisci quello della bolletta">stima</span>
+      <form method="post" action="{{ url_for('bilancio_conferma', mid=r.id) }}" style="display:inline-flex;gap:4px;margin-top:4px"><input type="hidden" name="torna" value="{{ torna }}"><input name="importo" size="7" placeholder="bolletta €" style="padding:3px 6px"><button class="link">conferma</button></form>{% endif %}

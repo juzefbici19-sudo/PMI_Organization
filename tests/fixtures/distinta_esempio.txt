@@ -1,0 +1,116 @@
+pag.1 24/09/2026
+ANCELM - Associazione di imprese
+Ns. rif.: 2421/2026
+Nessun fornitore
+Materiale senza un fornitore specifico
+Distinta profili
+Sistema: ORIGINAL SYSTEMS - Serie: COMUNI R
+Lunghezza N° Lunghezza
+Profilo Finitura Peso barre Sfrido
+barra barre utilizzata
+900221 6,500 m 3 3,159 kg 16,21 m 16,9%
+Asta di comando
+Sistema: ORIGINAL SYSTEMS - Serie: FERM R
+Lunghezza N° Lunghezza
+Profilo Finitura Peso barre Sfrido
+barra barre utilizzata
+900258 6,500 m 12 21,684 kg 75,51 m 3,2%
+Fermavetro sp. 22 mm
+Sistema: ORIGINAL SYSTEMS - Serie: R72 T.T. 1.3
+Lunghezza N° Lunghezza
+Profilo Finitura Peso barre Sfrido
+barra barre utilizzata
+R72C641 6,800 m 8 72,787 kg 49,1 m 9,7%
+Telaio Fisso a Z battuta da 22 mm.
+R72C643 6,800 m 3 27,764 kg 14,95 m 26,7%
+Riporto Centrale
+R72C686 6,800 m 1 9,602 kg 3,88 m 43%
+Telaio Fisso a Z
+R72C740 6,800 m 1 22,678 kg 0,98 m 85,6%
+Zoccolo
+R72C752 6,800 m 2 26,656 kg 12,34 m 9,3%
+Telaio mobile maggiorato
+R72C758 6,800 m 11 107,039 kg 68,85 m 8%
+Telaio mobile
+26 266,526 kg
+Totale: 41 291,369 kg
+Distinta accessori
+Sistema: ORIGINAL SYSTEMS
+Accessorio Finitura Quantità
+10350.XX 7pz
+Meccanismi base per anta ribalta
+280.029.55 8pz
+Coppia innesti cremonese
+402.001.01 98pz
+Squadretta
+404.120.55 9pz
+Coppia piedini terminali su profilo
+900221
+pag.2 24/09/2026
+ANCELM - Associazione di imprese
+Ns. rif.: 2421/2026
+Distinta accessori
+Sistema: ORIGINAL SYSTEMS
+Accessorio Finitura Quantità
+502.123.01 98pz
+Squadretta
+502.133.01 64pz
+Squadretta di allineamento interna
+510.022.55 27pz
+Regolo mobile
+510.140.55 27pz
+Basetta per regolo
+A.2127.TN 8pz
+Coppia tappi riporto centrale R72C643
+Sistema: UNIVERSALE
+Accessorio Finitura Quantità
+Cerniere portone 8pz
+Cerniera portone
+GIESSE 01024500 1pz
+Cremonese Giesse 01024500
+Giesse 1039 7pz
+Cremonese per anta ribalta
+GIESSE FLASH 23pz
+Cerniera Giesse Flash
+GIESSE FLASH_A/R 14pz
+Cerniera Giesse Flash per anta ribalta
+INCONTRO ASTA DOPPIO 16pz
+Incontro asta doppio
+INCONTRO SINGOLO 2pz
+Incontro singolo
+MANIGLIA PORTA AP. INTERNA 1pz
+MANIGLIA PORTA INTERNA
+Distinta guarnizioni
+Sistema: ORIGINAL SYSTEMS
+Guarnizione Finitura Quantità
+10851.01 76m
+Guarnizione vetro esterna da 5mm.
+33EUR 63m
+Guarnizione vetro
+A.0228.EN 35pz
+Angolo stampato per guarnizione di
+precamera
+G.0123.EN 13m
+Guarnizione interna di tenuta vetro 4-6 mm
+G.0136.EN 9m
+Guarnizione coprigiunto da 10.5 mm
+G114.X.100 115m
+Guarnizione EPDM precamera telaio
+ribassata
+G117.2001 165m
+Guarnizione battuta e vetro pvc coestruso
+pag.3 24/09/2026
+ANCELM - Associazione di imprese
+Ns. rif.: 2421/2026
+Distinta riempimenti
+Misure Codice
+Riempimento N° pezzi
+LxH ident.
+V33.1-16-33.1 BE GAS ARGON CC 0,048 331 mm × 1715 mm 2pz DPC.1v
+V33.1/16GAS ARGON/33.1 B.E. -
+431 mm × 1715 mm 12pz DPC.2v
+Ug 1.0 + PSI 0,048 W/m²K
+480 mm × 2594 mm 2pz DPC.3v
+510 mm × 1060 mm 1pz DPC.4v
+17pz
+Totale pezzi: 17pz

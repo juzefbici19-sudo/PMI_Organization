@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Preventivo {{ p.numero }}{{ ' - ' ~ p.cliente if p.cliente }}</title>
+<style>
+  body { font:13.5px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:#1f2a33; background:#eef1f4; margin:0; padding:18px; }
+  .foglio { background:#fff; max-width:820px; margin:0 auto; padding:30px 34px; box-shadow:0 1px 4px rgba(0,0,0,.12); border-radius:4px; }
+  .testa { display:flex; justify-content:space-between; gap:20px; border-bottom:2px solid #1f4e79; padding-bottom:12px; }
+  .testa .ditta b { font-size:18px; color:#1f4e79; } .muto { color:#6b7680; }
+  h1 { font-size:22px; margin:18px 0 2px; color:#1f4e79; }
+  .cliente { border:1px solid #dde3e8; border-radius:6px; padding:10px 12px; min-width:240px; }
+  table { width:100%; border-collapse:collapse; margin-top:14px; } th, td { padding:6px 8px; border-bottom:1px solid #e6eaee; text-align:left; vertical-align:top; }
+  th { font-size:12px; color:#6b7680; font-weight:600; } .n { text-align:right; white-space:nowrap; }
+  tr.gruppo td { background:#f4f7fa; font-weight:600; }
+  .tot { margin-left:auto; width:380px; } .tot td { border:0; padding:3px 8px; } .tot tr.g td { font-weight:700; font-size:16px; border-top:2px solid #1f2a33; }
+  .barra { max-width:820px; margin:0 auto 10px; display:flex; gap:10px; align-items:center; font-size:13px; }
+  .barra button, .barra a { font:inherit; background:#1f4e79; color:#fff; border:0; border-radius:6px; padding:7px 14px; cursor:pointer; text-decoration:none; }
+  .barra a.sec { background:#fff; color:#1f4e79; border:1px solid #1f4e79; }
+  .firma { display:flex; justify-content:space-between; margin-top:40px; } .firma div { width:45%; border-top:1px solid #8a939b; padding-top:4px; font-size:12px; color:#6b7680; }
+  @media print { body { background:#fff; padding:0; } .foglio { box-shadow:none; padding:0; } .barra { display:none; } }
+</style></head><body>
+<div class="barra">
+  <button onclick="window.print()">Stampa o salva in PDF</button>
+  {% if dettaglio %}<a class="sec" href="?dettaglio=0">Senza prezzi riga per riga</a>{% else %}<a class="sec" href="?dettaglio=1">Con i prezzi riga per riga</a>{% endif %}
+  <span class="muto">Per il PDF scegli "Salva come PDF" come stampante.</span>
+</div>
+<div class="foglio">
+  <div class="testa">
+    <div class="ditta"><b>{{ DITTA.ditta_nome or 'La mia ditta' }}</b><br>
+      {{ DITTA.ditta_indirizzo or '' }}{% if DITTA.ditta_piva %}<br>P.IVA {{ DITTA.ditta_piva }}{% endif %}
+      {% if DITTA.ditta_telefono or DITTA.ditta_email %}<br>{{ DITTA.ditta_telefono or '' }}{{ ' · ' if DITTA.ditta_telefono and DITTA.ditta_email }}{{ DITTA.ditta_email or '' }}{% endif %}
+      {% if DITTA.ditta_sito %}<br>{{ DITTA.ditta_sito }}{% endif %}</div>
+    <div class="cliente"><span class="muto">Spett.le</span><br><b>{{ p.cliente or '' }}</b>{% if p.indirizzo %}<br><span class="muto">Cantiere:</span> {{ p.indirizzo }}{% endif %}</div>
+  </div>
+  <h1>Preventivo n. {{ p.numero }}</h1>
+  <div class="muto">del {{ p.data|data }} · valido fino al {{ t.scade_il|data }}</div>
+  {% if p.oggetto %}<p><b>Oggetto:</b> {{ p.oggetto }}</p>{% endif %}
+  <table><thead><tr><th>Descrizione</th><th class="n">Q.tà</th><th>UM</th>{% if dettaglio %}<th class="n">Prezzo unit.</th>{% endif %}<th class="n">Importo</th></tr></thead><tbody>
+  {% for tipo, gruppo in gruppi %}
+    <tr class="gruppo"><td colspan="{{ 5 if dettaglio else 4 }}">{{ NOMI_TIPI[tipo] }}</td></tr>
+    {% for r in gruppo %}<tr><td>{{ r.descrizione }}</td><td class="n">{{ r.quantita|num(2) }}</td><td>{{ r.um or '' }}</td>
+      {% if dettaglio %}<td class="n">{{ r.prezzo_unitario|euro if r.prezzo_unitario is not none else '' }}</td>{% endif %}
+      <td class="n">{{ ((r.quantita or 0) * (r.prezzo_unitario or 0))|euro }}</td></tr>{% endfor %}
+  {% endfor %}
+  </tbody></table>
+  <table class="tot"><tbody>
+    {% if t.sconto %}<tr><td>Totale voci</td><td class="n">{{ t.subtotale|euro }}</td></tr><tr><td>Sconto {{ p.sconto_pct|num(1) }}%</td><td class="n">− {{ t.sconto|euro }}</td></tr>{% endif %}
+    <tr><td>Imponibile</td><td class="n">{{ t.imponibile|euro }}</td></tr>
+    <tr><td>IVA {{ p.iva_pct|num(0) }}%{% if p.iva_descrizione %} <span class="muto" style="font-size:12px">({{ p.iva_descrizione }})</span>{% endif %}</td><td class="n">{{ t.iva|euro }}</td></tr>
+    <tr class="g"><td>Totale</td><td class="n">{{ t.totale|euro }}</td></tr>
+  </tbody></table>
+  {% if p.condizioni %}<h3 style="margin-top:22px;font-size:14px">Condizioni</h3><p style="white-space:pre-line">{{ p.condizioni }}</p>{% endif %}
+  <div class="firma"><div>Per {{ DITTA.ditta_nome or 'la ditta' }}</div><div>Per accettazione, il cliente (data e firma)</div></div>
+</div></body></html>

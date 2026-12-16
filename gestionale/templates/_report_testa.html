@@ -1,0 +1,4 @@
+<div class="testa">
+  <div class="ditta"><b>{{ DITTA.ditta_nome or 'La mia ditta' }}</b><br><span class="muto">{{ DITTA.ditta_indirizzo or '' }}{% if DITTA.ditta_piva %} · P.IVA {{ DITTA.ditta_piva }}{% endif %}</span></div>
+  <div class="muto" style="text-align:right">Generato il {{ generato.strftime('%d/%m/%Y %H:%M') }}</div>
+</div>

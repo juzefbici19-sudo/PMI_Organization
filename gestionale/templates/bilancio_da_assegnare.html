@@ -1,0 +1,69 @@
+{% extends "base.html" %}{% block titolo %}Gruppi da assegnare{% endblock %}
+{% block corpo %}
+<h1>Bilancio</h1>
+{% include "_bilancio_nav.html" %}
+<div class="card">
+  <form class="riga" method="get" data-auto-invia>
+    <label>Mese<select name="mese"><option value="0" {{ 'selected' if mese==0 }}>Tutto l'anno</option>{% for x in range(1,13) %}<option value="{{ x }}" {{ 'selected' if x==mese }}>{{ MESI[x] }}</option>{% endfor %}</select></label>
+    <label>Anno<select name="anno">{% for a in ANNI %}<option {{ 'selected' if a==anno }}>{{ a }}</option>{% endfor %}</select></label>
+    <button class="applica">Mostra</button>
+    {% if tutto %}<span class="muto">Stai vedendo tutti i periodi.</span>{% else %}
+    <a class="bottone secondario" href="{{ url_for('bilancio_da_assegnare', tutto=1) }}">Tutti i periodi ({{ n_tutte }})</a>{% endif %}
+  </form>
+</div>
+<div class="card">
+  <h2>{{ 'Tutti i periodi' if tutto else (MESI[mese] ~ ' ' ~ anno if mese else 'Anno ' ~ anno) }}: ricavi e costi diretti senza gruppo di lavoro ({{ voci|length }})</h2>
+  <p class="muto">Sono le voci che finiscono nella riga "Da assegnare" dei margini. Le fatture compaiono una volta sola: il gruppo vale per tutte le loro scadenze.
+    Costi generali e voci escluse (IVA, giroconti) non servono qui. Dove trovo un gruppo già usato con lo stesso fornitore o cliente lo propongo io: controlla e conferma.</p>
+  {% if voci %}
+  <form method="post" id="form-assegna">
+    <div class="riga" style="background:#f4f8fd;border:1px solid #d6e4f5;border-radius:8px;padding:10px 12px;margin-bottom:12px">
+      <b><span id="n-sel">0</span> selezionate</b>
+      <label>Gruppo per le selezionate{% with nome_campo='gruppo_tutti', vuoto='scegli…', attr='id="gruppo-tutti"' %}{% include "_select_gruppo.html" %}{% endwith %}</label>
+      <button type="button" class="secondario" id="applica-sel">Applica alle selezionate</button>
+      <span style="flex:1"></span>
+      <button name="azione" value="anteprima" id="avanti">Avanti: rivedi e conferma</button>
+    </div>
+    <table><thead><tr>
+      <th><input type="checkbox" id="sel-tutte" title="Seleziona tutte"></th><th>Data</th><th>Voce</th><th>Controparte</th><th>Categoria</th><th class="n">Imponibile</th><th>Gruppo di lavoro</th>
+    </tr></thead><tbody>
+    {% for v in voci %}<tr>
+      <td><input type="checkbox" name="sel" value="{{ v.chiave }}" class="sel" {{ 'checked' if v.consigliato }}></td>
+      <td>{{ v.data|data }}</td>
+      <td>{% if v.fattura_id %}<a href="{{ url_for('fattura', fid=v.fattura_id) }}">{{ v.descrizione }}</a>{% if v.voci > 1 %} <span class="muto">({{ v.voci }} scadenze)</span>{% endif %}{% else %}{{ v.descrizione }}{% endif %}
+        <div class="muto">{{ 'Ricavo' if v.tipo == 'entrata' else 'Costo diretto' }} · {{ v.origine }}</div></td>
+      <td>{{ v.controparte or '' }}</td><td>{{ v.categoria }}</td>
+      <td class="n {{ 'pos' if v.tipo == 'entrata' else 'neg' }}">{{ v.imponibile|euro }}</td>
+      <td>{% with nome_campo='g_' ~ v.chiave, gsel=v.consigliato, vuoto='scegli…', attr='class="g-riga"' %}{% include "_select_gruppo.html" %}{% endwith %}
+        {% if v.consigliato %}<div class="muto" style="font-size:12px">consigliato: come le altre voci di {{ v.controparte }}</div>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody></table>
+  </form>
+  <script>
+  (function () {
+    var f = document.getElementById('form-assegna'), tutte = document.getElementById('sel-tutte');
+    var sel = function () { return Array.prototype.slice.call(f.querySelectorAll('input.sel')); };
+    function conta() {
+      var n = sel().filter(function (c) { return c.checked; }).length;
+      document.getElementById('n-sel').textContent = n;
+      document.getElementById('avanti').disabled = n === 0;
+      tutte.checked = n === sel().length;
+    }
+    tutte.addEventListener('change', function () { sel().forEach(function (c) { c.checked = tutte.checked; }); conta(); });
+    f.addEventListener('change', function (e) {
+      if (e.target.classList.contains('g-riga') && e.target.value) e.target.closest('tr').querySelector('input.sel').checked = true;
+      conta();
+    });
+    document.getElementById('applica-sel').addEventListener('click', function () {
+      var g = document.getElementById('gruppo-tutti').value;
+      if (!g) return;
+      sel().forEach(function (c) { if (c.checked) c.closest('tr').querySelector('select.g-riga').value = g; });
+    });
+    conta();
+  })();
+  </script>
+  {% else %}
+  <p class="msg ok">Tutto assegnato: nessuna voce senza gruppo in questo periodo.</p>
+  {% endif %}
+</div>
+{% endblock %}

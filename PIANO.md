@@ -1,0 +1,75 @@
+# Piano del gestionale
+
+Stato aggiornato al 15/12/2026.
+
+## Fatto
+
+- **Inventario materiali**: import della Distinta PDF, articoli, magazzini, movimenti, inventario a data, export Excel.
+- **Materiali**: nuovo articolo dall'app, gruppi, prezzi per fornitore con fornitore preferito, filtri per fornitore/gruppo/famiglia, ricarico di vendita (%, €, prezzo finale netto o lordo) anche su più articoli, aumento di listino con storico, caricamento di un nuovo inventario da Excel con modello.
+- **Fornitori**: anagrafica, nuovo fornitore, disattivazione, prodotti e prezzi del fornitore, aumento del listino dal giorno X di € o % (tutti i prodotti o un gruppo) con anteprima.
+- **Commesse**: costo materiali della distinta corrente e costo della manodopera.
+- **Bilancio**: entrate e uscite, categorie modificabili, spese fisse e utenze variabili (stima da confermare), scadenze e pagamenti futuri, export Excel.
+- **Dipendenti**: buste paga collegate al Bilancio (netto e F24), TFR maturato, ore sulle commesse.
+- **Fatture**: import di XML FatturaPA, XML firmati .p7m, PDF (copia della fattura elettronica) e ZIP; anteprima modificabile, fornitore o cliente consigliato o scelto a mano, popup con le differenze (anagrafica e prezzi) e scelta per riga: aggiorna, non aggiornare o prezzo a mano; scadenze nel Bilancio, carico in magazzino, commessa; inserimento a mano; Annulla in ogni passo.
+- **Impostazioni** (ingranaggio in alto a destra): dati della ditta, importa file, backup e condivisione del database (esporta, condividi con WhatsApp/email, importa con confronto, copia di sicurezza automatica e Annulla).
+- **Gruppi di lavoro e costi/ricavi unificati** (fase 1 ERP): gruppi e sottogruppi (Serramenti, Zanzariere, Tende, Ferro, Manutenzioni, Generali); ogni voce con gruppo, imponibile, IVA, totale, documento di origine, costo diretto/indiretto; margini per gruppo e periodo; controllo dei doppioni tra fatture e voci a mano.
+- **Commesse** (fase 3 ERP): stati dalla richiesta alla chiusura (sopralluogo, preventivo, accettata, produzione, posa, lavori finiti, fatturata, chiusa, annullata) con data, nota e storico; nuova commessa dall'app; conto economico previsto e a oggi (ricavi, materiali e acquisti, manodopera, margine); fatture e voci collegate.
+- **Preventivi** (fase 4 ERP): voci di materiali, lavorazioni, posa e altro con costo e prezzo, materiali dalla distinta, ricarico, sconto, IVA, margine, revisioni, stampa/PDF con i dati della ditta; accettato → commessa con i valori previsti per il confronto con il consuntivo.
+- **Magazzino avanzato** (fase 5 ERP): materiale impegnato dalle commesse accettate, in produzione o in posa (distinta meno il prelevato), disponibile e da ordinare con Excel per fornitore preferito; prelievo dal magazzino per la commessa con anteprima e conferma; reso al fornitore e reso dal cantiere; elenco movimenti e resi con filtri.
+- **Pannello "Da tenere d'occhio"** a sinistra su ogni pagina (si chiude e si riapre): scaduti, scadenze dei prossimi 7 giorni, materiale da ordinare e sotto scorta, commesse in consegna, preventivi inviati in scadenza.
+- **Scorta minima** per articolo (colonna modificabile in Articoli e nella scheda dell'articolo): sotto la scorta l'articolo va tra quelli da ordinare.
+- **Preventivi e magazzino**: interruttore "Impegna il materiale in magazzino" per preventivo (le revisioni non contano doppio; ad accettazione la commessa lo preleva) e controllo di cosa manca o va rifornito per restare alla scorta minima; Excel di tutto il magazzino.
+- **Eliminare o disattivare un articolo**: si elimina solo se non è usato; altrimenti si disattiva (resta nello storico, sparisce da Articoli e dai nuovi preventivi) e si riattiva dalla scheda; se torna in una fattura, avviso sulla riga con "Riattiva" applicato alla conferma.
+- **Report e storico** (fase 6 ERP): report del periodo (stessi filtri del Riepilogo) e report commesse previsto/consuntivo, da stampare o salvare in PDF e in Excel con più fogli; storico di ogni inserimento, modifica ed eliminazione con i valori prima e dopo, filtrabile, e link "Storico delle modifiche" su commessa, preventivo, fattura e articolo.
+- **Nome della ditta nella barra in alto** (es. SBF Serramenti) da Impostazioni › Dati della ditta, se non c'è un logo caricato.
+- **Documenti nel pannello laterale**: PDF e fatture XML (vista leggibile) a destra, linguetta Estendi, apertura in nuova scheda.
+- **Solidità**: percorsi relativi alla cartella del programma, pagina d'errore con registro, copia di sicurezza giornaliera, niente file doppi, database pronto per la sincronizzazione (uid e data di modifica su ogni riga, registro delle eliminazioni), eseguibile GestionalePMI.exe.
+- **Filtri automatici** ovunque: alla scelta si aggiornano solo i risultati, senza pulsante e senza ricaricare la pagina; periodi rapidi Questo mese, Trimestre, Anno precedente/corrente/successivo, Tutto.
+- **Logo BCI PMI** nella barra in alto, cambiabile da Impostazioni › Dati della ditta (sfondo tolto e versione chiara in automatico).
+- **Assistenza**: pulsante "?" in basso a sinistra su ogni pagina e link in Impostazioni (con il marchio BCI PMI e la versione); la segnalazione si salva in dati/segnalazioni e si invia per email se è impostato l'indirizzo dell'assistenza.
+- **Gruppi da assegnare**: pagina con gruppo consigliato e assegnazione multipla con conferma.
+- **Interfaccia** nel browser con avvio da doppio clic; dati di esempio [ESEMPIO] eliminabili.
+- **Fatture collegate**: sulla fattura il riquadro "Fatture collegate" (integrazione, nota di credito, saldo, variante) con la catena e il totale di tutto il lavoro, visibile su tutte le fatture della catena; la commessa passa da una all'altra; 🔗 nell'elenco; all'import, se l'XML cita una fattura già in archivio, propone il collegamento.
+- **Ripristino che tiene le differenze**: caricando un database (.db/.zip) o premendo Ripristina su una copia di sicurezza, prima di sostituire mostra le modifiche fatte qui dopo il file (nuove, modificate, eliminate), divise per tipo e già spuntate; si tengono quelle scelte, con quello che serve loro (es. il fornitore di una fattura). Se non ci sono differenze, sostituzione diretta come prima.
+- **Storico prezzi modificabile**: matita per correggere data, prezzo, UM e fornitore, cerchio rosso per togliere una riga; le righe nate da una fattura sono bloccate (si corregge la fattura). Se un fornitore resta senza prezzi né fatture, propone di eliminarlo.
+- **Elimina fornitore con i suoi prodotti**: riepilogo prima di confermare (articoli che ha solo lui eliminati, o disattivati se usati altrove; gli altri perdono solo i suoi prezzi e il preferito passa a un altro fornitore). Con fatture o movimenti si può solo disattivare.
+- **Accesso da telefono e altri PC** (Impostazioni › Cartelle, copie e assistenza): spento di base; acceso mostra link e QR code della rete locale (porta 8766) e un PIN a 6 cifre chiesto una volta per dispositivo (30 giorni, max 5 tentativi sbagliati in 5 minuti, "cambia PIN" scollega tutti; "togli il PIN" per lo sviluppo: **da rimettere prima di consegnare ai clienti**). Pagine adattate al telefono (menu su seconda riga che scorre).
+- **Carica preventivi da file** (Preventivi › Carica da file): legge i PDF fatti con Word (tabella DETTAGLI/IMPORTO): voci con prezzo e quantità ("cad N"), titoli come "Riparazioni", condizioni; cliente e oggetto dal nome del file, data dal PDF. Anteprima modificabile e conferma; avviso se esiste già un preventivo per lo stesso cliente e data.
+- **Fatture PDF con colonna SC/MG** (es. Prima Ferramenta): righe con sconto %, codici con spazi e dati tecnici esclusi dalla descrizione.
+
+## Da valutare
+
+Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è un modo migliore?), poi decidiamo insieme se e quando farla.
+
+| # | Richiesta | Chiesta il | Parere | Stato |
+|---|-----------|------------|--------|-------|
+| V1 | **Fatture collegate**: una fattura di integrazione o estensione dei lavori legata a quella iniziale | 14/12/2026 | Ha senso. Tutte le fatture dello stesso lavoro sulla stessa commessa (che somma già tutto) e, sulla fattura, un campo facoltativo "Collegata a" con il tipo: integrazione, nota di credito, acconto/saldo. Catena visibile su entrambe. | fatto 15/12/2026 |
+| V2 | **IVA 10% e 22% insieme** sui serramenti (regola dei beni significativi) | 14/12/2026 | Utile solo se capita spesso: il preventivo dividerebbe l'importo tra la parte al 10% e quella al 22% secondo la regola. Da confermare col commercialista prima di farlo. | da decidere |
+| V3 | **Più PC con database online** e funzionamento anche senza connessione | 14/12/2026 | Fattibile: database locale su ogni PC più uno online che si sincronizzano. Il database è già pronto (codice unico e data di modifica su ogni riga). | più avanti |
+| V4 | **Password d'accesso e più aziende** | 14/12/2026 | Da fare insieme alla V3. | più avanti |
+| V6 | **Account e personalizzazione per cliente**: il master (tu) crea i clienti; ogni cliente è moderatore e crea gli utenti per i suoi operai; logo e colori presi dal sito del cliente quando viene aggiunto | 14/12/2026 | Va fatto insieme a V3 e V4 (password, più aziende, database online). I colori dal sito li proporrei in automatico, ma con anteprima e conferma, perché non tutti i colori di un sito sono leggibili su un gestionale. Ruoli: master > moderatore (cliente) > utente (operaio), con permessi per sezione (per esempio l'operaio vede commesse e ore, non il bilancio). | più avanti |
+| V7 | **Impegno anche dai preventivi** | 15/12/2026 | Fatto con l'interruttore per preventivo, come chiesto. | fatto |
+| V8 | **Ordini ai fornitori** dal "da ordinare" | 15/12/2026 | Proposta mia. Oggi c'è l'Excel per fornitore. Il passo dopo è l'ordine registrato (materiale "in arrivo"), che si chiude da solo quando arriva la fattura. | da decidere |
+| V5 | **Storico delle modifiche** (chi ha cambiato cosa e quando) | 14/12/2026 | Fatto nella fase 6. "Chi" arriva con le password (V4). | fatto |
+| V9 | **Ripristina dallo storico** un dato eliminato o modificato per sbaglio | 15/12/2026 | Proposta mia. I valori di prima ci sono già. Va fatto con anteprima e conferma e solo per le righe semplici (commessa, voce del Bilancio, articolo). Per una fattura conviene restare sull'Annulla dell'import. | da decidere |
+| V10 | **Costi straordinari** separati da quelli ordinari (es. un guasto, una multa, un acquisto una tantum) | 15/12/2026 | Ha senso. Oggi si mettono in una categoria (es. "Altre uscite" o una nuova) ma il Riepilogo li somma agli altri. Proposta: spunta "Straordinaria" sulla voce del Bilancio e sulla fattura, e nel Riepilogo il risultato "ordinario" (senza straordinari) accanto a quello totale, più un filtro. Niente categorie doppie. | in attesa del tuo ok |
+| V11 | **Preventivi collegati ad articoli e magazzino** anche quando sono caricati da file | 15/12/2026 | Da vedere con calma, come hai detto. Idea: nell'anteprima del caricamento propongo l'articolo più simile per ogni voce (si può lasciare libera); le voci collegate contano per l'impegno di magazzino e per il margine. | da decidere |
+| V12 | **Valore del magazzino a costo medio ponderato** (trovato nel controllo dei calcoli) | 15/12/2026 | Oggi il magazzino e i costi si valorizzano all'ultimo prezzo d'acquisto (del fornitore preferito). Va bene per i preventivi, ma per il bilancio la legge (art. 2426 c.c.) chiede il costo medio ponderato, FIFO o LIFO. Proposta: scelta del metodo in Impostazioni › Contabilità, con il medio ponderato per l'inventario di fine anno e l'ultimo prezzo per preventivi e commesse. | in attesa del tuo ok |
+
+## Da fare
+
+1. **Costi attivi e passivi** (richiesto il 13/12/2026)
+   - Vista unica di ricavi (attivo) e costi (passivo), con crediti da incassare e debiti da pagare (fornitori, dipendenti, TFR, F24).
+   - Costi e ricavi per commessa: materiali, manodopera, spese imputate e fatturato, con il margine.
+3. **Fatture, prossimi passi**: invio delle fatture di vendita allo SdI (oggi si importano quelle già emesse), lettura di PDF con layout diversi.
+4. **Certificazioni**: archivio dei documenti consegnati al cliente per commessa (DoP, etichette CE, conformità energetica, asseverazioni, verbale di posa, manuale) e certificazioni aziendali con scadenza.
+6. **Clienti e fornitori**: anagrafiche complete (oggi si creano dalle fatture).
+7. **Preventivi come configuratore di prodotti** (richiesto il 15/12/2026)
+   - Prodotti pronti (finestra, porta da definire, altro) dove si inseriscono le misure e le caratteristiche.
+   - Vendita a pacchetto o rivendita: "Finestra X" senza il dettaglio dei materiali.
+   - Accessori opzionali come parte del prodotto (da capire se compaiono nel preventivo).
+   - Il PDF stampa misure e caratteristiche di ogni prodotto.
+8. **Materiali dei lavori e distinta materiali** (richiesto il 15/12/2026)
+   - Gestione dei materiali per lavoro/commessa (previsti, usati, scaricati dal magazzino).
+   - Distinta materiali generata dal prodotto o dal lavoro, quando serve.
+9. **Server di produzione** (richiesto il 15/12/2026): passaggio a Waitress, con ritorno semplice al server attuale.

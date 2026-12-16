@@ -1,0 +1,147 @@
+{% extends "base.html" %}{% block titolo %}{{ a.codice }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('articoli') }}">← Articoli</a></p>
+<h1>{{ a.codice }} <span class="muto">{{ a.descrizione }}</span>{% if not a.attivo %} <span class="etichetta" style="background:#fdecea;color:#8a1c14">disattivato</span>{% endif %}</h1>
+{% if not a.attivo %}<div class="msg avviso" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+  <span>Articolo disattivato: resta nello storico (movimenti, fatture, distinte) ma non si può usare nei nuovi preventivi.</span>
+  <form method="post"><input type="hidden" name="azione" value="riattiva"><button>Riattiva</button></form></div>{% endif %}
+<p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='articoli', riga=a.id) }}">Storico delle modifiche</a></p>
+<div class="griglia">
+  <div class="card kpi"><div class="val">{% if prezzo %}{{ prezzo.prezzo|euro }}<span class="muto">/{{ prezzo.um_prezzo }}</span>{% else %}–{% endif %}</div><div class="lab">Costo d'acquisto{% if prezzo %} · {{ prezzo.fornitore or 'senza fornitore' }} dal {{ prezzo.valido_dal|data }}{% endif %}</div></div>
+  <div class="card kpi"><div class="val">{{ vendita_netto|euro if vendita_netto is not none else '–' }}</div><div class="lab">Vendita netto · lordo {{ vendita_lordo|euro if vendita_lordo is not none else '–' }} (IVA {{ a.iva_pct|num }}%)</div></div>
+  <div class="card kpi"><div class="val">{{ (giac|sum(attribute='q'))|num(3) }} <span class="muto">{{ a.um }}</span></div><div class="lab">Giacenza totale</div></div>
+</div>
+<div class="due">
+<div class="card">
+  <h2>Prezzi per fornitore</h2>
+  <table><thead><tr><th>Fornitore</th><th class="n">Prezzo attuale</th><th>Dal</th><th></th></tr></thead><tbody>
+  {% for p in confronto %}<tr><td>{% if p.fornitore_id %}<a href="{{ url_for('fornitore', fid=p.fornitore_id) }}">{{ p.fornitore }}</a>{% else %}senza fornitore{% endif %}{% if loop.first and confronto|length > 1 %} <span class="etichetta" style="background:#e6f4ea;color:#1e7b45">più conveniente</span>{% endif %}</td>
+    <td class="n">{{ p.prezzo|euro }}/{{ p.um_prezzo }}</td><td>{{ p.valido_dal|data }}</td>
+    <td>{% if p.fornitore_id %}{% if p.fornitore_id == a.fornitore_id %}<span class="etichetta">preferito</span>{% else %}<form method="post" style="display:inline"><input type="hidden" name="azione" value="preferito"><input type="hidden" name="fornitore_id" value="{{ p.fornitore_id }}"><button class="link">usa come preferito</button></form>{% endif %}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muto">Nessun prezzo.</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="muto">Il fornitore preferito è quello usato per valorizzare magazzino e commesse.</p>
+  <h2 style="margin-top:18px">Aggiungi prezzo</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="prezzo">
+    <label>Prezzo €<input name="prezzo" required size="8"></label>
+    <label>per<select name="um_prezzo">{% for u in UM %}<option {{ 'selected' if u==(a.um if a.um!='barre' else 'kg') }}>{{ u }}</option>{% endfor %}</select></label>
+    <label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}" required></label>
+    <label>Fornitore<input name="fornitore" list="lista_fornitori" size="14" value="{{ a.fornitore_pref or '' }}"></label>
+    <button>Salva</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Ricarico di vendita</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="ricarico">
+    <label>Tipo<select name="ricarico_tipo"><option value="">Nessuno</option>{% for k, v in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if k==a.ricarico_tipo }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Valore<input name="valore" size="8" value="{{ a.ricarico_valore if a.ricarico_valore is not none else '' }}"></label>
+    <label>IVA %<input name="iva_pct" size="4" value="{{ a.iva_pct|num }}"></label>
+    <button>Salva</button>
+  </form>
+  <h2 style="margin-top:18px">Dati articolo</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="anagrafica">
+    <label>Descrizione<input name="descrizione" value="{{ a.descrizione or '' }}" size="28"></label>
+    <label>Famiglia<select name="famiglia">{% for f in FAMIGLIE %}<option {{ 'selected' if f==a.famiglia }}>{{ f }}</option>{% endfor %}</select></label>
+    <label>Gruppo<input name="gruppo" list="lista_gruppi" value="{{ a.gruppo or '' }}" size="16"></label>
+    <label>Unità<select name="um">{% for u in UM %}<option {{ 'selected' if u==a.um }}>{{ u }}</option>{% endfor %}</select></label>
+    <label>Fornitore preferito<input name="fornitore" list="lista_fornitori" value="{{ a.fornitore_pref or '' }}" size="16"></label>
+    <button>Salva</button>
+  </form>
+  <p class="muto">Sistema: {{ a.sistema or '–' }} {{ a.serie or '' }}{% if a.lunghezza_barra_m %} · barra {{ a.lunghezza_barra_m|num }} m · {{ a.peso_kg_m|num(3) }} kg/m{% endif %}</p>
+</div>
+</div>
+<div class="due">
+<div class="card" id="storico">
+  <div style="display:flex;align-items:center;justify-content:space-between"><h2>Storico prezzi</h2>
+    {% if storico %}<button type="button" class="link sp-penna" title="Modifica lo storico" onclick="document.getElementById('storico').classList.toggle('in-modifica')" style="font-size:18px;text-decoration:none">✎</button>{% endif %}</div>
+  {% if fornitore_libero %}<div class="msg avviso" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <span><b>{{ fornitore_libero.nome }}</b> non ha più prezzi né fatture.</span>
+    <form method="post" style="display:flex;gap:8px"><input type="hidden" name="azione" value="elimina_fornitore"><input type="hidden" name="fornitore_id" value="{{ fornitore_libero.id }}">
+      <button onclick="return confirm('Eliminare il fornitore {{ fornitore_libero.nome }}?')">Elimina fornitore</button>
+      <a class="bottone secondario" href="{{ url_for('articolo', aid=a.id) }}#storico">Tienilo</a></form></div>{% endif %}
+  <form method="post" class="sp-form"><input type="hidden" name="azione" value="storico_prezzi">
+  <table><thead><tr><th class="sp-m" style="width:28px"></th><th>Valido dal</th><th class="n">Prezzo</th><th>UM</th><th>Fornitore</th><th>Origine</th></tr></thead><tbody>
+  {% for p in storico|reverse %}<tr>
+    <td class="sp-m">{% if p.fattura_id %}<span class="suggerimento" data-tip="Viene dalla fattura {{ p.fattura_numero }}: si corregge dalla fattura">🔒</span>
+      {% else %}<button class="sp-x" name="elimina_prezzo" value="{{ p.id }}" title="Togli dallo storico" onclick="return confirm('Togliere questo prezzo dallo storico?')">−</button><input type="hidden" name="pid" value="{{ p.id }}" disabled>{% endif %}</td>
+    {% if p.fattura_id %}
+    <td>{{ p.valido_dal|data }}</td><td class="n">{{ p.prezzo|euro }}</td><td>{{ p.um_prezzo }}</td><td>{{ p.fornitore or '–' }}</td>
+    {% else %}
+    <td><span class="sp-v">{{ p.valido_dal|data }}</span><input class="sp-e" type="date" name="dal_{{ p.id }}" value="{{ p.valido_dal }}" disabled></td>
+    <td class="n"><span class="sp-v">{{ p.prezzo|euro }}</span><input class="sp-e" name="prezzo_{{ p.id }}" value="{{ ('%g'|format(p.prezzo))|replace('.', ',') }}" size="7" inputmode="decimal" style="text-align:right" disabled></td>
+    <td><span class="sp-v">{{ p.um_prezzo }}</span><select class="sp-e" name="um_{{ p.id }}" disabled>{% for u in (UM if p.um_prezzo in UM else UM + [p.um_prezzo]) %}<option {{ 'selected' if u == p.um_prezzo }}>{{ u }}</option>{% endfor %}</select></td>
+    <td><span class="sp-v">{{ p.fornitore or '–' }}</span><input class="sp-e" name="forn_{{ p.id }}" value="{{ p.fornitore or '' }}" list="lista_fornitori" size="12" disabled></td>
+    {% endif %}
+    <td class="muto">{% if p.fattura_id %}<a class="muto" href="{{ url_for('fattura', fid=p.fattura_id) }}">fattura {{ p.fattura_numero }}</a>{% else %}{{ p.file_nome or 'a mano' }}{% endif %}</td></tr>
+  {% else %}<tr><td></td><td colspan="5" class="muto">Nessun prezzo.</td></tr>{% endfor %}
+  </tbody></table>
+  <div class="sp-piede" style="gap:8px;margin-top:10px"><button>Salva</button>
+    <button type="button" class="secondario" onclick="document.getElementById('storico').classList.remove('in-modifica')">Annulla</button></div>
+  </form>
+  <style>
+    #storico .sp-m, #storico .sp-e, #storico .sp-piede { display:none; }
+    #storico.in-modifica .sp-m { display:table-cell; } #storico.in-modifica .sp-e { display:inline-block; padding:3px 6px; font-size:13px; }
+    #storico.in-modifica .sp-v { display:none; } #storico.in-modifica .sp-piede { display:flex; }
+    #storico.in-modifica .sp-penna { color:var(--blu); background:#eef4fb; border-radius:6px; }
+    .sp-x { width:22px; height:22px; border-radius:50%; border:0; background:var(--rosso); color:#fff; font-weight:700; line-height:20px; padding:0; cursor:pointer; }
+  </style>
+  <script>
+  (function () {
+    const box = document.getElementById('storico');
+    const sync = () => box.querySelectorAll('.sp-e, input[name=pid]').forEach(x => x.disabled = !box.classList.contains('in-modifica'));
+    new MutationObserver(sync).observe(box, {attributes: true, attributeFilter: ['class']});
+    {% if modifica and storico %}box.classList.add('in-modifica');{% endif %} sync();
+  })();
+  </script>
+</div>
+<div class="card">
+  <h2>Giacenza per magazzino</h2>
+  <table><tbody>{% for r in giac %}<tr><td>{{ r.magazzino }}</td><td class="n">{{ r.q|num(3) }} {{ a.um }}</td></tr>{% else %}<tr><td class="muto">Nessun movimento.</td></tr>{% endfor %}</tbody></table>
+  {% if disp %}<p style="margin:10px 0 0">Impegnato <b>{{ disp.impegnato|num(3) }}</b> · disponibile <b class="{{ 'neg' if disp.disponibile < 0 }}">{{ disp.disponibile|num(3) }}</b> {{ a.um }}{% if disp.da_ordinare > 0 %} · <span class="neg">da ordinare {{ disp.da_ordinare|num(3) }}</span>{% endif %}</p>{% endif %}
+  <form class="riga" method="post" style="margin-top:10px">
+    <input type="hidden" name="azione" value="scorta">
+    <label>Scorta minima ({{ a.um }})<input name="scorta_minima" value="{{ ('%g'|format(a.scorta_minima))|replace('.', ',') if a.scorta_minima else '' }}" inputmode="decimal" size="8" placeholder="nessuna"></label>
+    <button class="secondario">Salva scorta</button>
+  </form>
+  <p class="muto" style="font-size:13px;margin-top:4px">Sotto questa quantità disponibile l'articolo finisce tra quelli da ordinare e te lo segnalo nei preventivi.</p>
+  <h2 style="margin-top:18px">Ultimi movimenti</h2>
+  <table><thead><tr><th>Data</th><th>Tipo</th><th>Magazzino</th><th class="n">Quantità</th><th>Commessa</th></tr></thead><tbody>
+  {% for mv in movimenti %}<tr><td>{{ mv.data|data }}</td><td>{{ mv.tipo }}</td><td>{{ mv.magazzino }}</td><td class="n {{ 'neg' if mv.quantita<0 }}">{{ mv.quantita|num(3) }}</td><td>{{ mv.commessa or '' }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+</div>
+{% if a.attivo %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <div><h2 style="margin:0">Non lo usi più?</h2>
+      <p class="muto" style="margin:4px 0 0;font-size:13px">{% if dipendenze %}È usato altrove, quindi si può solo disattivare: resta nello storico ma sparisce dagli articoli e dai nuovi preventivi.{% else %}Non è usato da nessuna parte: si può eliminare.{% endif %}</p></div>
+    <button type="button" class="secondario" onclick="document.getElementById('dlg-elimina').showModal()">{{ 'Disattiva…' if dipendenze else 'Elimina…' }}</button>
+  </div>
+</div>
+<dialog id="dlg-elimina" style="border:0;border-radius:12px;padding:22px;max-width:520px;width:92%">
+  <form method="post">
+  {% if dipendenze %}
+    <h2 style="margin-top:0">Disattivare {{ a.codice }}?</h2>
+    <p>Non si può eliminare perché è usato in:</p>
+    <ul>{% for d in dipendenze %}<li>{{ d.n }} {{ d.cosa }}</li>{% endfor %}</ul>
+    <p class="muto">Disattivato resta nello storico, non compare più tra gli articoli né nei nuovi preventivi. Se arriva di nuovo in una fattura te lo segnalo e puoi riattivarlo. Puoi riattivarlo anche da qui quando vuoi.</p>
+    <input type="hidden" name="azione" value="disattiva">
+  {% else %}
+    <h2 style="margin-top:0">Eliminare {{ a.codice }}?</h2>
+    <p>Non è usato in movimenti, fatture, distinte o preventivi.{% if n_prezzi %} Con l'articolo si eliminano anche i suoi {{ n_prezzi }} prezzi in storico.{% endif %}</p>
+    <p class="muto">L'eliminazione resta nello Storico delle modifiche.</p>
+    <input type="hidden" name="azione" value="elimina">
+  {% endif %}
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+      <button style="{{ '' if dipendenze else 'background:#c0392b' }}">{{ 'Disattiva' if dipendenze else 'Elimina' }}</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+<datalist id="lista_gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
+<datalist id="lista_fornitori">{% for f in fornitori %}<option value="{{ f.nome }}">{% endfor %}</datalist>
+{% endblock %}

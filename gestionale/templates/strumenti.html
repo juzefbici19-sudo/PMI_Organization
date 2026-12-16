@@ -1,0 +1,225 @@
+{% extends "base.html" %}{% block titolo %}Impostazioni{% endblock %}
+{% block corpo %}
+<h1>Impostazioni</h1>
+<div class="impostazioni">
+<div style="align-self:start">
+<div class="card menu-lat" style="padding:10px">
+  {% for k, (gruppo, titolo) in SEZIONI.items() %}{% if loop.first or gruppo != loop.previtem[1][0] %}<div class="muto voce-gruppo">{{ gruppo }}</div>{% endif %}
+  {% if k == 'categorie' %}<a href="{{ url_for('bilancio_categorie') }}" title="Si apre nel Bilancio">{{ titolo }} <span class="muto">↗</span></a>
+  {% else %}<a href="{{ url_for('strumenti', sezione=k) }}" class="{{ 'attivo' if sezione == k }}">{{ titolo }}</a>{% endif %}{% endfor %}
+</div>
+<div class="firma-bci">
+  <img src="{{ url_for('static', filename='logo_bci_pmi_scuro.png') }}" alt="BCI PMI">
+  <div>versione {{ VERSIONE }}</div>
+  <a href="#" data-apri="contatti">Contattaci · segnala un problema</a>
+</div>
+</div>
+<div>
+{% if sezione == 'ditta' %}
+<div class="card">
+  <h2>Dati della ditta</h2>
+  <p class="muto">Servono a capire da sola se una fattura importata è d'acquisto (tu sei il cliente) o di vendita (tu sei il fornitore). Si compilano da soli alla prima fattura salvata.</p>
+  <form method="post" action="{{ url_for('fatture_ditta') }}" enctype="multipart/form-data">
+    <input type="hidden" name="torna" value="{{ url_for('strumenti', sezione='ditta') }}">
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+      <div style="background:#1f4e79;padding:12px 18px;border-radius:8px"><div style="display:flex;align-items:center;gap:10px">{% if MARCHIO.logo or not MARCHIO.nome %}<img src="{{ url_for('logo') }}" alt="Logo attuale" style="height:30px;display:block">{% else %}<span style="color:#fff;font-weight:700;font-size:18px;line-height:30px">{{ MARCHIO.nome }}</span>{% endif %}</div></div>
+      <label style="flex:1;min-width:240px">Logo nella barra in alto (PNG o JPG su sfondo chiaro)<input type="file" name="logo" accept="image/png,image/jpeg"></label>
+      {% if logo_personale %}<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="logo_predefinito" value="1" style="width:auto"> torna al logo predefinito</label>{% endif %}
+    </div>
+    <p class="muto" style="margin-top:-4px;font-size:13px">Il gestionale ritaglia i margini, toglie lo sfondo e schiarisce le parti scure, così il logo si legge sulla barra blu. Se non carichi un logo, in alto compare il "Nome nella barra"; senza né logo né nome resta il marchio BCI PMI.</p>
+    {% for k, etichetta, valore in ditta %}<p><label>{{ etichetta }}<input name="{{ k }}" value="{{ valore }}"></label></p>{% endfor %}
+    <button>Salva</button>
+  </form>
+</div>
+{% elif sezione == 'gruppi' %}
+<div class="card">
+  <h2>Gruppi di lavoro</h2>
+  <p class="muto">Ogni ricavo e ogni costo appartiene a un gruppo di lavoro, così vedi il margine di ognuno in <a href="{{ url_for('bilancio_gruppi') }}">Bilancio → Margini per gruppo</a>. Puoi aggiungere sottogruppi (es. Serramenti › PVC). Un gruppo usato non si cancella: si disattiva.</p>
+  <table><thead><tr><th>Nome</th><th>Sottogruppo di</th><th>Attivo</th><th class="n">Voci collegate</th><th></th></tr></thead><tbody>
+  {% for g in tutti_gruppi %}{% set fid = 'gr' ~ g.id %}<tr style="{{ 'opacity:.5' if not g.attivo }}">
+    <td>{{ '   › ' if g.livello }}<input form="{{ fid }}" name="nome" value="{{ g.nome }}" size="26"></td>
+    <td>{% if g.generale %}<span class="muto">gruppo dei costi generali</span><input type="hidden" form="{{ fid }}" name="padre_id" value="">{% else %}<select form="{{ fid }}" name="padre_id"><option value="">– (gruppo principale)</option>{% for p in tutti_gruppi if p.livello == 0 and p.id != g.id %}<option value="{{ p.id }}" {{ 'selected' if p.id == g.padre_id }}>{{ p.nome }}</option>{% endfor %}</select>{% endif %}</td>
+    <td><select form="{{ fid }}" name="attivo"><option value="1">sì</option><option value="0" {{ 'selected' if not g.attivo }}>no</option></select></td>
+    <td class="n">{{ uso_gruppi.get(g.id, 0) }}</td>
+    <td><form id="{{ fid }}" method="post" action="{{ url_for('impostazioni_gruppi') }}"><input type="hidden" name="id" value="{{ g.id }}"><button class="link">salva</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  <h2 style="margin-top:18px">Nuovo gruppo o sottogruppo</h2>
+  <form class="riga" method="post" action="{{ url_for('impostazioni_gruppi') }}">
+    <label>Nome<input name="nome" required placeholder="es. Serramenti PVC"></label>
+    <label>Sottogruppo di<select name="padre_id"><option value="">– (gruppo principale)</option>{% for p in tutti_gruppi if p.livello == 0 %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
+    <button>Aggiungi</button>
+  </form>
+</div>
+{% elif sezione == 'iva' %}
+<div class="card">
+  <h2>Aliquote IVA</h2>
+  <p class="muto">Sono le aliquote che scegli nei preventivi, ognuna con quando si applica. Le regole cambiano negli anni: per una regola nuova non modificare quella vecchia, aggiungine una con la sua data di inizio e metti la data di fine su quella superata. I preventivi già fatti tengono la loro percentuale. Il gestionale non decide da solo: la scelta resta tua, meglio se confermata dal commercialista.</p>
+  <table><thead><tr><th class="n">%</th><th>Descrizione e quando si applica</th><th>Valida dal</th><th>al</th><th>Attiva</th><th class="n">Preventivi</th><th></th></tr></thead><tbody>
+  {% for a in aliquote_iva %}{% set fid = 'iva' ~ a.id %}<tr style="{{ 'opacity:.5' if not a.attiva }}">
+    <td><input form="{{ fid }}" name="pct" value="{{ a.pct|num(0) if a.pct == a.pct|int else a.pct|num(2) }}" style="width:58px;text-align:right"></td>
+    <td style="min-width:440px;width:55%"><input form="{{ fid }}" name="descrizione" value="{{ a.descrizione }}" style="margin-bottom:4px;width:100%;box-sizing:border-box"><textarea form="{{ fid }}" name="condizione" rows="3" style="font-size:13px;width:100%;box-sizing:border-box">{{ a.condizione or '' }}</textarea></td>
+    <td><input form="{{ fid }}" type="date" name="valida_dal" value="{{ a.valida_dal or '' }}"></td>
+    <td><input form="{{ fid }}" type="date" name="valida_al" value="{{ a.valida_al or '' }}"></td>
+    <td><select form="{{ fid }}" name="attiva"><option value="1">sì</option><option value="0" {{ 'selected' if not a.attiva }}>no</option></select></td>
+    <td class="n">{{ uso_aliquote.get(a.id, 0) }}</td>
+    <td><form id="{{ fid }}" method="post" action="{{ url_for('impostazioni_iva') }}"><input type="hidden" name="id" value="{{ a.id }}"><input type="hidden" name="ordine" value="{{ a.ordine }}"><button class="link">salva</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  <h2 style="margin-top:18px">Nuova aliquota</h2>
+  <form method="post" action="{{ url_for('impostazioni_iva') }}">
+    <div class="riga" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label>%<input name="pct" required inputmode="decimal" style="width:70px"></label>
+      <label style="flex:1;min-width:220px">Descrizione<input name="descrizione" required placeholder="es. Ridotta 4% per Legge 104 (dal 2027)"></label>
+      <label>Valida dal<input type="date" name="valida_dal"></label>
+      <label>al<input type="date" name="valida_al"></label>
+    </div>
+    <p><label>Quando si applica<textarea name="condizione" rows="2" placeholder="es. documentazione richiesta, tipo di immobile, norma di riferimento"></textarea></label></p>
+    <input type="hidden" name="ordine" value="{{ (aliquote_iva|map(attribute='ordine')|max or 0) + 1 if aliquote_iva else 1 }}">
+    <button>Aggiungi</button>
+  </form>
+</div>
+{% elif sezione == 'storico' %}
+<div class="card">
+  <h2>Storico delle modifiche</h2>
+  <p class="muto">Ogni inserimento, modifica ed eliminazione di commesse, preventivi, fatture, voci del Bilancio, magazzino, articoli, anagrafiche e impostazioni, con i valori di prima e di dopo. Si registra da solo, anche durante gli import.</p>
+  <form class="riga" method="get" data-auto>
+    {% if riga %}<input type="hidden" name="riga" value="{{ riga }}">{% endif %}
+    <label>Cosa<select name="tabella"><option value="">Tutto</option>{% for k, v in TABELLE_STORICO.items() %}<option value="{{ k }}" {{ 'selected' if fs.tabella==k }}>{{ v[0] }}</option>{% endfor %}</select></label>
+    <label>Azione<select name="azione"><option value="">Tutte</option>{% for k, v in AZIONI_STORICO.items() %}<option value="{{ k }}" {{ 'selected' if fs.azione==k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Cerca<input name="q" value="{{ fs.q }}" placeholder="numero, nome, importo..."></label>
+    <label>Chi<select name="chi"><option value="">Tutti</option>{% for d in dispositivi %}<option {{ 'selected' if fs.chi==d }}>{{ d }}</option>{% endfor %}</select></label>
+    <label>Dal<input type="date" name="dal" value="{{ fs.dal }}"></label>
+    <label>Al<input type="date" name="al" value="{{ fs.al }}"></label>
+    <button class="applica">Mostra</button>
+    <span class="filtri-azioni"></span>
+    {% if riga %}<a class="link-reset" href="{{ url_for('strumenti', sezione='storico') }}">Mostra tutto lo storico</a>{% endif %}
+  </form>
+  <div data-zona="storico">
+  <style>
+    .ev { border-bottom:1px solid var(--bordo); padding:9px 0; } .ev .testa { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+    .ev .az { font-size:12px; padding:1px 8px; border-radius:10px; } .az.I { background:#e6f4ea; color:#1e6b34; } .az.U { background:#e8f0fe; color:#1f4e79; } .az.D { background:#fdecea; color:#8a1c14; }
+    .ev table { margin-top:4px; font-size:13px; width:auto; } .ev td { padding:2px 10px 2px 0; border:0; } .ev .prima { color:#8a1c14; text-decoration:line-through; } .ev .dopo { color:#1e6b34; }
+  </style>
+  {% if riga and eventi %}<p class="msg ok">Storico di: {{ eventi[0].cosa }} {{ eventi[-1].etichetta }}</p>{% endif %}
+  {% for e in eventi %}<div class="ev">
+    <div class="testa"><span class="muto" style="min-width:130px">{{ e.il[8:10] }}/{{ e.il[5:7] }}/{{ e.il[:4] }} {{ e.il[11:16] }}</span>
+      <span class="az {{ e.codice_azione }}">{{ e.azione }}</span>
+      <b>{{ e.cosa }}</b>
+      {% if e.link %}<a href="{{ url_for(e.link[0], **{e.link[1]: e.riga_id}) }}">{{ e.etichetta }}</a>{% else %}<span>{{ e.etichetta }}</span>{% endif %}
+      <span class="muto" style="margin-left:auto;font-size:13px" title="Chi ha fatto la modifica">{% if e.utente or e.dispositivo %}👤 {{ e.utente ~ ' · ' if e.utente }}{{ e.dispositivo or '' }}{% else %}chi: non registrato{% endif %}</span></div>
+    {% if e.codice_azione == 'U' %}<table>{% for campo, prima, dopo in e.diff %}<tr><td class="muto">{{ campo }}</td><td class="prima">{{ prima }}</td><td>→</td><td class="dopo">{{ dopo }}</td></tr>{% endfor %}</table>
+    {% elif e.diff %}<details><summary class="muto" style="font-size:13px">Dati {{ 'inseriti' if e.codice_azione == 'I' else 'eliminati' }}</summary><table>{% for campo, prima, dopo in e.diff %}<tr><td class="muto">{{ campo }}</td><td>{{ dopo or prima }}</td></tr>{% endfor %}</table></details>{% endif %}
+  </div>{% else %}<p class="muto">Nessuna modifica con questi filtri.</p>{% endfor %}
+  {% if eventi|length >= 200 %}<p class="muto">Mostro le ultime 200: usa i filtri per cercare le precedenti.</p>{% endif %}
+  </div>
+  <p class="muto" style="font-size:13px;margin-top:10px">{{ n_storico }} eventi registrati, conservati senza limite di tempo. "Chi" è il nome del PC, oppure tipo e indirizzo del telefono o PC collegato dalla rete; il nome dell'utente si aggiungerà con gli accessi con password.</p>
+</div>
+{% elif sezione == 'rete' %}
+<div class="card" id="rete">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <h2 style="margin:0">Accesso da telefono e altri PC</h2>
+    <form method="post" action="{{ url_for('impostazioni_sistema') }}">
+      {% if RETE.acceso %}<button name="rete" value="spegni" class="secondario">Spegni</button>{% else %}<button name="rete" value="accendi">Accendi</button>{% endif %}</form>
+  </div>
+  {% if RETE.acceso %}
+  <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin-top:12px">
+    {% if RETE.qr %}<div style="width:150px">{{ RETE.qr|safe }}</div>{% endif %}
+    <div>
+      {% if RETE.link %}<div class="muto">Dal telefono o da un altro PC, collegato allo stesso Wi-Fi:</div>
+      <div style="font-size:22px;font-weight:600;margin:4px 0 10px"><code>{{ RETE.link }}</code></div>{% else %}<div class="msg avviso">Questo PC non risulta collegato a una rete.</div>{% endif %}
+      {% if RETE.senza_pin %}
+      <div style="display:flex;gap:12px;align-items:center"><span class="etichetta" style="background:#fff4e0;color:#8a6100">Senza PIN · modalità sviluppo</span>
+        <form method="post" action="{{ url_for('impostazioni_sistema') }}"><button name="rete" value="con_pin" class="link">chiedi il PIN</button></form></div>
+      {% else %}
+      <div class="muto">PIN da inserire la prima volta</div>
+      <div style="display:flex;gap:12px;align-items:center"><span style="font-size:26px;letter-spacing:6px;font-weight:700">{{ RETE.pin }}</span>
+        <form method="post" action="{{ url_for('impostazioni_sistema') }}" style="display:flex;gap:12px"><button name="rete" value="pin" class="link" onclick="return confirm('Creare un nuovo PIN? Chi è già collegato dovrà inserirlo di nuovo.')">cambia PIN</button>
+          <button name="rete" value="senza_pin" class="link" onclick="return confirm('Togliere il PIN? Chiunque sia sullo stesso Wi-Fi potrà aprire il gestionale.')">togli il PIN</button></form></div>
+      {% endif %}
+      {% if not RETE.in_ascolto %}<div class="msg avviso" style="margin-top:10px">Chiudi la finestra nera del gestionale e riaprilo per attivarlo.</div>{% endif %}
+    </div>
+  </div>
+  <p class="muto" style="font-size:13px;margin:12px 0 0">Se Windows chiede il permesso per il firewall, scegli "Consenti" sulle reti private.</p>
+  {% else %}
+  <p class="muto" style="margin:8px 0 0">Spento: il gestionale si apre solo da questo PC.</p>
+  {% endif %}
+</div>
+{% elif sezione == 'sistema' %}
+<div class="card">
+  <h2>Cartelle del gestionale</h2>
+  <p class="muto">Tutto sta dentro la cartella del programma: per spostarlo su un altro PC basta copiarla intera.</p>
+  <table><tbody>
+    {% for nome, percorso, nota in cartelle %}<tr><td style="width:220px"><b>{{ nome }}</b></td><td><code>{{ percorso }}</code></td><td class="muto">{{ nota }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="card">
+  <h2>Assistenza</h2>
+  <p class="muto">Dove arrivano le richieste del pulsante "?" in basso a sinistra. Le segnalazioni vengono comunque salvate in <code>dati\segnalazioni</code>.</p>
+  <form method="post" action="{{ url_for('impostazioni_sistema') }}" class="riga" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <label style="flex:1;min-width:220px">Email dell'assistenza<input name="assistenza_email" type="email" value="{{ ASSISTENZA.email }}"></label>
+    <label>Telefono<input name="assistenza_telefono" value="{{ ASSISTENZA.telefono }}"></label>
+    <button>Salva</button>
+  </form>
+</div>
+{% elif sezione == 'file' %}
+<div class="card">
+  <h2>Importa file</h2>
+  <p class="muto">Distinte materiale (PDF), listini prezzi e conteggi di inventario (Excel o CSV). Le fatture si importano dalla pagina <a href="{{ url_for('fatture') }}">Fatture</a>.</p>
+  <a class="bottone" href="{{ url_for('importa') }}">Vai a Importa file</a>
+</div>
+{% else %}
+<div class="card">
+  <h2>Copie di sicurezza automatiche</h2>
+  <p class="muto">All'avvio, una volta al giorno, il gestionale salva una copia del database in <code>dati\copie_sicurezza</code>. Le più vecchie si cancellano da sole.</p>
+  <form class="riga" method="post" action="{{ url_for('impostazioni_sistema') }}">
+    <label>Quante copie tenere<input name="copie_automatiche" value="{{ n_copie }}" inputmode="numeric" style="width:90px"></label>
+    <button>Salva</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Copie di sicurezza</h2>
+  <p class="muto">Create in automatico prima di ogni importazione.{% if percorso_db %} Il database in uso è <code>{{ percorso_db }}</code>.{% endif %} Per tornare a una copia premi Ripristina: prima vedi cosa cambia e scegli cosa tenere.</p>
+  <table><thead><tr><th>File</th><th>Creata il</th><th class="n">Dimensione</th><th></th></tr></thead><tbody>
+  {% for c in copie %}<tr><td>{{ c.nome }}</td><td>{{ c.data.strftime('%d/%m/%Y %H:%M') }}</td><td class="n">{{ (c.dimensione / 1024)|num(0) }} KB</td><td style="white-space:nowrap"><form method="post" action="{{ url_for('strumenti_copia_ripristina', nome=c.nome) }}" style="display:inline"><button class="link">ripristina</button></form> · <a href="{{ url_for('strumenti_copia', nome=c.nome) }}">scarica</a></td></tr>
+  {% else %}<tr><td colspan="4" class="muto">Nessuna copia per ora.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<h2 style="margin:6px 0 12px;font-size:19px">Condividi o sposta il database</h2>
+<div class="due">
+<div class="card">
+  <h2>Esporta</h2>
+  <p class="muto">Crea una copia completa di tutti i dati del gestionale: articoli, prezzi, magazzino, commesse, fatture, Bilancio e dipendenti. Puoi tenerla come backup o mandarla a un altro PC.</p>
+  <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" id="con_file"> Includi anche i file originali caricati (PDF e XML delle fatture, distinte): crea uno ZIP, che importato su un altro PC rimette a posto anche quei file.</label></p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <a class="bottone" id="scarica" href="{{ url_for('strumenti_esporta') }}">Scarica il file</a>
+    <form method="post" action="{{ url_for('strumenti_condividi') }}" style="display:inline"><input type="hidden" name="con_file" id="con_file_c" value="">
+      <button class="secondario">Prepara per WhatsApp / email</button></form>
+  </div>
+  <p class="muto" style="margin-bottom:0">Con <b>Prepara per WhatsApp / email</b> il file viene salvato nella cartella <code>output\da_condividere</code> del gestionale e la cartella si apre da sola: trascina il file nella chat di WhatsApp o allegalo alla email.</p>
+  <div class="msg avviso" style="margin:12px 0 0">Il file contiene dati riservati, come stipendi, fatture e prezzi. Mandalo solo a persone di fiducia.</div>
+</div>
+<div class="card">
+  <h2>Importa</h2>
+  <p class="muto">Carica un database esportato da questo gestionale (file <b>.db</b> o <b>.zip</b>). Prima di sostituire i dati vedi il confronto con quelli attuali e devi confermare. Quelli attuali vengono salvati in una copia di sicurezza.</p>
+  <form method="post" action="{{ url_for('strumenti_importa') }}" enctype="multipart/form-data" class="riga">
+    <label>File<input type="file" name="file" accept=".db,.sqlite,.zip" required></label>
+    <button>Controlla il file</button>
+  </form>
+</div>
+</div>
+<div class="card">
+  <h2>Cosa c'è nel database adesso</h2>
+  <table>{% for c in rie.conteggi if c.n %}<tr><td>{{ c.etichetta }}</td><td class="n">{{ c.n }}</td></tr>{% else %}<tr><td class="muto">Il database è vuoto.</td></tr>{% endfor %}</table>
+  {% if rie.ultimo %}<p class="muto" style="margin-bottom:0">Ultima modifica registrata: {{ rie.ultimo|data }}</p>{% endif %}
+</div>
+
+{% endif %}
+</div>
+</div>
+{% if sezione == 'backup' %}<script>
+(function(){
+  var base = "{{ url_for('strumenti_esporta') }}", cf = document.getElementById('con_file');
+  cf.onchange = function(){ document.getElementById('scarica').href = base + (cf.checked ? '?con_file=1' : '');
+                            document.getElementById('con_file_c').value = cf.checked ? '1' : ''; };
+})();
+</script>{% endif %}
+{% endblock %}

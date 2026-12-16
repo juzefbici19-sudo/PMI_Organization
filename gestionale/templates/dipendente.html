@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block titolo %}{{ d.nome }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('dipendenti') }}">← Dipendenti</a></p>
+<h1>{{ d.nome }} <span class="muto">{{ d.mansione or '' }}</span></h1>
+<div class="griglia">
+  <div class="card kpi"><div class="val">{{ tfr|euro }}</div><div class="lab">TFR maturato</div></div>
+  <div class="card kpi"><div class="val">{{ costo_orario|euro }}</div><div class="lab">Costo azienda per ora</div></div>
+  <div class="card kpi"><div class="val">{{ costo_tot|euro }}</div><div class="lab">Costo azienda totale registrato</div></div>
+</div>
+<div class="card">
+  <h2>Buste paga</h2>
+  <table><thead><tr><th>Mese</th><th class="n">Lordo</th><th class="n">Netto</th><th class="n">INPS dip.</th><th class="n">INPS ditta</th><th class="n">IRPEF</th><th class="n">INAIL</th><th class="n">TFR</th><th class="n">Ore</th><th class="n">Costo azienda</th><th></th></tr></thead><tbody>
+  {% for x in buste %}<tr><td>{{ MESI[x.mese] }} {{ x.anno }}</td><td class="n">{{ x.lordo|euro }}</td><td class="n">{{ x.netto|euro }}</td><td class="n">{{ x.inps_dip|euro }}</td><td class="n">{{ x.inps_ditta|euro }}</td><td class="n">{{ x.irpef|euro }}</td><td class="n">{{ x.inail|euro }}</td><td class="n">{{ x.tfr|euro }}</td><td class="n">{{ x.ore_lavorate|num }}</td><td class="n"><b>{{ costo_az(x)|euro }}</b></td>
+    <td><a href="{{ url_for('busta', did=d.id, anno=x.anno, mese=x.mese) }}">modifica</a></td></tr>
+  {% else %}<tr><td colspan="11" class="muto">Nessuna busta. Usa "Prepara buste" nella pagina Dipendenti.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="due">
+<div class="card">
+  <h2>Ore sulle commesse</h2>
+  {% if commesse %}
+  <form class="riga" method="post">
+    <input type="hidden" name="azione" value="ore">
+    <label>Commessa<select name="commessa_id">{% for co in commesse %}<option value="{{ co.id }}">{{ co.numero }}</option>{% endfor %}</select></label>
+    <label>Data<input type="date" name="data" value="{{ oggi }}" required></label>
+    <label>Ore<input name="ore" size="4" required></label>
+    <label>Lavoro<input name="descrizione" size="16" placeholder="es. Posa"></label>
+    <button>Aggiungi</button>
+  </form>
+  {% else %}<p class="muto">Nessuna commessa: importa prima una distinta.</p>{% endif %}
+  <table style="margin-top:12px"><tbody>
+  {% for o in ore %}<tr><td>{{ o.data|data }}</td><td>{{ o.commessa }}</td><td>{{ o.descrizione or '' }}</td><td class="n">{{ o.ore|num }} h</td>
+    <td><form method="post"><input type="hidden" name="azione" value="elimina_ore"><input type="hidden" name="id" value="{{ o.id }}"><button class="link neg">elimina</button></form></td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="card">
+  <h2>Dati del dipendente</h2>
+  <form method="post" class="riga">
+    <label>Nome<input name="nome" value="{{ d.nome }}" required></label>
+    <label>Mansione<input name="mansione" value="{{ d.mansione or '' }}"></label>
+    <label>Contratto<input name="tipo_contratto" value="{{ d.tipo_contratto or '' }}"></label>
+    <label>Assunto il<input type="date" name="data_assunzione" value="{{ d.data_assunzione or '' }}"></label>
+    <label>Cessato il<input type="date" name="data_cessazione" value="{{ d.data_cessazione or '' }}"></label>
+    <label>Lordo mensile €<input name="lordo_mensile" value="{{ d.lordo_mensile }}" size="8"></label>
+    <label>Netto mensile €<input name="netto_mensile" value="{{ d.netto_mensile }}" size="8"></label>
+    <label>Mensilità<input name="mensilita" value="{{ d.mensilita }}" size="3"></label>
+    <label>Ore settimanali<input name="ore_settimanali" value="{{ d.ore_settimanali }}" size="4"></label>
+    <label>INPS dipendente %<input name="inps_dip_pct" value="{{ d.inps_dip_pct }}" size="5"></label>
+    <label>INPS ditta %<input name="inps_ditta_pct" value="{{ d.inps_ditta_pct }}" size="5"></label>
+    <label>INAIL %<input name="inail_pct" value="{{ d.inail_pct }}" size="5"></label>
+    <label>Stipendio pagato il giorno<input name="giorno_pagamento" value="{{ d.giorno_pagamento }}" size="3"></label>
+    <label>Stato<select name="attivo"><option value="1" {{ 'selected' if d.attivo }}>Attivo</option><option value="0" {{ 'selected' if not d.attivo }}>Non più in forza</option></select></label>
+    <label style="flex-basis:100%">Note<input name="note" value="{{ d.note or '' }}"></label>
+    <button>Salva</button>
+  </form>
+  <p class="muto">Le percentuali sono indicative e servono solo a precompilare la busta: i valori giusti sono quelli del cedolino del consulente del lavoro.</p>
+</div>
+</div>
+{% endblock %}

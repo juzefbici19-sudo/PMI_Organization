@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>{{ TIPI_DOC.get(fa.tipo_documento, 'Fattura') }} {{ fa.numero }}</title>
+<style>
+  body { font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:#1f2a33; background:#eef1f4; margin:0; padding:18px; }
+  .foglio { background:#fff; max-width:820px; margin:0 auto; padding:28px 32px; box-shadow:0 1px 4px rgba(0,0,0,.12); border-radius:4px; }
+  h1 { font-size:20px; margin:0 0 4px; } .muto { color:#6b7680; }
+  .parti { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:18px 0; }
+  .parti div { border:1px solid #dde3e8; border-radius:6px; padding:10px 12px; }
+  .parti b.t { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#6b7680; margin-bottom:4px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; } th, td { padding:6px 8px; border-bottom:1px solid #e6eaee; text-align:left; vertical-align:top; }
+  th { font-size:12px; color:#6b7680; font-weight:600; } .n { text-align:right; white-space:nowrap; }
+  .tot { margin-left:auto; width:300px; margin-top:12px; } .tot td { border:0; padding:3px 8px; } .tot tr.g td { font-weight:700; font-size:16px; border-top:2px solid #1f2a33; }
+  h2 { font-size:15px; margin:22px 0 4px; }
+  @media print { body { background:#fff; padding:0; } .foglio { box-shadow:none; } }
+</style></head><body><div class="foglio">
+  <h1>{{ TIPI_DOC.get(fa.tipo_documento, 'Fattura') }} n. {{ fa.numero }}</h1>
+  <div class="muto">del {{ fa.data|data }}{% if fa.ddt %} · DDT {{ fa.ddt }}{% endif %} · {{ 'fattura di acquisto' if fa.tipo == 'acquisto' else 'fattura di vendita' }}{% if fa.formato %} · letta da {{ fa.formato }}{% endif %}</div>
+  {% set ditta %}<b>{{ DITTA.ditta_nome or 'La mia ditta' }}</b><br>{% if DITTA.ditta_piva %}P.IVA {{ DITTA.ditta_piva }}<br>{% endif %}{{ DITTA.ditta_indirizzo or '' }}{% endset %}
+  {% set altro %}<b>{{ fa.controparte }}</b><br>{% if fa.controparte_piva %}P.IVA {{ fa.controparte_piva }}<br>{% endif %}{% if fa.controparte_cf %}C.F. {{ fa.controparte_cf }}<br>{% endif %}{{ fa.controparte_indirizzo or '' }}{% endset %}
+  <div class="parti">
+    <div><b class="t">Fornitore (cedente)</b>{{ altro if fa.tipo == 'acquisto' else ditta }}</div>
+    <div><b class="t">Cliente (cessionario)</b>{{ ditta if fa.tipo == 'acquisto' else altro }}</div>
+  </div>
+  <table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Q.tà</th><th>UM</th><th class="n">Prezzo</th><th class="n">Sconto</th><th class="n">Importo</th><th class="n">IVA</th></tr></thead><tbody>
+  {% for r in righe %}<tr><td>{{ r.codice or '' }}</td><td>{{ r.descrizione }}</td><td class="n">{{ r.quantita|num(3) if r.quantita is not none else '' }}</td><td>{{ r.um or '' }}</td>
+    <td class="n">{{ (r.prezzo_listino if r.prezzo_listino is not none else r.prezzo)|num(4) if (r.prezzo_listino is not none or r.prezzo is not none) else '' }}</td>
+    <td class="n">{{ r.sconto|euro if r.sconto else '' }}</td><td class="n">{{ r.importo|euro }}</td><td class="n">{{ r.iva_pct|num(0) if r.iva_pct is not none else '' }}%</td></tr>
+  {% else %}<tr><td colspan="8" class="muto">Nessuna riga di dettaglio.</td></tr>{% endfor %}
+  </tbody></table>
+  <table class="tot"><tbody>
+    <tr><td>Imponibile</td><td class="n">{{ fa.imponibile|euro }}</td></tr>
+    <tr><td>IVA</td><td class="n">{{ fa.imposta|euro }}</td></tr>
+    <tr class="g"><td>Totale documento</td><td class="n">{{ fa.totale|euro }}</td></tr>
+  </tbody></table>
+  {% if scad %}<h2>Pagamento</h2>
+  <table><thead><tr><th>Scadenza</th><th>Modalità</th><th>IBAN</th><th class="n">Importo</th><th>Stato</th></tr></thead><tbody>
+  {% for x in scad %}<tr><td>{{ x.data|data }}</td><td>{{ x.modalita or '' }}</td><td>{{ x.iban or '' }}</td><td class="n">{{ x.importo|euro }}</td><td>{{ ('pagata il ' ~ (x.data_pagamento|data)) if x.pagato else 'da pagare' }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+  {% if fa.note %}<h2>Note</h2><p>{{ fa.note }}</p>{% endif %}
+  <p class="muto" style="margin-top:24px;font-size:12px">Vista leggibile generata dal gestionale con i dati della fattura. Il documento con valore fiscale è il file originale.</p>
+</div></body></html>

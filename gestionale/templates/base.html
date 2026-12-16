@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titolo %}Gestionale{% endblock %} · BCI PMI</title>
+<style>
+  :root { --blu:#1f4e79; --blu2:#e8f0f8; --grigio:#f5f6f8; --bordo:#dde1e6; --testo:#1d2329; --verde:#1e7b45; --rosso:#b3261e; --giallo:#8a6100; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; color:var(--testo); background:var(--grigio); font-size:15px; }
+  header { background:var(--blu); color:#fff; display:flex; align-items:center; gap:28px; padding:0 24px; height:56px;
+           position:sticky; top:0; z-index:30; box-shadow:0 1px 6px rgba(0,0,0,.12); }   /* il menu resta sempre in vista */
+  html { scroll-padding-top:70px; }
+  header .logo { display:flex; align-items:center; text-decoration:none; } header .logo img { height:30px; width:auto; display:block; }
+  header .logo .nome-ditta { color:#fff; font-weight:700; font-size:17px; letter-spacing:.2px; }
+  nav a { color:#cfe0f1; text-decoration:none; padding:18px 4px; margin-right:14px; display:inline-block; border-bottom:3px solid transparent; }
+  nav a:hover, nav a.attivo { color:#fff; border-bottom-color:#fff; }
+  main { max-width:1200px; margin:24px auto; padding:0 24px; }
+  h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:17px; margin:0 0 12px; }
+  .card { background:#fff; border:1px solid var(--bordo); border-radius:8px; padding:18px 20px; margin-bottom:18px; }
+  .griglia { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:18px; }
+  .kpi .val { font-size:26px; font-weight:600; color:var(--blu); } .kpi .lab { color:#5b6670; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-weight:600; color:#5b6670; border-bottom:2px solid var(--bordo); padding:8px 6px; white-space:nowrap; }
+  td { border-bottom:1px solid #eef0f2; padding:7px 6px; vertical-align:top; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr:hover td { background:#fafbfc; }
+  tfoot td { font-weight:600; border-top:2px solid var(--bordo); }
+  a { color:var(--blu); }
+  form.riga, div.riga { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  label { display:flex; flex-direction:column; font-size:13px; color:#5b6670; gap:4px; }
+  input, select, textarea { font:inherit; padding:7px 9px; border:1px solid #c5ccd3; border-radius:6px; background:#fff; color:var(--testo); }
+  button, .bottone { font:inherit; background:var(--blu); color:#fff; border:0; border-radius:6px; padding:8px 16px; cursor:pointer; text-decoration:none; display:inline-block; }
+  button.secondario, .bottone.secondario { background:#fff; color:var(--blu); border:1px solid var(--blu); }
+  .msg { padding:10px 14px; border-radius:6px; margin-bottom:10px; }
+  .msg.ok { background:#e6f4ea; color:var(--verde); } .msg.errore { background:#fce8e6; color:var(--rosso); } .msg.avviso { background:#fff4d6; color:var(--giallo); }
+  .etichetta { display:inline-block; padding:2px 8px; border-radius:10px; background:var(--blu2); color:var(--blu); font-size:12px; }
+  .muto { color:#7a858f; font-size:13px; }
+  .due { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:900px){ .due{grid-template-columns:1fr;} }
+  .neg, .kpi .val.neg { color:var(--rosso); } .pos, .kpi .val.pos { color:var(--verde); }
+  .sottonav { display:flex; gap:8px; margin-bottom:16px; }
+  .sottonav a { padding:6px 14px; border-radius:16px; background:#fff; border:1px solid var(--bordo); text-decoration:none; }
+  .sottonav a.attivo { background:var(--blu); color:#fff; border-color:var(--blu); }
+  button.link { background:none; color:var(--blu); padding:0; border:0; text-decoration:underline; font-size:13px; }
+  button.link.neg { color:var(--rosso); }
+  .barra { height:8px; background:var(--blu2); border-radius:4px; overflow:hidden; } .barra > div { height:100%; }
+  dialog.popup { border:0; border-radius:10px; padding:0; max-width:820px; width:92vw; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  dialog.popup::backdrop { background:rgba(20,30,40,.45); }
+  dialog.popup .testa { background:var(--blu); color:#fff; padding:14px 20px; font-weight:600; font-size:16px; }
+  dialog.popup .corpo { padding:16px 20px; max-height:65vh; overflow:auto; }
+  dialog.popup .piede { padding:12px 20px; border-top:1px solid var(--bordo); display:flex; gap:10px; justify-content:flex-end; }
+  .vecchio { color:#7a858f; text-decoration:line-through; } .nuovo { color:var(--verde); font-weight:600; }
+  table.mini input { padding:4px 6px; font-size:13px; }
+  header .ingranaggio { margin-left:auto; color:#cfe0f1; text-decoration:none; display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:6px; }
+  header .ingranaggio:hover, header .ingranaggio.attivo { color:#fff; background:rgba(255,255,255,.12); }
+  .impostazioni { display:grid; grid-template-columns:220px 1fr; gap:18px; } @media (max-width:800px){ .impostazioni{grid-template-columns:1fr;} }
+  .menu-lat a { display:block; padding:9px 14px; border-radius:6px; text-decoration:none; color:var(--testo); margin-bottom:2px; }
+  .menu-lat .voce-gruppo { padding:12px 14px 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .menu-lat .voce-gruppo:first-child { padding-top:4px; }
+  .menu-lat a:hover { background:var(--blu2); } .menu-lat a.attivo { background:var(--blu); color:#fff; }
+  button:disabled, .bottone[aria-disabled="true"] { background:#c9d0d6; color:#6b7680; border-color:#c9d0d6; cursor:not-allowed; }
+  button.secondario:disabled { background:#f1f3f5; color:#9aa4ad; border-color:#d5dadf; }
+  .suggerimento { position:relative; display:inline-block; }
+  .suggerimento[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
+    background:#1d2329; color:#fff; font-size:13px; padding:6px 10px; border-radius:6px; white-space:nowrap; pointer-events:none; z-index:20; }
+  .suggerimento[data-tip]:hover::before { content:""; position:absolute; bottom:calc(100% + 2px); left:50%; transform:translateX(-50%);
+    border:6px solid transparent; border-top-color:#1d2329; z-index:20; }
+  .filtri { display:flex; flex-direction:column; gap:12px; }
+  .filtri-periodo { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
+  .filtri-campi { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+  .filtri-campi select, .filtri-campi input { max-width:200px; }
+  .filtri-azioni { display:flex; gap:12px; align-items:center; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; padding-bottom:4px; }
+  .chip { padding:5px 12px; border-radius:14px; border:1px solid var(--bordo); background:#fff; text-decoration:none; font-size:13px; color:var(--testo); }
+  .chip:hover { border-color:var(--blu); } .chip.attivo { background:var(--blu); border-color:var(--blu); color:#fff; }
+  .link-reset { font-size:13px; color:var(--rosso); }
+  tr:target td { background:#fff4d6 !important; transition:background 1s; }
+  .badge-scaduti { margin-left:12px; background:#b3261e; color:#fff; border:0; border-radius:14px; padding:5px 12px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .badge-scaduti:hover { background:#951e17; }
+  .drawer-velo { position:fixed; inset:0; background:rgba(20,30,40,.35); opacity:0; pointer-events:none; transition:opacity .2s; z-index:50; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(460px, 94vw); background:#fff; box-shadow:-8px 0 30px rgba(0,0,0,.18);
+    transform:translateX(100%); transition:transform .22s ease; z-index:51; display:flex; flex-direction:column; }
+  [hidden] { display:none !important; }
+  .firma-bci { margin-top:14px; padding:0 14px; font-size:11px; color:#8a939b; line-height:1.5; }
+  .firma-bci img { height:18px; width:auto; display:block; margin-bottom:4px; opacity:.75; }
+  .firma-bci a { color:#8a939b; }
+  .aiuto-fisso { position:fixed; left:14px; bottom:14px; z-index:40; width:34px; height:34px; border-radius:50%; padding:0;
+    background:#fff; color:var(--blu); border:1px solid var(--bordo); box-shadow:0 2px 8px rgba(0,0,0,.12); font-size:16px; font-weight:700; opacity:.75; }
+  .aiuto-fisso:hover, .aiuto-fisso:focus-visible { opacity:1; }
+  @media print { .aiuto-fisso { display:none; } }
+
+  body.aggiornando [data-zona] { opacity:.5; transition:opacity .15s; }
+  .indicatore-agg { display:none; font-size:13px; color:var(--blu); align-self:center; }
+  body.aggiornando .indicatore-agg { display:inline-block; }
+  .indicatore-agg::before { content:""; display:inline-block; width:11px; height:11px; margin-right:6px; vertical-align:-1px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:giro .7s linear infinite; }
+  @keyframes giro { to { transform:rotate(360deg); } }
+  .drawer.aperto { transform:none; } body.drawer-aperto .drawer-velo { opacity:1; pointer-events:auto; }
+  .drawer.documento.esteso { width:min(1100px, 96vw); }
+  .drawer .linguetta { position:absolute; left:-30px; top:50%; transform:translateY(-50%); width:30px; padding:14px 0; background:var(--blu); color:#fff; border:0; border-radius:8px 0 0 8px; writing-mode:vertical-rl; rotate:180deg; font-size:13px; cursor:ew-resize; box-shadow:-3px 0 10px rgba(0,0,0,.15); }
+  .drawer:not(.aperto) .linguetta { display:none; }
+  body.trascina, body.trascina * { user-select:none; cursor:ew-resize !important; } body.trascina iframe { pointer-events:none; }
+  .drawer.documento .corpo { padding:0; display:flex; flex-direction:column; }
+  .drawer.documento iframe { border:0; flex:1; width:100%; background:#525659; }
+  .drawer.documento .doc-barra { flex-shrink:0; display:flex; gap:10px; padding:10px 20px; border-bottom:1px solid var(--bordo); align-items:center; flex-wrap:wrap; }
+  .drawer .testa { padding:16px 20px; border-bottom:1px solid var(--bordo); display:flex; justify-content:space-between; align-items:center; }
+  .drawer .testa h2 { margin:0; }
+  .drawer .chiudi { background:none; color:var(--testo); font-size:22px; padding:0 6px; line-height:1; }
+  .drawer .corpo { padding:14px 20px; overflow:auto; flex:1; }
+  .drawer .recap { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+  .drawer .recap div { background:var(--grigio); border-radius:8px; padding:10px 12px; font-size:13px; color:#5b6670; }
+  .drawer .recap b { display:block; font-size:19px; color:var(--testo); }
+  .voce-scad { border:1px solid var(--bordo); border-radius:8px; padding:10px 12px; margin-bottom:8px; }
+  .voce-scad .riga1 { display:flex; justify-content:space-between; gap:10px; }
+  .voce-scad .giorni { color:var(--rosso); font-size:12px; font-weight:600; }
+  .voce-scad .azioni { display:flex; gap:12px; align-items:center; margin-top:8px; }
+  .voce-scad .azioni .bottone { padding:5px 14px; font-size:13px; }
+  [data-apri] { cursor:pointer; }
+  header { gap:20px; } header .logo { white-space:nowrap; }
+  header nav { display:flex; flex-wrap:nowrap; min-width:0; overflow-x:auto; scrollbar-width:none; }
+  header nav a { margin-right:6px; padding-left:6px; padding-right:6px; white-space:nowrap; }
+  @media (max-width:1360px){ header .ingranaggio span { display:none; } header { gap:12px; padding:0 16px; } header nav a { margin-right:2px; } }
+  .drawer { visibility:hidden; transition:transform .22s ease, visibility 0s linear .22s; }
+  .drawer.aperto { visibility:visible; transition:transform .22s ease; }
+  header .badge-scaduti { margin-left:auto; } header .badge-scaduti + .ingranaggio { margin-left:0; }
+
+  /* pannello "Da tenere d'occhio" a sinistra */
+  .colonna-sx { position:fixed; left:14px; top:72px; width:236px; max-height:calc(100vh - 90px); overflow:auto; z-index:20;
+    display:flex; flex-direction:column; gap:12px; padding-bottom:4px; scrollbar-width:thin; }
+  .pannello-sx { background:#fff; border:1px solid var(--bordo); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:13px; flex-shrink:0; }
+  .pannello-avvisi { max-height:calc(100vh - 150px); overflow:auto; }
+  body.con-panoramica .pannello-avvisi { max-height:45vh; }
+  .pannello-sx .ps-testa { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-bottom:1px solid var(--bordo); font-weight:600; position:sticky; top:0; background:#fff; }
+  .ps-conta { background:#c0392b; color:#fff; border-radius:9px; padding:0 6px; font-size:11px; margin-left:6px; }
+  body.ps-chiuso .ps-apri { transform:rotate(180deg); }
+  .pannello-sx .ps-testa button { background:none; color:var(--muto); border:0; padding:0 4px; font-size:16px; line-height:1; }
+  .pannello-sx section { padding:9px 12px; border-bottom:1px solid #eef1f4; } .pannello-sx section:last-child { border-bottom:0; }
+  .pannello-sx h4 { margin:0 0 4px; font-size:11.5px; text-transform:uppercase; letter-spacing:.4px; color:var(--muto); font-weight:600; }
+  .pannello-sx a { text-decoration:none; } .pannello-sx a:hover { text-decoration:underline; }
+  .pannello-sx .ps-riga { display:flex; justify-content:space-between; gap:8px; padding:2px 0; } .pannello-sx .ps-riga span { white-space:nowrap; } .pannello-sx .ps-riga span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .pannello-sx .rosso { color:#b3261e; font-weight:600; } .pannello-sx .verde { color:#1e6b34; } .pannello-sx .tutto-ok { color:var(--muto); }
+  .ps-linguetta { position:fixed; left:0; top:84px; z-index:20; background:var(--blu); color:#fff; border:0; border-radius:0 8px 8px 0; padding:10px 7px; font-size:12px;
+    writing-mode:vertical-rl; transform:rotate(180deg); cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+  .ps-linguetta b { display:inline-block; background:#c0392b; border-radius:9px; padding:3px 1px; margin-top:6px; font-size:11px; }
+  body.ps-chiuso .pannello-avvisi, body:not(.ps-chiuso) .ps-linguetta { display:none; }
+  @media (min-width:1300px) { body:not(.ps-chiuso) main, body.con-panoramica main { margin-left:max(264px, calc((100vw - 1200px) / 2)); } }
+  @media (max-width:1299px) { body:not(.ps-chiuso) .pannello-avvisi { box-shadow:0 8px 30px rgba(0,0,0,.25); } }
+  @media print { .colonna-sx, .ps-linguetta, .pan-inline { display:none !important; } }
+  /* Panoramica della pagina (Articoli, Magazzino): pannello fisso sotto gli avvisi; sugli schermi stretti va in cima alla pagina */
+  .pannello-pan .ps-testa { cursor:pointer; }
+  body.pan-chiusa .pannello-pan section, body.pan-chiusa .pan-inline .pan-corpo { display:none; }
+  .pan-freccia { transition:transform .15s; display:inline-block; } body.pan-chiusa .pan-freccia { transform:rotate(-90deg); }
+  .pan-inline { display:none; }
+  @media (min-width:1300px) { body.con-panoramica.ps-chiuso .ps-linguetta { display:none; }
+    body.con-panoramica.ps-chiuso .pannello-avvisi { display:block; } body.con-panoramica.ps-chiuso .pannello-avvisi section { display:none; } }
+  @media (max-width:1299px) { .pannello-pan { display:none; } .pan-inline { display:block; } body.ps-chiuso .colonna-sx { pointer-events:none; } body.ps-chiuso .colonna-sx > * { pointer-events:auto; } }
+  .pan-inline { background:#fff; border:1px solid var(--bordo); border-radius:10px; margin-bottom:14px; font-size:13px; }
+  .pan-inline .ps-testa { display:flex; justify-content:space-between; padding:9px 14px; font-weight:600; cursor:pointer; border-bottom:1px solid var(--bordo); }
+  .pan-inline .pan-corpo { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+  .pan-inline section { padding:9px 14px; }
+  .pan-inline h4 { margin:0 0 4px; font-size:11.5px; text-transform:uppercase; letter-spacing:.4px; color:var(--muto); font-weight:600; }
+  .pan-inline a, .pannello-pan a { text-decoration:none; } .pan-inline a:hover, .pannello-pan a:hover { text-decoration:underline; }
+  .pan-kpi { display:flex; gap:10px; } .pan-kpi div { flex:1; } .pan-kpi b { display:block; font-size:18px; color:var(--testo); }
+  .pan-anello { display:flex; gap:10px; align-items:center; } .pan-anello svg { width:92px; height:92px; flex-shrink:0; }
+  .pan-anello svg a circle { transition:stroke-width .1s; cursor:pointer; } .pan-anello svg a:hover circle { stroke-width:7.5; }
+  .pan-leg { flex:1; min-width:0; } .pan-leg a { display:flex; gap:6px; align-items:center; padding:1px 0; color:var(--testo); }
+  .pan-leg a span:nth-child(2) { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .pan-leg .attivo { font-weight:700; }
+  .pan-pall { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .pan-barra { display:block; color:var(--testo); padding:3px 0; } .pan-barra .t { display:flex; justify-content:space-between; gap:6px; }
+  .pan-barra .b { display:block; height:6px; border-radius:3px; background:#eef1f4; margin-top:2px; overflow:hidden; } .pan-barra .b i { display:block; height:100%; border-radius:3px; background:var(--blu); }
+  .pan-barra.avviso .b i { background:#e0a100; } .pan-barra.rosso .b i { background:#c0392b; } .pan-barra.attivo { font-weight:700; }
+  .pan-sett { display:flex; align-items:flex-end; gap:4px; height:56px; margin-top:4px; }
+  .pan-sett a { flex:1; display:flex; flex-direction:column-reverse; height:100%; border-radius:3px; } .pan-sett a:hover { background:#f2f5f8; }
+  .pan-sett i { display:block; width:100%; } .pan-sett .car { background:#00b894; } .pan-sett .sca { background:#f47230; border-radius:3px 3px 0 0; }
+  .pan-nota { color:var(--muto); font-size:11.5px; margin-top:4px; }
+  /* telefono: menu su una seconda riga che scorre, pannello a scomparsa più discreto */
+  @media (max-width:700px) {
+    header { flex-wrap:wrap; height:auto; padding:8px 12px 0; gap:10px; }
+    html { scroll-padding-top:110px; }
+    header nav { order:3; width:100%; }
+    header nav a { padding:10px 6px; }
+    header .logo img { height:26px; }
+    main { padding:0 12px; margin:14px auto; }
+    h1 { font-size:21px; }
+    .card { overflow-x:auto; padding:14px; }
+    .ps-linguetta { top:auto; bottom:84px; padding:8px 5px; font-size:11px; opacity:.92; }
+    .colonna-sx { left:8px; right:8px; width:auto; top:110px; }
+    dialog.popup { width:96vw; }
+  }
+</style>
+</head>
+<body>
+<script>(function(){ var v = localStorage.getItem('pannello_sx'); if (v === 'chiuso' || (v === null && window.innerWidth < 1300)) document.body.classList.add('ps-chiuso'); })();</script>
+<header>
+  <a class="logo" href="{{ url_for('riepilogo') }}" title="Riepilogo">{% if MARCHIO.logo or not MARCHIO.nome %}<img src="{{ url_for('logo') }}" alt="{{ MARCHIO.nome or 'BCI PMI' }}" title="{{ MARCHIO.nome or 'BCI PMI' }}" height="30">{% else %}<span class="nome-ditta">{{ MARCHIO.nome }}</span>{% endif %}</a>
+  <nav>
+    {% set ep_nav = request.endpoint or '' %}
+    <a href="{{ url_for('riepilogo') }}" class="{{ 'attivo' if ep_nav=='riepilogo' }}">Riepilogo</a>
+    <a href="{{ url_for('bilancio') }}" class="{{ 'attivo' if ep_nav.startswith('bilancio') }}">Bilancio</a>
+    <a href="{{ url_for('fatture') }}" class="{{ 'attivo' if ep_nav.startswith('fattur') or ep_nav=='clienti' }}">Fatture</a>
+    <a href="{{ url_for('dipendenti') }}" class="{{ 'attivo' if ep_nav.startswith('dipendent') or ep_nav=='busta' }}">Dipendenti</a>
+    <a href="{{ url_for('articoli') }}" class="{{ 'attivo' if ep_nav.startswith('articol') }}">Articoli e prezzi</a>
+    <a href="{{ url_for('fornitori') }}" class="{{ 'attivo' if ep_nav.startswith('fornitor') }}">Fornitori</a>
+    <a href="{{ url_for('magazzino') }}" class="{{ 'attivo' if ep_nav.startswith('magazzin') }}">Magazzino</a>
+    <a href="{{ url_for('preventivi') }}" class="{{ 'attivo' if ep_nav.startswith('preventiv') }}">Preventivi</a>
+    <a href="{{ url_for('commesse') }}" class="{{ 'attivo' if ep_nav.startswith('commess') }}">Commesse</a>
+  </nav>
+  {% if SCADUTI %}<button type="button" class="badge-scaduti" data-apri="scaduti" title="Pagamenti e incassi scaduti">⚠ {{ SCADUTI|length }} scadut{{ 'o' if SCADUTI|length == 1 else 'i' }}</button>{% endif %}
+  <a href="{{ url_for('strumenti') }}" class="ingranaggio {{ 'attivo' if ep_nav.startswith('strumenti') or ep_nav=='importa' }}" title="Impostazioni" aria-label="Impostazioni">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Impostazioni</span></a>
+</header>
+{% set A = AVVISI() %}
+{% set PANORAMICA %}{% block panoramica %}{% endblock %}{% endset %}
+{% if PANORAMICA|trim %}<script>document.body.classList.add('con-panoramica'); var pz = localStorage.getItem('panoramica'); if (pz === 'chiusa' || (pz === null && window.innerWidth < 700)) document.body.classList.add('pan-chiusa');</script>{% endif %}
+<div class="colonna-sx">
+<aside class="pannello-sx pannello-avvisi" aria-label="Da tenere d'occhio">
+  <div class="ps-testa">Da tenere d'occhio{% if A.totale %} <span class="ps-conta">{{ A.totale }}</span>{% endif %} <button type="button" onclick="pannelloSx(document.body.classList.contains('ps-chiuso'))" title="Apri o chiudi gli avvisi" class="ps-apri">«</button></div>
+  <section><h4>Pagamenti</h4>
+    {% if A.n_scaduti %}<a href="#" data-apri="scaduti" class="ps-riga"><span class="rosso">{{ A.n_scaduti }} scadut{{ 'o' if A.n_scaduti == 1 else 'i' }}</span><span class="rosso">{{ (A.scaduti_uscite + A.scaduti_entrate)|euro }}</span></a>{% endif %}
+    {% if A.n_prossime %}<a href="{{ url_for('bilancio_scadenze') }}" class="ps-riga"><span>Prossimi {{ 7 }} giorni: {{ A.n_prossime }}</span><span></span></a>
+      {% for r in A.prossime %}<div class="ps-riga"><span title="{{ r.descrizione }}">{{ r.data[8:10] }}/{{ r.data[5:7] }} {{ r.controparte or r.descrizione }}</span><span class="{{ 'verde' if r.tipo == 'entrata' else '' }}">{{ '+' if r.tipo == 'entrata' else '−' }}{{ r.importo|euro }}</span></div>{% endfor %}
+    {% endif %}
+    {% if not A.n_scaduti and not A.n_prossime %}<div class="tutto-ok">Niente in scadenza nei prossimi 7 giorni.</div>{% endif %}
+  </section>
+  <section><h4>Magazzino</h4>
+    {% if A.da_ordinare %}<a href="{{ url_for('magazzino', solo='da_ordinare') }}" class="ps-riga"><span class="rosso">{{ A.da_ordinare }} articol{{ 'o' if A.da_ordinare == 1 else 'i' }} da ordinare</span><span>›</span></a>{% endif %}
+    {% if A.sotto_scorta %}<a href="{{ url_for('magazzino', solo='sotto_scorta') }}" class="ps-riga"><span>{{ A.sotto_scorta }} sotto la scorta minima</span><span>›</span></a>{% endif %}
+    {% if not A.da_ordinare %}<div class="tutto-ok">Il magazzino copre gli impegni.</div>{% endif %}
+  </section>
+  <section><h4>Commesse in consegna</h4>
+    {% for c in A.consegne %}<a href="{{ url_for('commessa', cid=c.id) }}" class="ps-riga"><span>{{ c.numero }} {{ c.cliente or '' }}</span><span class="{{ 'rosso' if c.consegna_prevista < A.oggi }}">{{ c.consegna_prevista[8:10] }}/{{ c.consegna_prevista[5:7] }}</span></a>
+    {% else %}<div class="tutto-ok">Nessuna consegna nei prossimi 14 giorni.</div>{% endfor %}
+  </section>
+  <section><h4>Preventivi da sentire</h4>
+    {% for p in A.preventivi %}<a href="{{ url_for('preventivo', pid=p.id) }}" class="ps-riga"><span>{{ p.numero }} {{ p.cliente or '' }}</span><span class="{{ 'rosso' if p.scade_il < A.oggi }}" title="{{ 'Scaduto' if p.scade_il < A.oggi else 'Scade' }} il {{ p.scade_il|data }}">{{ p.scade_il[8:10] }}/{{ p.scade_il[5:7] }}</span></a>
+    {% else %}<div class="tutto-ok">Nessun preventivo inviato in scadenza.</div>{% endfor %}
+  </section>
+</aside>
+{% if PANORAMICA|trim %}<aside class="pannello-sx pannello-pan" aria-label="Panoramica della pagina">
+  <div class="ps-testa" onclick="panoramica()" title="Apri o chiudi la panoramica">Panoramica <span class="pan-freccia">▾</span></div>
+  {{ PANORAMICA }}
+</aside>{% endif %}
+</div>
+<button type="button" class="ps-linguetta" onclick="pannelloSx(true)" title="Apri il pannello Da tenere d'occhio">Da tenere d'occhio{% if A.totale %} <b>{{ A.totale }}</b>{% endif %}</button>
+<script>function pannelloSx(apri){ document.body.classList.toggle('ps-chiuso', !apri); localStorage.setItem('pannello_sx', apri ? 'aperto' : 'chiuso'); }
+function panoramica(){ var c = !document.body.classList.contains('pan-chiusa'); document.body.classList.toggle('pan-chiusa', c); localStorage.setItem('panoramica', c ? 'chiusa' : 'aperta'); }</script>
+<main>
+  {% for cat, m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}
+  {% if PANORAMICA|trim %}<div class="pan-inline" aria-label="Panoramica della pagina"><div class="ps-testa" onclick="panoramica()">Panoramica <span class="pan-freccia">▾</span></div><div class="pan-corpo">{{ PANORAMICA }}</div></div>{% endif %}
+  {% block corpo %}{% endblock %}
+</main>
+<div class="drawer-velo" data-chiudi></div>
+<aside class="drawer" id="drawer-scaduti" aria-hidden="true" aria-label="Scaduti">
+  <div class="testa"><h2>Scaduti</h2><button type="button" class="chiudi" data-chiudi aria-label="Chiudi">×</button></div>
+  <div class="corpo">
+    {% set us = SCADUTI|selectattr('tipo', 'equalto', 'uscita')|list %}{% set en = SCADUTI|selectattr('tipo', 'equalto', 'entrata')|list %}
+    <div class="recap">
+      <div>Da pagare<b class="neg">{{ us|sum(attribute='importo')|euro }}</b>{{ us|length }} voc{{ 'e' if us|length == 1 else 'i' }}</div>
+      <div>Da incassare<b class="pos">{{ en|sum(attribute='importo')|euro }}</b>{{ en|length }} voc{{ 'e' if en|length == 1 else 'i' }}</div>
+    </div>
+    {% for r in SCADUTI %}{% set gg = ((oggi|todate) - (r.data|todate)).days %}
+    <div class="voce-scad">
+      <div class="riga1"><b>{{ r.descrizione or r.categoria }}</b><span class="{{ 'pos' if r.tipo == 'entrata' else 'neg' }}" style="white-space:nowrap">{{ '+' if r.tipo == 'entrata' else '−' }} {{ r.importo|euro }}</span></div>
+      <div class="muto">{{ r.controparte or '' }}{{ ' · ' if r.controparte }}{{ r.categoria }}</div>
+      <div class="giorni">scadut{{ 'o' }} il {{ r.data|data }} · da {{ gg }} giorn{{ 'o' if gg == 1 else 'i' }}</div>
+      <div class="azioni">
+        <a class="bottone" href="{{ url_for('fattura', fid=r.fattura_id) if r.fattura_id else url_for('bilancio', anno=r.data[:4]|int, mese=r.data[5:7]|int) ~ '#mov-' ~ r.id }}">Vai {{ 'alla fattura' if r.fattura_id else 'alla voce' }}</a>
+        <button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=r.id) }}" data-torna="{{ request.full_path }}" data-tipo="{{ r.tipo }}" data-data="{{ '' }}">segna {{ 'incassato' if r.tipo == 'entrata' else 'pagato' }}</button>
+      </div>
+    </div>
+    {% else %}<p class="muto">Nessun pagamento o incasso scaduto.</p>{% endfor %}
+    <p><a href="{{ url_for('bilancio_scadenze') }}">Tutte le scadenze →</a></p>
+  </div>
+</aside>
+<aside class="drawer documento" id="drawer-doc" aria-hidden="true" aria-label="Documento">
+  <button type="button" class="linguetta" id="doc-estendi" title="Clic per allargare o stringere, oppure trascina">Estendi</button>
+  <div class="testa"><h2 id="doc-titolo" style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Documento</h2><button type="button" class="chiudi" data-chiudi aria-label="Chiudi">×</button></div>
+  <div class="corpo">
+    <div class="doc-barra">
+      <a class="bottone" id="doc-nuova" href="#" target="_blank" rel="noopener">Apri in una nuova scheda</a>
+      <a class="bottone secondario" id="doc-scarica" href="#">Scarica</a>
+      <span class="muto" style="font-size:13px">Esc o × per chiudere</span>
+    </div>
+    <iframe id="doc-frame" title="Anteprima del documento"></iframe>
+  </div>
+</aside>
+<aside class="drawer" id="drawer-contatti" aria-hidden="true" aria-label="Assistenza">
+  <div class="testa"><h2>Contattaci</h2><button type="button" class="chiudi" data-chiudi aria-label="Chiudi">×</button></div>
+  <div class="corpo">
+    {% if ASSISTENZA.email or ASSISTENZA.telefono %}<div class="recap" style="grid-template-columns:1fr">
+      <div>{% if ASSISTENZA.telefono %}Telefono <b style="font-size:16px">{{ ASSISTENZA.telefono }}</b>{% endif %}{% if ASSISTENZA.email %}Email <b style="font-size:16px"><a href="mailto:{{ ASSISTENZA.email }}">{{ ASSISTENZA.email }}</a></b>{% endif %}</div>
+    </div>{% endif %}
+    <form id="form-assistenza">
+      <p><label>Di cosa si tratta<select name="tipo"><option>Domanda</option><option>Problema</option><option>Suggerimento</option></select></label></p>
+      <p><label>Messaggio<textarea name="messaggio" rows="6" placeholder="Cosa stavi facendo, cosa ti aspettavi e cosa è successo"></textarea></label></p>
+      <label style="display:flex;flex-direction:row;gap:6px;align-items:center;font-size:13px"><input type="checkbox" name="con_registro" value="1" checked style="width:auto"> allega le ultime righe del registro errori</label>
+      <input type="hidden" name="pagina" id="assistenza-pagina">
+      <p class="muto" style="font-size:12px">Aggiungo da solo la versione ({{ VERSIONE }}) e la pagina in cui sei.</p>
+      <button>Invia</button>
+    </form>
+    <div id="assistenza-esito" class="msg ok" style="display:none;margin-top:12px"></div>
+    <div class="firma-bci" style="padding:18px 0 0"><img src="{{ url_for('static', filename='logo_bci_pmi_scuro.png') }}" alt="BCI PMI"><div>versione {{ VERSIONE }}</div></div>
+  </div>
+</aside>
+<dialog class="popup" id="dlg-paga" style="width:min(380px,94vw)"><form method="post">
+  <div class="testa" id="paga-titolo">Segna pagato</div>
+  <div class="corpo"><input type="hidden" name="valore" value="1"><input type="hidden" name="torna">
+    <label>Data del pagamento<input type="date" name="data_pagamento" required max="{{ oggi }}"></label>
+    <p class="muto" style="font-size:13px;margin:8px 0 0">Di solito oggi: cambiala se hai pagato un altro giorno.</p></div>
+  <div class="piede"><button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button><button>Conferma</button></div>
+</form></dialog>
+<script>
+// "segna pagato": chiede la data (oggi, modificabile, mai nel futuro); "cambia data" la corregge dopo
+document.addEventListener('click', function(e){
+  var b = e.target.closest('[data-paga]'); if (!b) return;
+  e.preventDefault();
+  var d = document.getElementById('dlg-paga'), f = d.querySelector('form');
+  f.action = b.dataset.paga; f.torna.value = b.dataset.torna || (location.pathname + location.search);
+  f.data_pagamento.value = b.dataset.data || '{{ oggi }}';
+  document.getElementById('paga-titolo').textContent = (b.dataset.data ? 'Cambia la data' : (b.dataset.tipo === 'entrata' ? 'Segna incassato' : 'Segna pagato'));
+  d.showModal(); f.data_pagamento.focus();
+});
+</script>
+<button type="button" class="aiuto-fisso" data-apri="contatti" title="Contattaci o segnala un problema" aria-label="Contattaci o segnala un problema">?</button>
+<script>
+(function(){
+  function mostra(id){ document.body.classList.add('drawer-aperto'); var d = document.getElementById(id); d.classList.add('aperto'); d.setAttribute('aria-hidden','false'); }
+  function apri(e){ e.preventDefault(); mostra('drawer-' + e.currentTarget.dataset.apri);
+    if (e.currentTarget.dataset.apri === 'contatti') document.getElementById('assistenza-pagina').value = location.pathname + location.search; }
+  function chiudi(){ document.body.classList.remove('drawer-aperto');
+    document.querySelectorAll('.drawer.aperto').forEach(function(d){ d.classList.remove('aperto'); d.setAttribute('aria-hidden','true'); }); }
+  document.querySelectorAll('[data-apri="scaduti"], [data-apri="contatti"]').forEach(function(el){ el.addEventListener('click', apri); });
+  var fa = document.getElementById('form-assistenza');
+  fa.addEventListener('submit', function(e){
+    e.preventDefault();
+    var esito = document.getElementById('assistenza-esito');
+    fetch('{{ url_for("assistenza") }}', {method:'POST', body:new FormData(fa)}).then(function(r){ return r.json(); }).then(function(j){
+      esito.style.display = ''; esito.className = 'msg ' + (j.ok ? 'ok' : 'errore');
+      if (!j.ok) { esito.textContent = j.errore; return; }
+      esito.innerHTML = 'Segnalazione salvata' + (j.file ? ' in <code>' + j.file.replace(/</g,'') + '</code>' : '') + '.' +
+        (j.mailto ? ' <a href="' + j.mailto + '">Inviala con la posta →</a>' : ' Per inviarla in automatico, metti l\'email dell\'assistenza in Impostazioni › Sistema.');
+      fa.reset();
+    });
+  });
+  // documenti (PDF) nel pannello laterale, con apertura in una nuova scheda
+  document.querySelectorAll('[data-apri-doc]').forEach(function(el){ el.addEventListener('click', function(e){
+    e.preventDefault();
+    var url = el.getAttribute('href');
+    document.getElementById('doc-titolo').textContent = el.dataset.titolo || 'Documento';
+    document.getElementById('doc-nuova').href = url;
+    var sc = document.getElementById('doc-scarica');
+    var scUrl = el.dataset.scarica !== undefined ? el.dataset.scarica : url + (url.indexOf('?') < 0 ? '?' : '&') + 'scarica=1';
+    sc.style.display = scUrl ? '' : 'none'; sc.href = scUrl || '#';
+    sc.textContent = el.dataset.scarica ? 'Scarica il file originale' : 'Scarica';
+    var fr = document.getElementById('doc-frame'); if (fr.getAttribute('src') !== url) fr.src = url;
+    mostra('drawer-doc');
+  }); });
+  // linguetta: clic = allarga/stringe, trascinamento = larghezza a piacere
+  (function(){
+    var d = document.getElementById('drawer-doc'), lg = document.getElementById('doc-estendi'), mosso = false, x0 = 0;
+    function etichetta(){ lg.textContent = (d.classList.contains('esteso') || d.style.width) ? 'Riduci' : 'Estendi'; }
+    lg.addEventListener('mousedown', function(e){ x0 = e.clientX; mosso = false; document.body.classList.add('trascina');
+      function muovi(ev){ if (Math.abs(ev.clientX - x0) > 4) mosso = true;
+        if (mosso) d.style.width = Math.min(window.innerWidth - 40, Math.max(360, window.innerWidth - ev.clientX)) + 'px'; }
+      function fine(){ document.removeEventListener('mousemove', muovi); document.removeEventListener('mouseup', fine);
+        document.body.classList.remove('trascina'); if (mosso) { d.classList.remove('esteso'); etichetta(); } }
+      document.addEventListener('mousemove', muovi); document.addEventListener('mouseup', fine); });
+    lg.addEventListener('click', function(){ if (mosso) return;
+      if (d.style.width || d.classList.contains('esteso')) { d.style.width = ''; d.classList.remove('esteso'); }
+      else d.classList.add('esteso');
+      etichetta(); });
+  })();
+  document.querySelectorAll('[data-chiudi]').forEach(function(el){ el.addEventListener('click', chiudi); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') chiudi(); });
+})();
+</script>
+<script>
+// Filtri automatici: alla scelta si aggiornano solo i risultati (zone data-zona), senza ricaricare la pagina.
+(function(){
+  var testo = 'input:not([type]), input[type=text], input[type=search]';
+  function esegui(el){ el.querySelectorAll('script').forEach(function(s){ var n = document.createElement('script'); n.textContent = s.textContent; s.replaceWith(n); }); }
+  document.querySelectorAll('form[data-auto]').forEach(function(f){
+    var timer, ctrl;
+    f.querySelectorAll('.applica').forEach(function(b){ b.hidden = true; });
+    var ind = document.createElement('span'); ind.className = 'indicatore-agg'; ind.textContent = 'Aggiorno…';
+    (f.querySelector('.filtri-azioni') || f).appendChild(ind);
+    function indirizzo(){
+      var u = new URL(f.getAttribute('action') || location.pathname, location.href); u.hash = ''; u.search = '';
+      new FormData(f).forEach(function(v, k){ if (v !== '') u.searchParams.append(k, v); });
+      return u;
+    }
+    function carica(u, nuovaVoce){
+      if (ctrl) ctrl.abort();
+      ctrl = new AbortController();
+      document.body.classList.add('aggiornando');
+      fetch(u, {signal: ctrl.signal}).then(function(r){ return r.text(); }).then(function(html){
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        doc.querySelectorAll('[data-zona]').forEach(function(nuovo){
+          var vecchio = document.querySelector('[data-zona="' + nuovo.dataset.zona + '"]');
+          if (vecchio) { var imp = document.importNode(nuovo, true); vecchio.replaceWith(imp); esegui(imp); }
+        });
+        var nf = doc.querySelector('form[data-auto]');
+        if (nf) f.querySelectorAll('input[type=date]').forEach(function(i){
+          var n = nf.querySelector('[name="' + i.name + '"]'); if (n && document.activeElement !== i) i.value = n.value; });
+        f.querySelectorAll('.applica').forEach(function(b){ b.hidden = true; });
+        var az = f.querySelector('.filtri-azioni') || f; if (!az.contains(ind)) az.appendChild(ind);
+        var dest = u.pathname + u.search + location.hash;
+        if (nuovaVoce) history.pushState({filtri: true}, '', dest); else history.replaceState({filtri: true}, '', dest);
+        document.body.classList.remove('aggiornando');
+      }).catch(function(e){ if (e.name !== 'AbortError') { document.body.classList.remove('aggiornando'); location.href = u; } });
+    }
+    f.addEventListener('change', function(e){ if (e.target.matches(testo)) return; clearTimeout(timer);
+      if (e.target.type === 'date') timer = setTimeout(function(){ carica(indirizzo(), true); }, 600);   // mentre si scrive la data
+      else carica(indirizzo(), true); });
+    f.addEventListener('input', function(e){ if (!e.target.matches(testo)) return; clearTimeout(timer);
+      timer = setTimeout(function(){ carica(indirizzo(), false); }, 300); });
+    f.addEventListener('submit', function(e){ e.preventDefault(); clearTimeout(timer); carica(indirizzo(), true); });
+    f.addEventListener('click', function(e){ var a = e.target.closest('a.chip, a.link-reset'); if (!a) return;
+      e.preventDefault(); clearTimeout(timer); carica(new URL(a.href, location.href), true); });
+  });
+  // periodo che cambia tutta la pagina: si ricarica da solo alla scelta
+  document.querySelectorAll('form[data-auto-invia]').forEach(function(f){
+    f.querySelectorAll('.applica').forEach(function(b){ b.hidden = true; });
+    var t;
+    f.addEventListener('change', function(e){ clearTimeout(t);
+      t = setTimeout(function(){ f.submit(); }, e.target.type === 'date' ? 800 : 0); });
+  });
+  window.addEventListener('popstate', function(e){ if (document.querySelector('form[data-auto]')) location.reload(); });
+})();
+</script>
+</body>
+</html>

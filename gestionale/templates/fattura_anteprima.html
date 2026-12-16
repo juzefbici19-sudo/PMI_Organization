@@ -1,0 +1,275 @@
+{% extends "base.html" %}{% block titolo %}Controlla fattura{% endblock %}
+{% block corpo %}
+{% set tipo = an.tipo %}
+{% set contro_nome = 'fornitore' if tipo == 'acquisto' else 'cliente' %}
+<p><a href="{{ url_for('fatture') }}">← Fatture</a></p>
+<h1>Controlla la fattura{% if coda|length > 1 %} <span class="muto">({{ i + 1 }} di {{ coda|length }})</span>{% endif %}</h1>
+{% if coda|length > 1 %}<div class="sottonav">{% for v in coda %}<a class="{{ 'attivo' if loop.index0 == i }}" href="{{ url_for('fattura_anteprima', token=token, i=loop.index0) }}">{{ v.fattura.numero or ('#' ~ loop.index) }}{% if v.stato == 'salvata' %} ✓{% elif v.stato == 'saltata' %} (saltata){% endif %}</a>{% endfor %}</div>{% endif %}
+{% if coda[i].stato == 'salvata' %}<div class="msg ok">Questa fattura è già stata salvata. <a href="{{ url_for('fattura', fid=coda[i].id) }}">Aprila</a></div>{% endif %}
+{% if an.duplicata %}<div class="msg avviso">Questa fattura è già in archivio: <a href="{{ url_for('fattura', fid=an.duplicata.id) }}" target="_blank">{{ an.duplicata.numero }} del {{ an.duplicata.data|data }}</a>. Per andare avanti e aggiornarla con i dati qui sotto spunta <b>Aggiorna dati Fattura</b> in fondo alla pagina, oppure premi Annulla.</div>{% endif %}
+{% for a in f.avvisi or [] %}<div class="msg avviso">{{ a }}</div>{% endfor %}
+<p class="muto">Letta da: <b>{{ f.file_nome or 'inserimento a mano' }}</b>{% if f.formato %} · formato {{ f.formato }}{% endif %}. Niente è ancora salvato: correggi quello che serve, poi premi <b>OK, avanti</b>. Con <b>Annulla</b> non viene salvato nulla.</p>
+
+<form method="post" id="modulo">
+<input type="hidden" name="azione" value="verifica" id="azione">
+<div class="card">
+  <div class="riga" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end">
+    <label>Tipo<select name="tipo" onchange="document.getElementById('azione').value='cambia';document.getElementById('modulo').submit()">
+      <option value="acquisto" {{ 'selected' if tipo=='acquisto' }}>Acquisto (ricevuta da fornitore)</option>
+      <option value="vendita" {{ 'selected' if tipo=='vendita' }}>Vendita (emessa a cliente)</option></select></label>
+    <label>Documento<select name="tipo_documento">{% for k, v in TIPI_DOC.items() %}<option value="{{ k }}" {{ 'selected' if f.tipo_documento==k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Numero<input name="numero" value="{{ f.numero }}" required size="14"></label>
+    <label>Data<input type="date" name="data" value="{{ f.data }}" required></label>
+    <label>Imponibile €<input name="imponibile" value="{{ f.imponibile|campo }}" size="9"></label>
+    <label>IVA €<input name="imposta" value="{{ f.imposta|campo }}" size="8"></label>
+    <label>Totale €<input name="totale" value="{{ f.totale|campo }}" size="9"></label>
+  </div>
+  {% if f.ddt %}<p class="muto" style="margin-bottom:0">DDT: {{ f.ddt|join(', ') }}</p>{% endif %}
+</div>
+{% set dd = an.ditta|selectattr('stato', 'equalto', 'diverso')|list %}{% set dv = an.ditta|selectattr('stato', 'equalto', 'vuoto')|list %}
+{% if dd %}<div class="msg avviso" id="controllo-ditta">⚠ <b>I dati della tua ditta in questa fattura non coincidono con quelli salvati.</b>
+  <table style="margin:8px 0;background:transparent"><thead><tr><th>Dato</th><th>Salvato</th><th>In fattura</th></tr></thead><tbody>
+  {% for d in dd %}<tr><td>{{ d.etichetta }}</td><td><b>{{ d.salvato }}</b></td><td>{{ d.fattura }}</td></tr>{% endfor %}</tbody></table>
+  <div style="font-size:13px">Di solito è un errore del {{ 'fornitore' if tipo == 'acquisto' else 'cliente' }}: i tuoi dati non cambiano. Se invece il giusto è quello in fattura, correggilo in <a href="{{ url_for('strumenti', sezione='ditta') }}" target="_blank" rel="noopener">Impostazioni → Dati della ditta</a>.</div></div>{% endif %}
+{% if dv %}<div class="msg" style="background:#eef4fb;color:var(--testo)">La fattura contiene dati della tua ditta che in Impostazioni mancano. Spunta quelli da salvare:
+  {% for d in dv %}<p style="margin:6px 0 0"><label class="riga" style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="salva_ditta_{{ d.chiave }}" value="{{ d.fattura }}" {{ 'checked' if not op or d.chiave in (op.dati_ditta or {}) }}> {{ d.etichetta }}: <b>{{ d.fattura }}</b></label></p>{% endfor %}</div>{% endif %}
+
+<div class="card" style="border-color:var(--blu)">
+  <h2>Passo 1 · {{ contro_nome|capitalize }}</h2>
+  {% if an.consigliato %}<p>Il {{ contro_nome }} della fattura <b>esiste già</b> in anagrafica: <b>{{ an.consigliato.nome }}</b>{% if an.consigliato.piva %} (P.IVA {{ an.consigliato.piva }}){% endif %}.</p>
+  {% else %}<p>Il {{ contro_nome }} della fattura <b>non c'è ancora</b> in anagrafica: verrà creato con i dati qui sotto, oppure scegline uno esistente.</p>{% endif %}
+  <label>Usa<select name="soggetto_id" onchange="document.getElementById('azione').value='cambia';document.getElementById('modulo').submit()">
+    <option value="">{{ ('Consigliato: ' ~ an.consigliato.nome) if an.consigliato else ('Nuovo ' ~ contro_nome ~ ' dalla fattura: ' ~ an.controparte.nome) }}</option>
+    {% for s in an.elenco_soggetti if not an.consigliato or s.id != an.consigliato.id %}<option value="{{ s.id }}" {{ 'selected' if an.soggetto_id == s.id }}>{{ s.nome }}{% if s.piva %} · {{ s.piva }}{% endif %} (esistente, ignora i dati della fattura)</option>{% endfor %}
+  </select></label>
+</div>
+
+<div class="due">
+{% for parte, titolo in [('cedente', 'Fornitore (chi emette)'), ('cessionario', 'Cliente (chi riceve)')] %}
+  {% set sog = f[parte] %}
+  {% set e_contro = (parte == 'cedente') == (tipo == 'acquisto') %}
+  <div class="card" style="{{ 'border-color:var(--blu)' if e_contro }}">
+    <h2>{{ titolo }}
+      {% if e_contro %}{% if an.anagrafica.nuovo %}<span class="etichetta" style="background:#e6f4ea;color:var(--verde)">nuovo {{ contro_nome }}</span>
+      {% elif an.anagrafica.campi %}<span class="etichetta" style="background:#fff4d6;color:var(--giallo)">dati diversi dall'anagrafica</span>
+      {% else %}<span class="etichetta">già in anagrafica</span>{% endif %}
+      {% else %}<span class="muto" style="font-weight:normal">(la tua ditta)</span>{% endif %}</h2>
+    <p><label>Nome / ragione sociale<input name="{{ parte }}_nome" value="{{ sog.nome }}"></label></p>
+    <div style="display:flex;gap:10px"><label style="flex:1">Partita IVA<input name="{{ parte }}_piva" value="{{ sog.piva }}"></label>
+      <label style="flex:1">Codice fiscale<input name="{{ parte }}_cf" value="{{ sog.cf }}"></label></div>
+    <p style="margin-bottom:0"><label>Indirizzo<input name="{{ parte }}_indirizzo" value="{{ sog.indirizzo }}"></label></p>
+  </div>
+{% endfor %}
+</div>
+
+<div class="card">
+  <h2>Righe</h2>
+  <p class="muto">Gli sconti sono già sommati alla riga: <b>Prezzo netto</b> è quello pagato davvero. Dopo <b>OK, avanti</b> vedi gli articoli nuovi o con prezzo cambiato e decidi riga per riga cosa aggiornare.</p>
+  <input type="hidden" name="n_righe" value="{{ f.righe|length + 3 }}">
+  <table class="mini"><thead><tr><th></th><th>Codice</th><th>Descrizione</th><th class="n">Quantità</th><th>UM</th><th class="n">Prezzo netto</th><th class="n">Importo</th><th class="n">IVA %</th><th>Articolo</th></tr></thead><tbody>
+  {% for r in f.righe + [{}, {}, {}] %}{% set k = 'r' ~ loop.index0 ~ '_' %}
+  <tr>
+    <td><input type="hidden" name="{{ k }}nr" value="{{ r.nr or '' }}"><input type="hidden" name="{{ k }}prezzo_listino" value="{{ r.prezzo_listino|campo }}"><input type="hidden" name="{{ k }}sconto" value="{{ r.sconto|campo }}"></td>
+    <td><input name="{{ k }}codice" value="{{ r.codice or '' }}" size="9"></td>
+    <td><input name="{{ k }}descrizione" value="{{ r.descrizione or '' }}" size="26"></td>
+    <td class="n"><input name="{{ k }}quantita" value="{{ r.quantita|campo }}" size="7" style="text-align:right"></td>
+    <td><input name="{{ k }}um" value="{{ r.um or '' }}" size="6" title="{{ unita(r.um) or '' }}"></td>
+    <td class="n"><input name="{{ k }}prezzo" value="{{ r.prezzo|campo }}" size="7" style="text-align:right">
+      {% if r.sconto %}<div class="muto">listino {{ r.prezzo_listino|num(4) }}, sconto {{ r.sconto|euro }}</div>{% endif %}</td>
+    <td class="n"><input name="{{ k }}importo" value="{{ r.importo|campo }}" size="7" style="text-align:right"></td>
+    <td class="n"><input name="{{ k }}iva_pct" value="{{ r.iva_pct|campo }}" size="3" style="text-align:right"></td>
+    <td class="muto">{% if r.articolo_disattivo %}<div class="disattivo-avviso" style="min-width:170px;background:#fdecea;color:#8a1c14;border-radius:6px;padding:4px 7px;margin-bottom:3px;font-size:12px">
+        ⚠ <a href="{{ url_for('articolo', aid=r.articolo_id) }}" target="_blank" style="color:inherit">articolo disattivato</a>{% if an.controparte and an.controparte.nome %}, ora arriva da {{ an.controparte.nome }}{% endif %}
+        <label style="flex-direction:row;gap:5px;align-items:center;color:#8a1c14;margin-top:3px"><input type="checkbox" name="riattiva" value="{{ r.codice }}" style="width:auto" {{ 'checked' if r.codice in riattiva_scelti }}> Riattiva</label></div>{% endif %}
+      {% if r.articolo_id %}<a href="{{ url_for('articolo', aid=r.articolo_id) }}" target="_blank">in anagrafica</a>
+      {% if r.prezzo_attuale %}<div>ora {{ r.prezzo_attuale.prezzo|num(4) }} €/{{ r.prezzo_attuale.um_prezzo }}</div>{% endif %}
+      {% elif r.codice %}nuovo{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table>
+  <p class="muto">Per aggiungere una riga usa le righe vuote in fondo. Per toglierne una svuota codice, descrizione e importo.</p>
+</div>
+
+<div class="due">
+<div class="card">
+  <h2>Scadenze di pagamento</h2>
+  <input type="hidden" name="n_scadenze" value="{{ f.scadenze|length + 2 }}">
+  <table class="mini"><thead><tr><th>Data</th><th class="n">Importo €</th><th>Modalità</th><th>IBAN</th></tr></thead><tbody>
+  {% for s in f.scadenze + [{}, {}] %}{% set k = 's' ~ loop.index0 ~ '_' %}
+  <tr><td><input type="date" name="{{ k }}data" value="{{ s.data or '' }}"></td><td class="n"><input name="{{ k }}importo" value="{{ s.importo|campo }}" size="8" style="text-align:right"></td>
+    <td><input name="{{ k }}modalita" value="{{ s.modalita or '' }}" size="10"></td><td><input name="{{ k }}iban" value="{{ s.iban or '' }}" size="22"></td></tr>
+  {% endfor %}</tbody></table>
+</div>
+<div class="card">
+  <h2>Cosa fare con questa fattura</h2>
+  {% set disattivi = f.righe|selectattr('articolo_disattivo')|list %}
+  {% if disattivi %}<p class="msg avviso">{{ disattivi|length }} {{ 'articolo' if disattivi|length == 1 else 'articoli' }} della fattura {{ 'è disattivato' if disattivi|length == 1 else 'sono disattivati' }} ({{ disattivi|map(attribute='codice')|join(', ') }}). Spunta "Riattiva" sulla riga per usarlo di nuovo nei preventivi: lo riattivo quando confermi. Prezzi e carico in magazzino si registrano comunque.</p>{% endif %}
+  {% if an.citata %}{% set cs = collega_scelta if collega_scelta else {'id': an.citata.id|string, 'tipo': 'nota_credito' if f.tipo_documento == 'TD04' else 'integrazione'} %}
+  <div class="msg" style="background:#eef4fb;color:var(--testo)">🔗 Questa fattura cita la <a href="{{ url_for('fattura', fid=an.citata.id) }}" target="_blank" rel="noopener">{{ TIPI_DOC.get(an.citata.tipo_documento, 'fattura')|lower }} {{ an.citata.numero }} del {{ an.citata.data|data }}</a> ({{ an.citata.totale|euro }}), già in archivio.
+    <p style="margin:8px 0 0"><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="collega_id" value="{{ an.citata.id }}" {{ 'checked' if cs.id }}> Collegala come
+      <select name="collega_tipo" style="padding:3px 6px;font-size:13px">{% for k, v in TIPI_COLLEGAMENTO.items() %}<option value="{{ k }}" {{ 'selected' if k == cs.tipo }}>{{ v }}</option>{% endfor %}</select></label></p>
+    <div class="muto" style="font-size:12px;margin-top:4px">Se qui sotto non scegli una commessa, prende quella della fattura citata.</div></div>
+  {% endif %}
+  {% set op_ok = op if op else {'registra_bilancio': True, 'aggiorna_prezzi': True, 'crea_articoli': True} %}
+  {% if tipo == 'acquisto' and an.spesa %}{% set ts = op.tipo_spesa or an.spesa.tipo %}
+  <div class="scelta-tipo">{% for k, v in TIPI_SPESA.items() %}<label><input type="radio" name="tipo_spesa" value="{{ k }}" {{ 'checked' if k == ts }}><span>{{ v }}</span></label>{% endfor %}</div>
+  <div class="muto" style="font-size:12px;margin:-4px 0 8px">{% if an.spesa.ricordato %}Come l'ultima fattura di questo fornitore.{% elif an.spesa.tipo == 'generale' %}Riconosciuta: {{ (an.spesa.categoria or 'spesa generale')|lower }}{% if an.spesa.frequenza > 1 %}, {{ FREQUENZE[an.spesa.frequenza]|lower }}{% endif %}. Niente magazzino né prezzi.{% endif %}</div>
+  <fieldset data-gen>{% set rsel = op.ricorrente if op else none %}
+    {% if an.ricorrente %}
+    <p><label class="riga"><input type="checkbox" name="ricorrente" value="id:{{ an.ricorrente.id }}" {{ 'checked' if not op or rsel }}> Conferma la spesa ricorrente <b>{{ an.ricorrente.descrizione }}</b></label></p>
+    {% for st in an.stime %}<p style="margin:2px 0 2px 24px"><label class="riga"><input type="checkbox" name="collega_movimento" value="{{ st.id }}" checked> sostituisce la stima di {{ st.importo|euro }} del {{ st.data|data }}</label></p>{% endfor %}
+    {% else %}
+    <p><label class="riga"><input type="checkbox" name="ricorrente" value="nuova" {{ 'checked' if not op or rsel }}> Aggiungila alle spese ricorrenti,
+      <select name="ric_frequenza" style="padding:3px 6px;font-size:13px">{% for n, nome in FREQUENZE.items() %}<option value="{{ n }}" {{ 'selected' if n == ((rsel or {}).frequenza or an.spesa.frequenza) }}>{{ nome|lower }}</option>{% endfor %}</select></label></p>
+    {% endif %}
+  </fieldset>
+  {% endif %}
+  <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="registra_bilancio" value="1" {{ 'checked' if op_ok.registra_bilancio }}> Metti le scadenze nel Bilancio come {{ 'uscite da pagare' if tipo == 'acquisto' else 'entrate da incassare' }}</label></p>
+  {% set cat_attuale = op.categoria_id or an.categoria_id %}{% set ab_ids = an.abituali|map(attribute='id')|list %}
+  <p><label>Categoria{% if an.abituali %} <span class="muto" style="font-weight:normal">(in alto quelle già usate con {{ an.controparte.nome }})</span>{% endif %}<select name="categoria_id" id="sel_cat">
+    {% if an.abituali %}<optgroup label="Già usate con {{ an.controparte.nome }}">{% for cat in an.abituali %}<option value="{{ cat.id }}" data-gruppo="{{ cat.gruppo }}" {{ 'selected' if cat.id == cat_attuale and not nuova_cat }}>{{ cat.gruppo }} · {{ cat.nome }}</option>{% endfor %}</optgroup>{% endif %}
+    {% for cat in categorie if cat.id not in ab_ids %}{% if loop.first or cat.gruppo != loop.previtem.gruppo or cat.tipo != loop.previtem.tipo %}{% if not loop.first %}</optgroup>{% endif %}<optgroup label="{{ 'Uscite' if cat.tipo == 'uscita' else 'Entrate' }} · {{ cat.gruppo }}">{% endif %}
+    <option value="{{ cat.id }}" data-gruppo="{{ cat.gruppo }}" {{ 'selected' if cat.id == cat_attuale and not nuova_cat }}>{{ cat.nome }}</option>{% if loop.last %}</optgroup>{% endif %}{% endfor %}
+    <option value="nuova" {{ 'selected' if nuova_cat }}>+ Nuova categoria…</option>
+  </select></label></p>
+  <p id="nuova_cat" class="riga" style="gap:8px;{{ '' if nuova_cat else 'display:none' }}">
+    <label>Nome<input name="nuova_cat_nome" value="{{ nuova_cat.nome if nuova_cat else '' }}" placeholder="es. Noleggio gru"></label>
+    <label>Voce<select name="nuova_cat_gruppo" id="nuova_cat_gruppo">{% set gruppi_cat = MACRO_USCITE if (tipo == 'acquisto') != (f.tipo_documento == 'TD04') else (categorie|selectattr('tipo', 'equalto', 'entrata')|map(attribute='gruppo')|unique|list) %}
+      {% for g in gruppi_cat %}<option {{ 'selected' if nuova_cat and nuova_cat.gruppo == g }}>{{ g }}</option>{% endfor %}</select></label></p>
+  <p><label>Gruppo di lavoro{% with gsel=op.gruppo_lavoro_id, vuoto='– (dalla commessa o da assegnare)' %}{% include "_select_gruppo.html" %}{% endwith %}</label></p>
+  <p><label>Commessa (facoltativa)<input name="commessa" list="lista_comm" value="{{ op.commessa or '' }}" placeholder="es. 2421/2026"></label></p>
+  <datalist id="lista_comm">{% for cm in commesse %}<option value="{{ cm.numero }}">{% endfor %}</datalist>
+  {% if tipo == 'acquisto' %}<fieldset data-mat>
+  <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="aggiorna_prezzi" value="1" {{ 'checked' if op_ok.aggiorna_prezzi }}> Proponi l'aggiornamento dei prezzi d'acquisto</label></p>
+  <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="crea_articoli" value="1" {{ 'checked' if op_ok.crea_articoli }}> Crea gli articoli che non ci sono ancora</label></p>
+  </fieldset>{% endif %}
+</div>
+</div>
+
+<div style="display:flex;gap:10px;margin-bottom:30px;align-items:center">
+  {% if an.duplicata %}<label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo);margin-right:12px"><input type="checkbox" name="aggiorna_esistente" value="1" id="aggiorna_esistente" {{ 'checked' if aggiorna_esistente }}
+      onchange="document.getElementById('avanti').disabled = !this.checked; if (this.checked) document.getElementById('tip_avanti').removeAttribute('data-tip'); else document.getElementById('tip_avanti').setAttribute('data-tip', 'Aggiorna o annulla');"> Aggiorna dati Fattura</label>{% endif %}
+  {% set bloccato = (an.duplicata and not aggiorna_esistente) or coda[i].stato == 'salvata' %}
+  <span class="suggerimento" id="tip_avanti" {% if bloccato %}data-tip="{{ 'Fattura già salvata' if coda[i].stato == 'salvata' else 'Aggiorna o annulla' }}"{% endif %}>
+    <button id="avanti" {{ 'disabled' if bloccato }}>OK, avanti</button></span>
+  {% if coda|length > 1 %}<button class="secondario" onclick="document.getElementById('azione').value='salta'">Salta questa</button>{% endif %}
+  <button type="submit" form="annulla" class="secondario" style="color:var(--rosso);border-color:var(--rosso)">Annulla</button>
+</div>
+
+{% if verifica %}
+{% set cat_sel = (categorie|selectattr('id', 'equalto', op.categoria_id)|first) if op.categoria_id else None %}
+{% set generale = op.tipo_spesa == 'generale' %}
+<dialog class="popup" id="popup">
+  <div class="testa">Passo 2 · Controlla cosa cambia, poi OK per salvare</div>
+  <div class="corpo">
+    {% if an.duplicata %}<div class="msg avviso">Verrà <b>aggiornata</b> la fattura già in archivio {{ an.duplicata.numero }} del {{ an.duplicata.data|data }}: righe, prezzi, carichi e scadenze vengono sostituiti con questi. I pagamenti già segnati restano sulle scadenze con la stessa data.</div>{% endif %}
+    <h2>{{ contro_nome|capitalize }}</h2>
+    {% if an.anagrafica.nuovo %}
+      <p>Verrà creato il <b>nuovo {{ contro_nome }} {{ an.anagrafica.nome }}</b>:</p>
+      <table>{% for c in an.anagrafica.campi %}<tr><td class="muto">{{ c.etichetta }}</td><td class="nuovo">{{ c.fattura }}</td></tr>{% endfor %}</table>
+    {% elif an.anagrafica.campi %}
+      <p><b>{{ an.anagrafica.nome }}</b> {{ "(scelto da te)" if an.anagrafica.scelto else "è già in anagrafica" }}: i dati sono diversi da quelli in fattura.</p>
+      <table><thead><tr><th>Dato</th><th>In anagrafica</th><th>In fattura</th></tr></thead>
+      {% for c in an.anagrafica.campi %}<tr><td>{{ c.etichetta }}</td><td class="{{ 'vecchio' if c.attuale }}">{{ c.attuale or '(vuoto)' }}</td><td class="nuovo">{{ c.fattura }}</td></tr>{% endfor %}</table>
+      <p><label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="aggiorna_anagrafica" value="1" {{ '' if an.anagrafica.scelto else 'checked' }}> Aggiorna l'anagrafica con i dati della fattura</label>
+      <span class="muto">Senza spunta vengono completati solo i campi vuoti.</span></p>
+    {% else %}
+      <p><b>{{ an.anagrafica.nome }}</b>: già in anagrafica, dati uguali. Nessuna modifica.</p>
+    {% endif %}
+
+    {% if nuova_cat or (an.abituali and op.categoria_id and op.categoria_id not in an.abituali|map(attribute='id')|list) %}
+    {% set nome_cat = nuova_cat.nome if nuova_cat else (cat_sel.nome if cat_sel else '') %}
+    <h2 style="margin-top:16px">Categoria</h2>
+    {% if nuova_cat %}<p>Verrà creata la categoria <b>{{ nuova_cat.nome or '(senza nome)' }}</b> nella voce <b>{{ nuova_cat.gruppo }}</b>.</p>{% endif %}
+    {% if an.abituali %}<p class="msg avviso" style="margin:6px 0">Stai associando a <b>{{ an.controparte.nome }}</b> anche la categoria <b>{{ nome_cat }}</b>. Finora: {{ an.abituali|map(attribute='nome')|join(', ') }}.</p>
+    <p><label class="riga"><input type="checkbox" name="conferma_categoria" value="1" required> Sì, confermo</label></p>{% endif %}
+    {% endif %}
+    {% if generale %}
+    <h2 style="margin-top:16px">Spesa generale</h2>
+    <p>Non tocca magazzino, prezzi e articoli.{% if op.ricorrente and op.registra_bilancio %}
+      {% if op.ricorrente.id %} Conferma la spesa ricorrente <b>{{ an.ricorrente.descrizione if an.ricorrente else '' }}</b> con l'importo vero.
+      {% else %} Crea la spesa ricorrente <b>{{ FREQUENZE[op.ricorrente.frequenza]|lower }}</b>: le prossime le stimo dagli importi veri.{% endif %}{% endif %}</p>
+    {% endif %}
+    {% if tipo == 'acquisto' and not generale %}
+    <h2 style="margin-top:16px">Prezzi d'acquisto</h2>
+    {% if an.prezzi %}
+      <p class="muto">Articoli nuovi o con prezzo diverso da quello attuale di questo fornitore. Scegli per ogni riga, oppure per tutte:
+        <button type="button" class="link" onclick="tutti('si')">aggiorna tutti</button> ·
+        <button type="button" class="link" onclick="tutti('no')">non aggiornare nessuno</button></p>
+      <table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Attuale</th><th class="n">In fattura</th><th class="n">Variazione</th><th>Prezzo nel gestionale</th></tr></thead><tbody>
+      {% for p in an.prezzi %}<tr><td>{{ p.codice }}</td><td>{{ p.descrizione }}{% if p.articolo_nuovo %} <span class="etichetta" style="background:#e6f4ea;color:var(--verde)">articolo nuovo</span>{% endif %}</td>
+        <td class="n">{% if p.attuale is not none %}<span class="vecchio">{{ p.attuale|num(4) }} €/{{ p.um_attuale }}</span>{% else %}<span class="muto">nessuno</span>{% endif %}</td>
+        <td class="n nuovo">{{ p.nuovo|num(4) }} €/{{ p.um }}</td>
+        <td class="n {{ 'neg' if p.diff_pct and p.diff_pct > 0 else 'pos' if p.diff_pct else '' }}">{% if p.diff_pct is not none %}{{ '+' if p.diff_pct > 0 }}{{ p.diff_pct|num(1) }}%{% else %}–{% endif %}</td>
+        <td style="white-space:nowrap"><select name="pz{{ p.idx }}_scelta" class="scelta" onchange="this.nextElementSibling.style.display = this.value=='mano' ? '' : 'none'">
+            <option value="si">Aggiorna</option><option value="no">Non aggiornare</option><option value="mano">A mano…</option></select>
+          <input name="pz{{ p.idx }}_valore" size="7" placeholder="€/{{ p.um }}" style="display:none;padding:4px 6px"></td></tr>{% endfor %}
+      </tbody></table>
+      <p class="muto">Valido dal {{ f.data|data }}. I prezzi precedenti restano nello storico.</p>
+    {% else %}<p class="muto">Nessun prezzo cambia.</p>{% endif %}
+    {% endif %}
+
+    {% if an.simili and op.registra_bilancio %}
+    <h2 style="margin-top:16px">Possibili doppioni nel Bilancio</h2>
+    <p>Queste voci, inserite prima, sembrano la stessa spesa della fattura. Con la spunta vengono <b>sostituite</b> dalle scadenze della fattura (se erano già pagate, il pagamento resta):</p>
+    <table>{% for s in an.simili if s.id not in an.stime|map(attribute='id')|list %}<tr><td><input type="checkbox" name="collega_movimento" value="{{ s.id }}" checked></td><td>{{ s.data|data }}</td><td>{{ s.descrizione or s.categoria }}</td><td class="muto">{{ s.controparte or '' }}</td><td class="n">{{ s.importo|euro }}</td><td>{{ 'pagata' if s.pagato else 'da pagare' }}</td></tr>{% endfor %}</table>
+    {% endif %}
+    <h2 style="margin-top:16px">Bilancio</h2>
+    {% if op.registra_bilancio and cat_sel %}
+      <p>{{ 'Da pagare' if cat_sel.tipo == 'uscita' else 'Da incassare' }}, categoria <b>{{ cat_sel.nome }}</b>:
+      {% for s in f.scadenze %}{{ s.importo|euro }} il {{ s.data|data }}{{ ', ' if not loop.last }}{% endfor %}</p>
+    {% else %}<p class="muto">Niente nel Bilancio.</p>{% endif %}
+    {% if tipo == 'acquisto' and not generale %}{% set da_caricare = f.righe|selectattr('codice')|selectattr('quantita')|list %}
+    <h2 style="margin-top:16px">Magazzino</h2>
+    {% if da_caricare %}<p>{{ da_caricare|length }} articoli con quantità. Con l'OK le quantità vengono caricate in:
+      <select name="carico_magazzino"><option value="">Non caricare</option>{% for mg in magazzini %}<option {{ 'selected' if (op.carico_magazzino or (magazzini[0].codice if magazzini else '')) == mg.codice }} value="{{ mg.codice }}">{{ mg.codice }}</option>{% endfor %}{% if not magazzini %}<option value="SEDE" selected>SEDE (nuovo)</option>{% endif %}</select></p>
+    {% else %}<p class="muto">Nessuna riga con codice e quantità da caricare.</p>{% endif %}{% endif %}
+    {% if op.commessa %}<h2 style="margin-top:16px">Commessa</h2><p>Collegata alla commessa <b>{{ op.commessa }}</b>{% if op.commessa not in commesse|map(attribute='numero')|list %} (nuova){% endif %}.</p>{% endif %}
+  </div>
+  <div class="piede">
+    <button type="submit" form="annulla" class="secondario" style="color:var(--rosso);border-color:var(--rosso);margin-right:auto">Annulla tutto</button>
+    <button type="button" class="secondario" onclick="document.getElementById('popup').close()">Torna indietro</button>
+    {% if not an.duplicata or aggiorna_esistente %}<button onclick="document.getElementById('azione').value='salva'">OK, {{ 'aggiorna' if an.duplicata else 'salva' }}{{ ' e carica il magazzino' if tipo == 'acquisto' and not generale }}</button>{% endif %}
+  </div>
+</dialog>
+<script>
+document.getElementById('popup').showModal();
+function tutti(v){ document.querySelectorAll('select.scelta').forEach(function(s){ s.value = v; s.onchange(); }); }
+</script>
+{% endif %}
+</form>
+<style>
+.scelta-tipo{display:inline-flex;border:1px solid var(--bordo);border-radius:8px;overflow:hidden;margin-bottom:8px}
+.scelta-tipo label{display:block;margin:0;cursor:pointer}
+.scelta-tipo input{display:none}
+.scelta-tipo span{display:block;padding:7px 14px;font-size:14px;color:var(--testo)}
+.scelta-tipo input:checked+span{background:var(--blu);color:#fff}
+fieldset[data-gen],fieldset[data-mat]{border:0;padding:0;margin:0}
+label.riga{flex-direction:row;gap:8px;align-items:center;color:var(--testo)}
+</style>
+<script>
+document.querySelectorAll('.scelta-tipo').forEach(function(sc){
+  var form = sc.closest('form');
+  function aggiorna(){
+    var gen = (form.querySelector('input[name=tipo_spesa]:checked')||{}).value === 'generale';
+    form.querySelectorAll('fieldset[data-gen]').forEach(function(f){ f.disabled = !gen; f.style.display = gen ? '' : 'none'; });
+    form.querySelectorAll('fieldset[data-mat]').forEach(function(f){ f.disabled = gen; f.style.display = gen ? 'none' : ''; });
+  }
+  sc.addEventListener('change', aggiorna); aggiorna();
+});
+(function(){
+  var sel = document.getElementById('sel_cat'); if (!sel) return;
+  var dirette = {{ MACRO_DIRETTE|list|tojson }};
+  function tipoDa(gruppo){
+    var r = document.querySelector('input[name=tipo_spesa][value=' + (dirette.indexOf(gruppo) >= 0 ? 'materiale' : 'generale') + ']');
+    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles: true})); }
+  }
+  sel.addEventListener('change', function(){
+    var nuova = sel.value === 'nuova';
+    document.getElementById('nuova_cat').style.display = nuova ? '' : 'none';
+    tipoDa(nuova ? document.getElementById('nuova_cat_gruppo').value : sel.selectedOptions[0].dataset.gruppo);
+  });
+  document.getElementById('nuova_cat_gruppo').addEventListener('change', function(){ tipoDa(this.value); });
+})();
+</script>
+<form id="annulla" method="post" action="{{ url_for('fattura_annulla', token=token) }}"></form>
+{% endblock %}

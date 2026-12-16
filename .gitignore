@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# dati aziendali: restano sul PC, non nel repo
+dati/
+output/
+input/
+*.db
+ditta.json
+
+# eseguibile
+build/
+dist/
+*.exe

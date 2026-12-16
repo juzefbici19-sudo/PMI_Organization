@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block titolo %}Busta {{ MESI[mese] }} {{ anno }}{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('dipendente', did=d.id) }}">← {{ d.nome }}</a></p>
+<h1>Busta paga di {{ MESI[mese]|lower }} {{ anno }} <span class="muto">{{ d.nome }}</span></h1>
+{% if not esiste %}<div class="msg avviso">Valori stimati dall'anagrafica: correggili con il cedolino prima di salvare.</div>{% endif %}
+<div class="card">
+  <form method="post" class="riga">
+    {% for k, lab in [('lordo','Lordo'),('netto','Netto in busta'),('inps_dip','INPS a carico dipendente'),('inps_ditta','INPS a carico ditta'),('irpef','Ritenute IRPEF'),('inail','INAIL (quota del mese)'),('tfr','TFR maturato nel mese'),('ore_lavorate','Ore lavorate')] %}
+      <label>{{ lab }}<input name="{{ k }}" value="{{ v[k] if v[k] is not none else '' }}" size="10"></label>
+    {% endfor %}
+    <button>Salva busta</button>
+  </form>
+  <p class="muto">Salvando, nel Bilancio vengono create o aggiornate tre uscite: stipendio netto (pagamento il giorno {{ d.giorno_pagamento }} del mese dopo), F24 contributi INPS e F24 ritenute IRPEF (il 16 del mese dopo). TFR e INAIL sono costi che maturano ora ma si pagano più avanti.</p>
+</div>
+{% if esiste %}
+<form method="post" onsubmit="return confirm('Eliminare questa busta e le uscite non ancora pagate?')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina busta</button></form>
+{% endif %}
+{% endblock %}

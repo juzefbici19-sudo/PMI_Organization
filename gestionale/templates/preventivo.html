@@ -1,0 +1,188 @@
+{% extends "base.html" %}{% block titolo %}Preventivo {{ p.numero }}{% endblock %}
+{% block corpo %}
+{% include "_stile_preventivi.html" %}
+<style>
+  .righe-pv input, .righe-pv select { padding:4px 6px; font-size:13px; }
+  .righe-pv td { vertical-align:middle; padding:4px 6px; }
+  .righe-pv input.n { text-align:right; width:92px; } .righe-pv input.q { width:72px; text-align:right; } .righe-pv input.um { width:52px; }
+  .righe-pv tr.nuova td { background:#f4f8fd; }
+  .righe-pv tr.da-eliminare td { opacity:.45; text-decoration:line-through; }
+  .layout-pv { display:grid; grid-template-columns:1fr 300px; gap:16px; align-items:start; }
+  @media (max-width:1100px){ .layout-pv { grid-template-columns:1fr; } }
+  .totali-pv { position:sticky; top:12px; }
+  .totali-pv table td { padding:4px 0; border:0; } .totali-pv tr.g td { font-weight:700; font-size:17px; border-top:2px solid var(--testo); padding-top:8px; }
+  .azioni-pv { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+</style>
+<p><a href="{{ url_for('preventivi') }}">← Preventivi</a></p>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+  <h1 style="margin-bottom:4px">Preventivo {{ p.numero }} <span class="muto">{{ p.cliente or '' }}</span> {% with st=p.stato %}{% include "_stato_preventivo.html" %}{% endwith %}</h1>
+<p style="margin:-6px 0 12px;font-size:13px"><a class="muto" href="{{ url_for('strumenti', sezione='storico', tabella='preventivi', riga=p.id) }}">Storico delle modifiche</a></p>
+  <div class="azioni-pv">
+    <a class="bottone secondario" href="{{ url_for('preventivo_stampa', pid=p.id) }}" target="_blank" rel="noopener" data-apri-doc data-titolo="Preventivo {{ p.numero }}" data-scarica="">Anteprima e stampa</a>
+    {% if p.stato != 'accettato' %}<a class="bottone" href="{{ url_for('preventivo_accetta', pid=p.id) }}">Accettato dal cliente…</a>{% endif %}
+  </div>
+</div>
+<p class="muto" style="margin-top:0">Del {{ p.data|data }} · valido fino al {{ t.scade_il|data }}{% if p.commessa_id %} · commessa <a href="{{ url_for('commessa', cid=p.commessa_id) }}">{{ p.commessa }}</a>{% endif %}
+  {% for r in revisioni %} · <a href="{{ url_for('preventivo', pid=r.id) }}">{{ r.numero }}</a> ({{ NOMI_STATI[r.stato]|lower }}){% endfor %}</p>
+
+<form method="post" id="form-pv">
+<div class="layout-pv">
+<div>
+  <div class="card">
+    <h2>Dati</h2>
+    <datalist id="elenco-clienti">{% for x in clienti %}<option value="{{ x.nome }}">{% endfor %}</datalist>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <label style="flex:1;min-width:200px">Cliente<input name="cliente" list="elenco-clienti" value="{{ p.cliente or '' }}"></label>
+      <label style="flex:2;min-width:260px">Oggetto<input name="oggetto" value="{{ p.oggetto or '' }}"></label>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <label style="flex:2;min-width:220px">Indirizzo del cantiere<input name="indirizzo" value="{{ p.indirizzo or '' }}"></label>
+      <label>Data<input type="date" name="data" value="{{ p.data }}"></label>
+      <label>Validità (giorni)<input name="validita_giorni" value="{{ p.validita_giorni }}" inputmode="numeric" style="width:80px"></label>
+    </div>
+  </div>
+
+  <div class="card" id="righe">
+    <h2>Voci del preventivo</h2>
+    <table class="righe-pv"><thead><tr><th>Tipo</th><th>Descrizione</th><th class="n">Q.tà</th><th>UM</th><th class="n">Costo unit.</th><th class="n">Prezzo unit.</th><th class="n">Importo</th><th class="n">Ricarico</th><th></th></tr></thead><tbody>
+    {% for r in righe %}<tr data-riga>
+      <td><input type="hidden" name="r_id" value="{{ r.id }}"><select name="r_tipo_{{ r.id }}">{% for k, n in TIPI %}<option value="{{ k }}" {{ 'selected' if k == r.tipo }}>{{ n.split(' ')[0] }}</option>{% endfor %}</select></td>
+      <td><input name="r_desc_{{ r.id }}" value="{{ r.descrizione }}" style="min-width:220px">{% if r.codice %}<div class="muto" style="font-size:12px">{{ r.codice }}</div>{% endif %}</td>
+      <td><input class="q" name="r_q_{{ r.id }}" value="{{ r.quantita|num(3) }}" data-q></td>
+      <td><input class="um" name="r_um_{{ r.id }}" value="{{ r.um or '' }}"></td>
+      <td><input class="n" name="r_costo_{{ r.id }}" value="{{ r.costo_unitario|num(4) if r.costo_unitario is not none else '' }}" data-costo placeholder="manca"></td>
+      <td><input class="n" name="r_prezzo_{{ r.id }}" value="{{ r.prezzo_unitario|num(4) if r.prezzo_unitario is not none else '' }}" data-prezzo placeholder="manca"></td>
+      <td class="n" data-importo></td><td class="n muto" data-ric></td>
+      <td><label title="Elimina la riga" style="display:flex;align-items:center;gap:4px;font-size:12px"><input type="checkbox" name="r_del_{{ r.id }}" value="1" data-del style="width:auto">togli</label></td>
+    </tr>{% endfor %}
+    <tr class="nuova">
+      <td><select name="n_tipo">{% for k, n in TIPI %}<option value="{{ k }}">{{ n.split(' ')[0] }}</option>{% endfor %}</select></td>
+      <td><input name="n_codice" id="n-codice" list="elenco-articoli" placeholder="codice articolo (facoltativo)" style="min-width:220px;margin-bottom:4px"><input name="n_desc" id="n-desc" placeholder="descrizione"></td>
+      <td><input class="q" name="n_q" id="n-q" value="1"></td>
+      <td><input class="um" name="n_um" id="n-um" placeholder="pz"></td>
+      <td><input class="n" name="n_costo" id="n-costo"></td>
+      <td><input class="n" name="n_prezzo" id="n-prezzo"></td>
+      <td colspan="3"><button name="azione" value="aggiungi" class="secondario" style="padding:5px 12px">+ Aggiungi</button></td>
+    </tr>
+    </tbody></table>
+    <datalist id="elenco-articoli">{% for a in articoli %}<option value="{{ a.codice }}">{{ a.descrizione }}</option>{% endfor %}</datalist>
+    <p class="muto" style="font-size:13px">Con un codice articolo costo e prezzo si compilano da soli (prezzo d'acquisto attuale e ricarico dell'articolo). Per manodopera e posa scrivi ore × costo orario e il prezzo che fai al cliente.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid var(--bordo);padding-top:12px;margin-top:8px">
+      <label>Ricarico %<input name="ricarico_pct" value="30" inputmode="decimal" style="width:80px"></label>
+      <label>sulle voci<select name="ricarico_tipo"><option value="">tutte</option>{% for k, n in TIPI %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+      <button name="azione" value="ricarico" class="secondario">Ricalcola i prezzi dal costo</button>
+      {% if ha_distinta %}<button name="azione" value="distinta" class="secondario">+ Materiali dalla distinta della commessa</button>{% endif %}
+    </div>
+  </div>
+
+  <div class="card" id="magazzino">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Materiale e magazzino</h2>
+      <input type="hidden" name="impegna_presente" value="1">
+      <label style="flex-direction:row;gap:8px;align-items:center;color:var(--testo)"><input type="checkbox" name="impegna_magazzino" value="1" style="width:auto" {{ 'checked' if p.impegna_magazzino }}> Impegna il materiale in magazzino</label>
+    </div>
+    <p class="muto" style="font-size:13px;margin:6px 0 0">{% if p.impegna_magazzino %}Il materiale di questo preventivo è <b>prenotato</b>: nel Magazzino non risulta disponibile per altri lavori. Se il preventivo viene accettato, dalla commessa lo prelevi e lo scarichi.{% else %}Acceso, il materiale risulta prenotato in Magazzino già da ora e, ad accettazione, si preleva dalla commessa. Spento, il preventivo non tocca il magazzino.{% endif %} Il controllo qui sotto c'è in tutti e due i casi.</p>
+    {% if verifica %}{% set mancano = verifica|selectattr('da_rifornire', 'gt', 0.000000001)|list %}
+    {% if mancano %}<p class="msg avviso" style="margin-top:10px">Per {{ mancano|length }} {{ 'materiale' if mancano|length == 1 else 'materiali' }} il magazzino non basta o scende sotto la scorta minima: va rifornito.</p>
+    {% else %}<p class="msg ok" style="margin-top:10px">Il magazzino copre tutto il materiale del preventivo, senza scendere sotto la scorta minima.</p>{% endif %}
+    <table style="margin-top:8px"><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Serve</th><th class="n">Libero ora</th><th class="n">Scorta min.</th><th class="n">Da rifornire</th><th>UM</th></tr></thead><tbody>
+    {% for r in verifica %}<tr><td><a href="{{ url_for('articolo', aid=r.articolo_id) }}">{{ r.codice }}</a></td><td>{{ r.descrizione or '' }}</td>
+      <td class="n">{{ r.richiesto|num(3) }}</td>
+      <td class="n" title="Giacenza {{ r.giacenza|num(3) }} meno {{ r.impegnato_altri|num(3) }} impegnati da altri lavori">{{ r.libero|num(3) }}</td>
+      <td class="n">{{ r.scorta_minima|num(3) if r.scorta_minima else '–' }}</td>
+      <td class="n">{% if r.da_rifornire > 1e-9 %}<b class="neg">{{ r.da_rifornire|num(3) }}</b>{% else %}<span class="pos">✓</span>{% endif %}</td><td>{{ r.um }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="muto" style="font-size:12px;margin-top:6px">Libero ora = giacenza meno il materiale impegnato da commesse e altri preventivi. Da rifornire = quanto manca per coprire questo preventivo e restare alla scorta minima.</p>
+    {% else %}<p class="muto" style="margin-top:8px">Nessuna voce di materiale collegata a un articolo di magazzino. Le voci aggiunte con il codice articolo (o dalla distinta) vengono controllate qui.</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Condizioni e note</h2>
+    <p><label>Condizioni (pagamento, tempi di consegna, cosa è escluso)<textarea name="condizioni" rows="3">{{ p.condizioni or '' }}</textarea></label></p>
+    <p><label>Note interne (non stampate)<textarea name="note" rows="2">{{ p.note or '' }}</textarea></label></p>
+  </div>
+</div>
+
+<div class="card totali-pv">
+  <h2>Totali</h2>
+  <table><tbody>
+    <tr><td>Subtotale</td><td class="n" id="t-sub">{{ t.subtotale|euro }}</td></tr>
+    <tr><td>Sconto <input name="sconto_pct" id="sconto" value="{{ p.sconto_pct|num(2) }}" inputmode="decimal" style="width:64px;padding:2px 6px;font-size:13px"> %</td><td class="n" id="t-sconto">{{ t.sconto|euro }}</td></tr>
+    <tr><td>Imponibile</td><td class="n" id="t-imp">{{ t.imponibile|euro }}</td></tr>
+    <tr><td colspan="2" style="padding-bottom:0">IVA <select name="aliquota_id" id="iva" style="width:100%;padding:3px 6px;font-size:13px;margin-top:2px">
+      {% if not p.aliquota_id %}<option value="" data-pct="{{ p.iva_pct }}" selected>{{ p.iva_pct|num(0) }}% (da scegliere dalla tabella)</option>{% endif %}
+      {% for a in ALIQUOTE_IVA %}<option value="{{ a.id }}" data-pct="{{ a.pct }}" data-cond="{{ a.condizione or '' }}" {{ 'selected' if a.id == p.aliquota_id }}>{{ a.pct|num(0) }}% · {{ a.descrizione }}</option>{% endfor %}</select>
+      <div class="muto" id="iva-cond" style="font-size:12px;margin-top:4px">{{ p.iva_condizione or '' }}</div></td></tr>
+    <tr><td></td><td class="n" id="t-iva">{{ t.iva|euro }}</td></tr>
+    <tr class="g"><td>Totale</td><td class="n" id="t-tot">{{ t.totale|euro }}</td></tr>
+  </tbody></table>
+  <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--bordo)">
+    <div class="muto">Costo per noi</div><b id="t-costo">{{ t.costo|euro }}</b>
+    <div class="muto" style="margin-top:6px">Margine</div><b id="t-margine" class="{{ 'pos' if t.margine >= 0 else 'neg' }}">{{ t.margine|euro }}{% if t.margine_pct is not none %} ({{ t.margine_pct|num(1) }}%){% endif %}</b>
+  </div>
+  {% if t.senza_costo or t.senza_prezzo %}<p class="msg avviso" style="margin-top:10px;font-size:13px">{% if t.senza_costo %}{{ t.senza_costo }} {{ 'voce' if t.senza_costo == 1 else 'voci' }} senza costo{% endif %}{% if t.senza_costo and t.senza_prezzo %} · {% endif %}{% if t.senza_prezzo %}{{ t.senza_prezzo }} senza prezzo{% endif %}: margine e totale sono parziali.</p>{% endif %}
+  <button name="azione" value="salva" style="width:100%;margin-top:12px">Salva</button>
+  <p class="muto" id="avviso-modifiche" style="display:none;font-size:13px;margin:6px 0 0">Modifiche non ancora salvate.</p>
+  <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--bordo);display:flex;flex-direction:column;gap:6px">
+    <div class="muto">Stato</div>
+    {% if p.stato != 'inviato' %}<button name="azione" value="inviato" class="secondario">Segna come inviato</button>{% endif %}
+    {% if p.stato not in ('rifiutato', 'accettato') %}<button name="azione" value="rifiutato" class="secondario">Rifiutato</button>{% endif %}
+    {% if p.stato != 'bozza' %}<button name="azione" value="bozza" class="secondario">Riporta in bozza</button>{% endif %}
+    <button name="azione" value="duplica" class="secondario" title="Copia questo preventivo in una nuova revisione modificabile">Nuova revisione (copia)</button>
+    <button type="button" class="link" style="color:#9b2c2c" onclick="document.getElementById('conf-elimina').showModal()">Elimina preventivo…</button>
+  </div>
+</div>
+</div>
+</form>
+<dialog id="conf-elimina" style="border:0;border-radius:12px;padding:22px;max-width:440px">
+  <h2 style="margin-top:0">Eliminare il preventivo {{ p.numero }}?</h2>
+  <p>Vengono tolte anche le sue {{ t.n }} voci. La commessa collegata non cambia.</p>
+  <form method="post" style="display:flex;gap:10px;justify-content:flex-end">
+    <button type="button" class="secondario" onclick="this.closest('dialog').close()">Annulla</button>
+    <button name="azione" value="elimina" style="background:#c0392b">Elimina</button>
+  </form>
+</dialog>
+<script>
+(function(){
+  var f = document.getElementById('form-pv');
+  function num(v){ v = (v || '').toString().trim(); if (!v) return null; if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); var n = parseFloat(v); return isNaN(n) ? null : n; }
+  function euro(n){ var neg = n < 0, p = Math.abs(n).toFixed(2).split('.');
+    return '€ ' + (neg ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1]; }
+  function ricalcola(){
+    var sub = 0, costo = 0;
+    f.querySelectorAll('tr[data-riga]').forEach(function(tr){
+      var del = tr.querySelector('[data-del]').checked; tr.classList.toggle('da-eliminare', del);
+      var q = num(tr.querySelector('[data-q]').value) || 0, c = num(tr.querySelector('[data-costo]').value), p = num(tr.querySelector('[data-prezzo]').value);
+      tr.querySelector('[data-importo]').textContent = p !== null ? euro(q * p) : '–';
+      tr.querySelector('[data-ric]').textContent = (c && p !== null) ? Math.round((p / c - 1) * 100) + '%' : '';
+      if (!del) { sub += q * (p || 0); costo += q * (c || 0); }
+    });
+    var sc = Math.round(sub * (num(document.getElementById('sconto').value) || 0)) / 100, imp = sub - sc;
+    var sel = document.getElementById('iva'), opt = sel.options[sel.selectedIndex];
+    document.getElementById('iva-cond').textContent = opt ? (opt.dataset.cond || '') : '';
+    var iva = Math.round(imp * (parseFloat(opt ? opt.dataset.pct : 0) || 0)) / 100;
+    document.getElementById('t-sub').textContent = euro(sub); document.getElementById('t-sconto').textContent = euro(sc);
+    document.getElementById('t-imp').textContent = euro(imp); document.getElementById('t-iva').textContent = euro(iva);
+    document.getElementById('t-tot').textContent = euro(imp + iva); document.getElementById('t-costo').textContent = euro(costo);
+    var m = imp - costo, tm = document.getElementById('t-margine');
+    tm.textContent = euro(m) + (imp ? ' (' + (m / imp * 100).toLocaleString('it-IT', {maximumFractionDigits:1}) + '%)' : '');
+    tm.className = m >= 0 ? 'pos' : 'neg';
+  }
+  f.addEventListener('input', function(e){ if (e.target.closest('tr.nuova')) return; ricalcola(); document.getElementById('avviso-modifiche').style.display = ''; });
+  f.addEventListener('change', function(e){ if (e.target.matches('[data-del]') || e.target.id === 'iva') { ricalcola(); document.getElementById('avviso-modifiche').style.display = ''; } });
+  ricalcola();
+  var cod = document.getElementById('n-codice');
+  cod.addEventListener('change', function(){
+    if (!cod.value.trim()) return;
+    fetch('{{ url_for("preventivo_articolo") }}?codice=' + encodeURIComponent(cod.value)).then(function(r){ return r.ok ? r.json() : null; }).then(function(a){
+      if (!a) return;
+      cod.setCustomValidity(a.attivo ? '' : 'Articolo disattivato: riattivalo dalla sua scheda per usarlo nei preventivi.');
+      if (!a.attivo) { cod.reportValidity(); return; }
+      var it = function(n){ return n === null || n === undefined ? '' : n.toLocaleString('it-IT', {maximumFractionDigits:4}); };
+      if (!document.getElementById('n-desc').value) document.getElementById('n-desc').value = a.descrizione;
+      document.getElementById('n-um').value = a.um || ''; document.getElementById('n-costo').value = it(a.costo); document.getElementById('n-prezzo').value = it(a.prezzo);
+    });
+  });
+})();
+</script>
+{% endblock %}

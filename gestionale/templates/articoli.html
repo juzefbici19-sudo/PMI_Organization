@@ -1,0 +1,284 @@
+{% extends "base.html" %}{% block titolo %}Articoli e prezzi{% endblock %}
+{% import "_panoramica.html" as pg %}
+{% block panoramica %}
+<section><div class="pan-kpi"><div class="muto">Articoli attivi<b>{{ pan.attivi }}</b></div><div class="muto">Fornitori<b>{{ pan.fornitori }}</b></div></div></section>
+<section><h4>Per famiglia</h4>
+  {{ pg.anello(pan.fette, pan.attivi, 'articoli', 'articoli', 'famiglia', famiglia) }}
+</section>
+<section><h4>Da completare</h4>
+  {% for x in pan.completezza %}{% set attivo = (x.filtro and ((x.filtro.prezzo and x.filtro.prezzo == f_prezzo) or (x.filtro.ricarico and x.filtro.ricarico == f_ricarico))) %}
+  {{ pg.barra(x.nome, x.n, pan.attivi, url_for('articoli', **x.filtro) if x.filtro and x.n else none, 'avviso' if x.avviso else '', attivo) }}{% endfor %}
+  <div class="pan-nota">Clic su una voce per filtrare l'elenco.</div>
+</section>
+{% endblock %}
+{% block corpo %}
+<h1>Articoli e prezzi</h1>
+<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+  {% if n_esempi %}
+    <span class="etichetta" style="background:#fff4d6;color:#8a6100">Ci sono {{ n_esempi }} articoli di esempio</span>
+    <form method="post" action="{{ url_for('articoli_esempi') }}" onsubmit="return confirm('Eliminare articoli e fornitori di esempio?')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina articoli di esempio</button></form>
+  {% else %}
+    <form method="post" action="{{ url_for('articoli_esempi') }}"><button class="secondario">Carica articoli di esempio</button></form>
+    <span class="muto">7 articoli in 5 gruppi, 2 fornitori con prezzi diversi, ricarichi e un aumento di listino a luglio.</span>
+  {% endif %}
+  <a class="bottone" href="#nuovo" style="margin-left:auto">+ Nuovo articolo</a>
+</div>
+<div class="card">
+  <form class="riga" method="get" data-auto>
+    <label>Cerca<input name="q" value="{{ q }}" placeholder="codice o descrizione"></label>
+    <label>Fornitore<select name="fornitore"><option value="">Tutti i fornitori</option>{% for f in fornitori %}<option value="{{ f.id }}" {{ 'selected' if f.id==fornitore }}>{{ f.nome }}</option>{% endfor %}</select></label>
+    <label>Gruppo<select name="gruppo"><option value="">Tutti</option>{% for g in gruppi %}<option {{ 'selected' if g==gruppo }}>{{ g }}</option>{% endfor %}</select></label>
+    <label>Famiglia<select name="famiglia"><option value="">Tutte</option>{% for f in FAMIGLIE %}<option {{ 'selected' if f==famiglia }}>{{ f }}</option>{% endfor %}</select></label>
+    <label>Mostra<select name="disattivati"><option value="">Solo attivi</option><option value="1" {{ 'selected' if disattivati }}>Anche i disattivati{{ ' (' ~ n_disattivati ~ ')' if n_disattivati }}</option></select></label>
+    <label>Prezzo<select name="prezzo"><option value="">Tutti</option><option value="manca" {{ 'selected' if f_prezzo == 'manca' }}>Da completare, senza prezzo{{ ' (' ~ n_senza_prezzo ~ ')' if n_senza_prezzo }}</option><option value="vecchio" {{ 'selected' if f_prezzo == 'vecchio' }}>Più vecchio di un anno</option></select></label>
+    <label>Ricarico<select name="ricarico"><option value="">Tutti</option><option value="manca" {{ 'selected' if f_ricarico == 'manca' }}>Senza ricarico di vendita</option></select></label>
+    <button class="applica">Filtra</button>
+    <span class="filtri-azioni" data-zona="togli">{% if q or fornitore or gruppo or famiglia or f_prezzo or f_ricarico %}<a class="link-reset" href="{{ url_for('articoli') }}">togli filtri</a>{% endif %}</span>
+  </form>
+</div>
+<form method="post" action="{{ url_for('articoli_massa') }}" id="massa">
+<span data-zona="filtri-massa"><input type="hidden" name="filtri" value="{{ filtri }}"></span>
+<div class="card" data-zona="elenco">
+  <table><thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c=>c.checked=this.checked)" title="seleziona tutti"></th>
+    <th>Codice</th><th>Descrizione</th><th>Gruppo</th><th class="n">Giacenza</th><th class="n" title="Sotto questa quantità l'articolo va tra quelli da ordinare">Scorta min.</th><th>Fornitore</th><th class="n">Costo d'acquisto attuale</th><th>Ricarico</th><th class="n">Vendita netto</th><th class="n">Vendita lordo</th></tr></thead><tbody>
+  {% for r in righe %}<tr style="{{ '' if r.primo else 'border-top:0' }}">
+    <td>{% if r.primo %}<input type="checkbox" class="sel" name="ids" value="{{ r.a.id }}">{% endif %}</td>
+    <td>{% if r.primo %}<a href="{{ url_for('articolo', aid=r.a.id) }}" data-pannello="{{ r.a.id }}" title="Apri il pannello (Ctrl+clic: scheda completa)">{{ r.a.codice }}</a>{% if not r.a.attivo %}<div><span class="etichetta" style="background:#fdecea;color:#8a1c14">disattivato</span></div>{% endif %}{% endif %}</td>
+    <td>{% if r.primo %}{{ r.a.descrizione }}<div class="muto">{{ r.a.famiglia }}{% if r.n_fornitori > 1 %} · {{ r.n_fornitori }} fornitori{% endif %}</div>{% endif %}</td>
+    <td>{% if r.primo and r.a.gruppo %}<span class="etichetta">{{ r.a.gruppo }}</span>{% endif %}</td>
+    <td class="n {{ 'neg' if (r.a.giacenza or 0) < 0 or (r.a.scorta_minima and (r.a.giacenza or 0) < r.a.scorta_minima) }}">{% if r.primo %}{{ r.a.giacenza|num(3) if r.a.giacenza is not none else '–' }} <span class="muto">{{ r.a.um }}</span>{% endif %}</td>
+    <td class="n">{% if r.primo %}<input class="scorta" data-aid="{{ r.a.id }}" value="{{ ('%g'|format(r.a.scorta_minima))|replace('.', ',') if r.a.scorta_minima else '' }}" inputmode="decimal" placeholder="–" style="width:64px;text-align:right;padding:3px 6px" title="Scorta minima in {{ r.a.um }}: si salva da sola">{% endif %}</td>
+    <td>{% if r.prezzo %}{% if r.prezzo.fornitore_id %}<a href="{{ url_for('fornitore', fid=r.prezzo.fornitore_id) }}">{{ r.prezzo.fornitore }}</a>{% else %}<span class="muto">senza fornitore</span>{% endif %}{% if r.preferito %} <span class="etichetta" title="usato per magazzino e commesse">preferito</span>{% endif %}{% endif %}</td>
+    <td class="n">{% if r.prezzo %}{{ r.prezzo.prezzo|euro }}/{{ r.prezzo.um_prezzo }}<div class="muto">dal {{ r.prezzo.valido_dal|data }}</div>{% else %}<span class="muto">manca</span>{% endif %}</td>
+    <td>{% if r.a.ricarico_tipo %}<span class="muto">{% if r.a.ricarico_tipo=='pct' %}+{{ r.a.ricarico_valore|num }}% sul costo{% elif r.a.ricarico_tipo=='euro' %}+{{ r.a.ricarico_valore|euro }} sul costo{% elif r.a.ricarico_tipo=='netto' %}netto fisso{% else %}lordo fisso{% endif %}</span>{% endif %}</td>
+    <td class="n">{{ r.vendita_netto|euro if r.vendita_netto is not none else '–' }}</td>
+    <td class="n">{{ r.vendita_lordo|euro if r.vendita_lordo is not none else '–' }}</td></tr>
+  {% else %}<tr><td colspan="11" class="muto">Nessun articolo.</td></tr>{% endfor %}
+  </tbody></table>
+  <script>document.querySelectorAll('input.scorta').forEach(function(i){
+    i.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
+    i.addEventListener('change', function(){
+    var dati = new FormData(); dati.append('scorta_minima', i.value);
+    fetch('{{ url_for('articolo_scorta', aid=0) }}'.replace('/0/', '/' + i.dataset.aid + '/'), {method: 'POST', body: dati})
+      .then(function(r){ return r.json(); }).then(function(j){
+        i.style.borderColor = j.ok ? '#1e6b34' : '#b3261e'; i.title = j.ok ? 'Salvata' : j.errore;
+        if (j.ok) i.value = j.valore; }); }); });</script>
+</div>
+<div id="barra-gruppo"><span id="barra-n"></span><button type="button" id="apri-gruppo">Modifica insieme</button><button type="button" class="link" id="togli-sel">togli selezione</button></div>
+<div class="due">
+<div class="card">
+  <h2>Ricarico di vendita sugli articoli selezionati</h2>
+  <p class="muto" style="margin-top:-6px">Il prezzo di vendita si calcola sul costo d'acquisto di ciascun fornitore, riga per riga.</p>
+  <div class="riga" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+    <label>Tipo<select name="ricarico_tipo">{% for k, v in TIPI.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}<option value="">Nessun ricarico</option></select></label>
+    <label>Valore<input name="valore" size="8" placeholder="es. 30"></label>
+    <label>IVA %<input name="iva_pct" size="4" value="22"></label>
+    <button name="azione" value="ricarico">Applica</button>
+  </div>
+  <p class="muto">Esempi: ricarico 30% sul costo; aumento di 5 € sul costo; prezzo finale netto 120 €; prezzo finale lordo 146,40 € (IVA inclusa).</p>
+</div>
+<div class="card">
+  <h2>Aumento del prezzo d'acquisto (nuovo listino)</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+    <label>Aumento<input name="valore_aumento" size="6" placeholder="es. 4"></label>
+    <label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}"></label>
+    <label>Fornitore<select name="fornitore_id"><option value="">Tutti i fornitori</option>{% for f in fornitori %}<option value="{{ f.id }}" {{ 'selected' if f.id==fornitore }}>{{ f.nome }}</option>{% endfor %}</select></label>
+    <button name="azione" value="aumento_pct">+ % anteprima</button>
+    <button name="azione" value="aumento_euro" class="secondario">+ € anteprima</button>
+  </div>
+  <p class="muto">L'aumento si calcola sul <b>prezzo d'acquisto attuale</b> di ogni fornitore (l'ultimo inserito) e il nuovo prezzo vale dalla data scelta. Prima vedi l'anteprima, poi confermi. Il prezzo vecchio resta nello storico.</p>
+</div>
+</div>
+</form>
+<div class="card" id="nuovo">
+  <h2>Nuovo articolo</h2>
+  <form class="riga" method="post" action="{{ url_for('articolo_nuovo') }}">
+    <label>Codice<input name="codice" required size="12"></label>
+    <label>Descrizione<input name="descrizione" size="26"></label>
+    <label>Famiglia<select name="famiglia">{% for f in FAMIGLIE %}<option>{{ f }}</option>{% endfor %}</select></label>
+    <label>Gruppo<input name="gruppo" list="lista_gruppi" size="16" placeholder="es. Ferramenta"></label>
+    <label>Unità<select name="um">{% for u in UM %}<option>{{ u }}</option>{% endfor %}</select></label>
+    <label>Fornitore<input name="fornitore" list="lista_fornitori" size="16"></label>
+    <label>Prezzo d'acquisto €<input name="prezzo" size="8"></label>
+    <label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}"></label>
+    <label>Ricarico<select name="ricarico_tipo"><option value="">Nessuno</option>{% for k, v in TIPI.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    <label>Valore<input name="ricarico_valore" size="6"></label>
+    <label>IVA %<input name="iva_pct" size="4" value="22"></label>
+    <button>Crea</button>
+  </form>
+  <datalist id="lista_gruppi">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
+  <datalist id="lista_fornitori">{% for f in fornitori %}<option value="{{ f.nome }}">{% endfor %}</datalist>
+</div>
+<aside class="drawer" id="drawer-articolo" aria-hidden="true" aria-label="Articolo"></aside>
+<style>
+  #drawer-articolo .pannello-form { border-top:1px solid var(--bordo); padding:12px 0 14px; }
+  #drawer-articolo .pannello-form h3 { margin:0 0 8px; font-size:15px; }
+  #drawer-articolo .pannello-form label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:#5b6670; margin-bottom:8px; }
+  #drawer-articolo .pannello-form input, #drawer-articolo .pannello-form select { width:100%; }
+  #drawer-articolo .due-campi { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  #drawer-articolo .campo-g { position:relative; border-left:3px solid transparent; padding-left:6px; margin-left:-9px; }
+  #drawer-articolo .campo-g.toccato { border-left-color:var(--blu); }
+  #drawer-articolo .campo-g .annulla { position:absolute; top:0; right:0; font-size:12px; background:none; color:var(--blu); padding:0; text-decoration:underline; }
+  #barra-gruppo { position:sticky; bottom:12px; z-index:20; display:none; margin:0 auto; width:max-content; background:var(--blu); color:#fff; border-radius:10px; padding:8px 10px 8px 16px; box-shadow:0 6px 20px rgba(0,0,0,.2); align-items:center; gap:14px; }
+  #barra-gruppo button { background:#fff; color:var(--blu); }
+  #barra-gruppo .link { background:none; color:#dfe8f2; text-decoration:underline; }
+</style>
+<script>
+(function(){
+  var d = document.getElementById('drawer-articolo');
+  function chiudi(){ d.classList.remove('aperto'); d.setAttribute('aria-hidden', 'true'); document.body.classList.remove('drawer-aperto');
+    var u = new URL(location.href); if (u.searchParams.has('pannello')) { u.searchParams.delete('pannello'); history.replaceState(null, '', u); } }
+  function apri(aid){
+    var u = new URL(location.href); u.searchParams.set('pannello', aid);
+    var torna = u.pathname + u.search;
+    fetch('{{ url_for("articolo_pannello", aid=0) }}'.replace('/0/', '/' + aid + '/') + '?torna=' + encodeURIComponent(torna))
+      .then(function(r){ if (!r.ok) throw r; return r.text(); })
+      .then(function(h){ d.innerHTML = h; document.body.classList.add('drawer-aperto'); d.classList.add('aperto');
+        d.setAttribute('aria-hidden', 'false'); history.replaceState(null, '', u); })
+      .catch(function(){ location.href = '{{ url_for("articolo", aid=0) }}'.replace('/0', '/' + aid); });
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target.closest('a[data-pannello]');
+    if (a && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); apri(a.dataset.pannello); return; }
+    if (e.target.closest('[data-chiudi-pannello]') || (e.target.matches('.drawer-velo') && d.classList.contains('aperto'))) chiudi();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && d.classList.contains('aperto')) chiudi(); });
+  // ---- modifica di gruppo: barra con il numero di selezionati, pannello con i soli campi toccati
+  var barra = document.getElementById('barra-gruppo');
+  function scelti(){ return Array.prototype.map.call(document.querySelectorAll('.sel:checked'), function(c){ return c.value; }); }
+  function aggiornaBarra(){ var n = scelti().length; barra.style.display = n >= 2 ? 'flex' : 'none';
+    document.getElementById('barra-n').textContent = n + ' articoli selezionati'; }
+  document.addEventListener('change', function(e){ if (e.target.matches('.sel') || e.target.closest('thead')) aggiornaBarra(); });
+  document.addEventListener('click', function(e){ if (e.target.closest('thead input[type=checkbox]')) setTimeout(aggiornaBarra, 0); });
+  document.getElementById('togli-sel').addEventListener('click', function(){
+    document.querySelectorAll('.sel:checked, thead input[type=checkbox]').forEach(function(c){ c.checked = false; }); aggiornaBarra(); });
+  document.getElementById('apri-gruppo').addEventListener('click', function(){
+    var q = new URLSearchParams(); scelti().forEach(function(id){ q.append('ids', id); });
+    q.set('torna', location.pathname + location.search);
+    fetch('{{ url_for("articoli_gruppo") }}?' + q.toString()).then(function(r){ return r.text(); }).then(function(h){
+      d.innerHTML = h; document.body.classList.add('drawer-aperto'); d.classList.add('aperto'); d.setAttribute('aria-hidden', 'false');
+      preparaGruppo(); }); });
+  function testoCampo(el){ if (el.tagName === 'SELECT') return el.options[el.selectedIndex].text;
+    return el.value.trim() || 'vuoto'; }
+  function preparaGruppo(){
+    var fm = document.getElementById('form-gruppo'), salva = document.getElementById('gruppo-salva'),
+        conf = document.getElementById('gruppo-conferma'), ind = document.getElementById('gruppo-indietro'),
+        riep = document.getElementById('gruppo-riepilogo'), stato = document.getElementById('gruppo-stato'),
+        n = fm.querySelectorAll('input[name=ids]').length;
+    function toccati(){ return fm.querySelectorAll('.campo-g.toccato'); }
+    function aggiorna(){ var t = toccati().length; salva.disabled = !t;
+      stato.textContent = t ? (t === 1 ? '1 campo cambiato' : t + ' campi cambiati') : 'Nessun campo cambiato';
+      indietro(); }
+    function indietro(){ riep.style.display = 'none'; conf.style.display = 'none'; ind.style.display = 'none'; salva.style.display = ''; }
+    fm.querySelectorAll('.campo-g').forEach(function(w){
+      var el = w.querySelector('input, select'), orig = el.value;
+      function segna(){ var cambiato = el.value !== orig && el.value !== '__diversi__';
+        if (cambiato === w.classList.contains('toccato')) { aggiorna(); return; }
+        w.classList.toggle('toccato', cambiato);
+        var h = w.querySelector('input[name=campi]'), a = w.querySelector('.annulla');
+        if (cambiato) { h = document.createElement('input'); h.type = 'hidden'; h.name = 'campi'; h.value = w.dataset.campo; w.appendChild(h);
+          a = document.createElement('button'); a.type = 'button'; a.className = 'annulla'; a.textContent = 'annulla';
+          a.addEventListener('click', function(){ el.value = orig; segna(); }); w.appendChild(a); }
+        else { if (h) h.remove(); if (a) a.remove(); }
+        aggiorna(); }
+      el.addEventListener('input', segna); el.addEventListener('change', segna); });
+    salva.addEventListener('click', function(){
+      var righe = Array.prototype.map.call(toccati(), function(w){
+        var nome = w.querySelector('label').firstChild.textContent.trim();
+        return '<li>' + nome + ' → <b>' + testoCampo(w.querySelector('input:not([type=hidden]), select')).replace(/</g, '&lt;') + '</b></li>'; });
+      riep.innerHTML = 'Cambi su <b>' + n + ' articoli</b>:<ul style="margin:6px 0 0 18px;padding:0">' + righe.join('') + '</ul>' +
+        '<div class="muto" style="margin-top:6px">Gli altri campi restano com\'erano.</div>';
+      riep.style.display = ''; salva.style.display = 'none'; conf.style.display = ''; ind.style.display = ''; });
+    ind.addEventListener('click', indietro);
+  }
+  var p = new URL(location.href).searchParams.get('pannello');
+  if (p) apri(p);
+})();
+</script>
+<aside class="drawer" id="drawer-articolo" aria-hidden="true" aria-label="Articolo"></aside>
+<style>
+  #drawer-articolo .pannello-form { border-top:1px solid var(--bordo); padding:12px 0 14px; }
+  #drawer-articolo .pannello-form h3 { margin:0 0 8px; font-size:15px; }
+  #drawer-articolo .pannello-form label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:#5b6670; margin-bottom:8px; }
+  #drawer-articolo .pannello-form input, #drawer-articolo .pannello-form select { width:100%; }
+  #drawer-articolo .due-campi { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  #drawer-articolo .campo-g { position:relative; border-left:3px solid transparent; padding-left:6px; margin-left:-9px; }
+  #drawer-articolo .campo-g.toccato { border-left-color:var(--blu); }
+  #drawer-articolo .campo-g .annulla { position:absolute; top:0; right:0; font-size:12px; background:none; color:var(--blu); padding:0; text-decoration:underline; }
+  #barra-gruppo { position:sticky; bottom:12px; z-index:20; display:none; margin:0 auto; width:max-content; background:var(--blu); color:#fff; border-radius:10px; padding:8px 10px 8px 16px; box-shadow:0 6px 20px rgba(0,0,0,.2); align-items:center; gap:14px; }
+  #barra-gruppo button { background:#fff; color:var(--blu); }
+  #barra-gruppo .link { background:none; color:#dfe8f2; text-decoration:underline; }
+</style>
+<script>
+(function(){
+  var d = document.getElementById('drawer-articolo');
+  function chiudi(){ d.classList.remove('aperto'); d.setAttribute('aria-hidden', 'true'); document.body.classList.remove('drawer-aperto');
+    var u = new URL(location.href); if (u.searchParams.has('pannello')) { u.searchParams.delete('pannello'); history.replaceState(null, '', u); } }
+  function apri(aid){
+    var u = new URL(location.href); u.searchParams.set('pannello', aid);
+    var torna = u.pathname + u.search;
+    fetch('{{ url_for("articolo_pannello", aid=0) }}'.replace('/0/', '/' + aid + '/') + '?torna=' + encodeURIComponent(torna))
+      .then(function(r){ if (!r.ok) throw r; return r.text(); })
+      .then(function(h){ d.innerHTML = h; document.body.classList.add('drawer-aperto'); d.classList.add('aperto');
+        d.setAttribute('aria-hidden', 'false'); history.replaceState(null, '', u); })
+      .catch(function(){ location.href = '{{ url_for("articolo", aid=0) }}'.replace('/0', '/' + aid); });
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target.closest('a[data-pannello]');
+    if (a && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); apri(a.dataset.pannello); return; }
+    if (e.target.closest('[data-chiudi-pannello]') || (e.target.matches('.drawer-velo') && d.classList.contains('aperto'))) chiudi();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && d.classList.contains('aperto')) chiudi(); });
+  // ---- modifica di gruppo: barra con il numero di selezionati, pannello con i soli campi toccati
+  var barra = document.getElementById('barra-gruppo');
+  function scelti(){ return Array.prototype.map.call(document.querySelectorAll('.sel:checked'), function(c){ return c.value; }); }
+  function aggiornaBarra(){ var n = scelti().length; barra.style.display = n >= 2 ? 'flex' : 'none';
+    document.getElementById('barra-n').textContent = n + ' articoli selezionati'; }
+  document.addEventListener('change', function(e){ if (e.target.matches('.sel') || e.target.closest('thead')) aggiornaBarra(); });
+  document.addEventListener('click', function(e){ if (e.target.closest('thead input[type=checkbox]')) setTimeout(aggiornaBarra, 0); });
+  document.getElementById('togli-sel').addEventListener('click', function(){
+    document.querySelectorAll('.sel:checked, thead input[type=checkbox]').forEach(function(c){ c.checked = false; }); aggiornaBarra(); });
+  document.getElementById('apri-gruppo').addEventListener('click', function(){
+    var q = new URLSearchParams(); scelti().forEach(function(id){ q.append('ids', id); });
+    q.set('torna', location.pathname + location.search);
+    fetch('{{ url_for("articoli_gruppo") }}?' + q.toString()).then(function(r){ return r.text(); }).then(function(h){
+      d.innerHTML = h; document.body.classList.add('drawer-aperto'); d.classList.add('aperto'); d.setAttribute('aria-hidden', 'false');
+      preparaGruppo(); }); });
+  function testoCampo(el){ if (el.tagName === 'SELECT') return el.options[el.selectedIndex].text;
+    return el.value.trim() || 'vuoto'; }
+  function preparaGruppo(){
+    var fm = document.getElementById('form-gruppo'), salva = document.getElementById('gruppo-salva'),
+        conf = document.getElementById('gruppo-conferma'), ind = document.getElementById('gruppo-indietro'),
+        riep = document.getElementById('gruppo-riepilogo'), stato = document.getElementById('gruppo-stato'),
+        n = fm.querySelectorAll('input[name=ids]').length;
+    function toccati(){ return fm.querySelectorAll('.campo-g.toccato'); }
+    function aggiorna(){ var t = toccati().length; salva.disabled = !t;
+      stato.textContent = t ? (t === 1 ? '1 campo cambiato' : t + ' campi cambiati') : 'Nessun campo cambiato';
+      indietro(); }
+    function indietro(){ riep.style.display = 'none'; conf.style.display = 'none'; ind.style.display = 'none'; salva.style.display = ''; }
+    fm.querySelectorAll('.campo-g').forEach(function(w){
+      var el = w.querySelector('input, select'), orig = el.value;
+      function segna(){ var cambiato = el.value !== orig && el.value !== '__diversi__';
+        if (cambiato === w.classList.contains('toccato')) { aggiorna(); return; }
+        w.classList.toggle('toccato', cambiato);
+        var h = w.querySelector('input[name=campi]'), a = w.querySelector('.annulla');
+        if (cambiato) { h = document.createElement('input'); h.type = 'hidden'; h.name = 'campi'; h.value = w.dataset.campo; w.appendChild(h);
+          a = document.createElement('button'); a.type = 'button'; a.className = 'annulla'; a.textContent = 'annulla';
+          a.addEventListener('click', function(){ el.value = orig; segna(); }); w.appendChild(a); }
+        else { if (h) h.remove(); if (a) a.remove(); }
+        aggiorna(); }
+      el.addEventListener('input', segna); el.addEventListener('change', segna); });
+    salva.addEventListener('click', function(){
+      var righe = Array.prototype.map.call(toccati(), function(w){
+        var nome = w.querySelector('label').firstChild.textContent.trim();
+        return '<li>' + nome + ' → <b>' + testoCampo(w.querySelector('input:not([type=hidden]), select')).replace(/</g, '&lt;') + '</b></li>'; });
+      riep.innerHTML = 'Cambi su <b>' + n + ' articoli</b>:<ul style="margin:6px 0 0 18px;padding:0">' + righe.join('') + '</ul>' +
+        '<div class="muto" style="margin-top:6px">Gli altri campi restano com\'erano.</div>';
+      riep.style.display = ''; salva.style.display = 'none'; conf.style.display = ''; ind.style.display = ''; });
+    ind.addEventListener('click', indietro);
+  }
+  var p = new URL(location.href).searchParams.get('pannello');
+  if (p) apri(p);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,178 @@
+{% extends "base.html" %}{% block titolo %}Bilancio{% endblock %}
+{% block corpo %}
+<h1>Bilancio</h1>
+{% include "_bilancio_nav.html" %}
+{% set torna = request.full_path %}
+<div class="card">
+  <form class="riga" method="get" data-auto-invia style="align-items:flex-end">
+    <label>Mese<select name="mese">{% if su_misura %}<option value="" selected>{{ periodo_txt|capitalize }}</option>{% endif %}<option value="0" {{ 'selected' if mese==0 and not su_misura }}>Tutto l'anno</option>{% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==mese }}>{{ MESI[m] }}</option>{% endfor %}</select></label>
+    <label>Anno<select name="anno">{% for a in ANNI %}<option {{ 'selected' if a==anno }}>{{ a }}</option>{% endfor %}</select></label>
+    <button class="applica">Mostra</button>
+    {% set oggi_a, oggi_m = oggi[:4]|int, oggi[5:7]|int %}{% set tutto = preset[-1] %}
+    <div class="chips" style="padding-bottom:6px">
+      <a class="chip {{ 'attivo' if not su_misura and anno == oggi_a and mese == oggi_m }}" href="{{ url_for('bilancio', anno=oggi_a, mese=oggi_m) }}">Questo mese</a>
+      <a class="chip {{ 'attivo' if not su_misura and anno == oggi_a and mese == 0 }}" href="{{ url_for('bilancio', anno=oggi_a, mese=0) }}">Anno corrente ({{ oggi_a }})</a>
+      <a class="chip {{ 'attivo' if su_misura and dal == tutto[1] and al == tutto[2] }}" href="{{ url_for('bilancio', dal=tutto[1], al=tutto[2]) }}">Tutto</a></div>
+    <a class="bottone secondario" style="margin-bottom:2px" href="{{ url_for('bilancio_excel', dal=dal, al=al) if su_misura else url_for('bilancio_excel', anno=anno, mese=mese) }}">Scarica Excel</a>
+  </form>
+</div>
+<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+  {% if n_esempi %}
+    <span class="etichetta" style="background:#fff4d6;color:#8a6100">Ci sono {{ n_esempi }} voci di esempio</span>
+    <form method="post" action="{{ url_for('bilancio_esempi') }}" onsubmit="return confirm('Eliminare tutti i dati di esempio? I tuoi dati restano.')"><input type="hidden" name="azione" value="elimina"><button class="secondario">Elimina dati di esempio</button></form>
+  {% else %}
+    <form method="post" action="{{ url_for('bilancio_esempi') }}"><button class="secondario">Carica dati di esempio</button></form>
+    <span class="muto">Affitto capannone, luce, acqua, rata furgone, carburante, profili e lavori, da gennaio a oggi. Si tolgono con un clic.</span>
+  {% endif %}
+</div>
+{% if da_confermare %}<div class="msg avviso">Hai {{ da_confermare }} bollette con importo stimato da confermare: scrivi l'importo vero accanto a "stima" e premi conferma.</div>{% endif %}
+{% if scadute[0] %}<div class="msg errore">Hai {{ scadute[0] }} uscite scadute non ancora pagate, per {{ scadute[1]|euro }}. <a href="#" data-apri="scaduti">Vedi</a></div>{% endif %}
+<div class="griglia">
+  <div class="card kpi"><div class="val pos">{{ tot.entrate|euro }}</div><div class="lab">Entrate · {{ periodo_txt }}{% if tot.da_incassare %} · da incassare {{ tot.da_incassare|euro }}{% endif %}</div></div>
+  <div class="card kpi"><div class="val neg">{{ tot.uscite|euro }}</div><div class="lab">Uscite{% if tot.da_pagare %} · da pagare {{ tot.da_pagare|euro }}{% endif %}</div></div>
+  <div class="card kpi"><div class="val {{ 'pos' if tot.saldo>=0 else 'neg' }}">{{ tot.saldo|euro }}</div><div class="lab">Saldo del periodo</div></div>
+</div>
+
+<div class="card">
+  <h2>Nuova entrata o uscita</h2>
+  <form class="riga" method="post" action="{{ url_for('bilancio_movimento') }}">
+    <input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">{% if su_misura %}<input type="hidden" name="dal" value="{{ dal }}"><input type="hidden" name="al" value="{{ al }}">{% endif %}
+    <label>Data (anche futura)<input type="date" name="data" value="{{ oggi }}" required></label>
+    <label>Categoria{% with sel=0 %}{% include "_select_categoria.html" %}{% endwith %}</label>
+    <label>Totale €<input name="importo" required size="9" placeholder="0,00"></label>
+    <label>Descrizione<input name="descrizione" size="22"></label>
+    <label>Fornitore / cliente<input name="controparte" size="16"></label>
+    <label>Gruppo di lavoro{% with gsel=0 %}{% include "_select_gruppo.html" %}{% endwith %}</label>
+    <label>IVA %<select name="iva_pct"><option value="">nessuna / non so</option><option>22</option><option>10</option><option>4</option></select></label>
+    <label>Commessa<select name="commessa_id"><option value="">–</option>{% for co in commesse %}<option value="{{ co.id }}">{{ co.numero }}</option>{% endfor %}</select></label>
+    <label>Pagamento<select name="metodo"><option value="">–</option><option>Bonifico</option><option>Carta</option><option>Contanti</option><option>RID / addebito</option><option>Assegno</option><option>Riba</option></select></label>
+    <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="pagato" value="1" checked> già pagato / incassato</label>
+    <button>Aggiungi</button>
+  </form>
+  {% if n_ricorrenti %}
+  <form method="post" action="{{ url_for('bilancio_genera') }}" style="margin-top:12px">
+    <input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">
+    <button class="secondario">Crea spese fisse di {{ MESI[mese] if mese else "tutto il " ~ anno }}</button>
+    <span class="muto">Aggiunge affitto, utenze, rate… come "da pagare", senza doppioni.</span>
+  </form>
+  {% else %}<p class="muto" style="margin-top:12px">Consiglio: inserisci affitto, utenze e rate in <a href="{{ url_for('bilancio_fisse') }}">Spese ricorrenti</a>, così si creano da sole ogni mese.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Prossimi 30 giorni: da pagare e da incassare</h2>
+  {% if prossime %}
+  <table><tbody>{% for r in prossime %}<tr><td>{{ r.data|data }}</td><td>{{ r.descrizione or r.categoria }}</td><td class="muto">{{ r.controparte or '' }}</td>
+    <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muto">Niente in scadenza nei prossimi 30 giorni.</p>{% endif %}
+  <p style="margin-top:10px"><a href="{{ url_for('bilancio_scadenze') }}">Vedi tutte le scadenze future →</a></p>
+</div>
+<div class="due">
+<div class="card">
+  <div data-zona="dove-soldi">
+  <h2>Dove vanno i soldi <span class="muto" style="font-size:14px;font-weight:400">· {{ periodo_txt }}{% if filtrato %} · con i filtri dell'elenco{% endif %}</span></h2>
+  {% set max_g = (gruppi|map(attribute='totale')|max) if gruppi else 1 %}
+  {% for g in gruppi %}
+    <button type="button" class="voce-gruppo" data-dettaglio-gruppo="{{ loop.index }}" title="Vedi il dettaglio di {{ g.gruppo }}">
+      <div style="display:flex;justify-content:space-between"><b>{{ g.gruppo }} <span class="freccia">›</span></b><span class="{{ 'pos' if g.tipo=='entrata' else 'neg' }}">{{ g.totale|euro }}</span></div>
+      <div class="barra"><div style="width:{{ (g.totale/max_g*100)|round(1) }}%;background:{{ '#1e7b45' if g.tipo=='entrata' else '#1f4e79' }}"></div></div>
+      <div class="muto">{% for nome, v in g.categorie %}{{ nome }} {{ v|euro }}{{ ' · ' if not loop.last }}{% endfor %}</div>
+    </button>
+    <template id="dg-{{ loop.index }}">
+      <div class="testa"><h2>{{ g.gruppo }}</h2><button type="button" class="chiudi" data-chiudi-g aria-label="Chiudi">×</button></div>
+      <div class="corpo">
+        <div class="muto" style="margin-bottom:8px">{{ 'Entrate' if g.tipo == 'entrata' else 'Uscite' }} · {{ periodo_txt }}{% if filtrato %} · con i filtri{% endif %}</div>
+        <div class="dg-schede" role="tablist">
+          <button type="button" class="attiva" data-scheda="chi">Per {{ 'cliente' if g.tipo == 'entrata' else 'fornitore' }}</button>
+          <button type="button" data-scheda="cat">Per categoria</button></div>
+        {% for chiave, fs in [('chi', g.fette_chi), ('cat', g.fette_cat)] %}
+        <div class="dg-vista" data-vista="{{ chiave }}" {{ 'hidden' if chiave == 'cat' }}>
+          <svg viewBox="0 0 42 42" class="anello" role="img" aria-label="Divisione di {{ g.gruppo }}">
+            <circle cx="21" cy="21" r="15.915" fill="none" stroke="#eef1f4" stroke-width="6"></circle>
+            {% for f in fs %}<circle cx="21" cy="21" r="15.915" fill="none" stroke="{{ f.colore }}" stroke-width="6"
+              stroke-dasharray="{{ [f.pct - (0.6 if fs|length > 1 else 0), 0.1]|max|round(3) }} {{ (100 - f.pct + (0.6 if fs|length > 1 else 0))|round(3) }}"
+              stroke-dashoffset="{{ (25 - f.inizio)|round(3) }}"><title>{{ f.nome }}: {{ f.valore|euro }} ({{ f.pct|round|int }}%)</title></circle>{% endfor %}
+            <text x="21" y="20.2" text-anchor="middle" class="anello-tot">{{ g.totale|euro }}</text>
+            <text x="21" y="25" text-anchor="middle" class="anello-lab">totale</text>
+          </svg>
+          <table class="dg-lista"><tbody>{% for f in fs %}
+            <tr><td><span class="pallino" style="background:{{ f.colore }}"></span>{{ f.nome }}</td><td class="n">{{ f.valore|euro }}</td><td class="n muto">{{ f.pct|round|int }}%</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+        {% endfor %}
+        <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+          <a class="bottone" href="{{ url_for('bilancio', **dict(request.args, anno=anno, mese=mese, categoria='g:' ~ g.gruppo, tipo=g.tipo)) }}#elenco" data-vai-gruppo>Vai a {{ g.gruppo }}</a>
+          {% if g.tipo == 'uscita' %}<a class="bottone secondario" href="{{ url_for('fatture', categoria='g:' ~ g.gruppo) }}">Le sue fatture</a>{% endif %}</p>
+      </div>
+    </template>
+  {% else %}<p class="muto">Nessun movimento nel periodo{{ ' con questi filtri' if filtrato }}.</p>{% endfor %}
+  </div>
+</div>
+<div class="card">
+  <h2>Andamento {{ anno }}</h2>
+  <table><thead><tr><th>Mese</th><th class="n">Entrate</th><th class="n">Uscite</th><th class="n">Saldo</th></tr></thead><tbody>
+  {% for m in andamento %}<tr><td><a href="{{ url_for('bilancio', anno=anno, mese=m.mese) }}">{{ MESI[m.mese] }}</a></td><td class="n">{{ m.entrate|euro if m.entrate else '' }}</td><td class="n">{{ m.uscite|euro if m.uscite else '' }}</td><td class="n {{ 'pos' if m.saldo>0 else ('neg' if m.saldo<0) }}">{{ m.saldo|euro if (m.entrate or m.uscite) else '' }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td>Totale</td><td class="n">{{ andamento|sum(attribute='entrate')|euro }}</td><td class="n">{{ andamento|sum(attribute='uscite')|euro }}</td><td class="n">{{ andamento|sum(attribute='saldo')|euro }}</td></tr></tfoot></table>
+</div>
+</div>
+
+<div class="card" id="elenco">
+  <form class="riga" method="get" action="{{ url_for('bilancio') }}#elenco" data-auto>
+    <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="mese" value="{{ mese }}">{% if su_misura %}<input type="hidden" name="dal" value="{{ dal }}"><input type="hidden" name="al" value="{{ al }}">{% endif %}
+    <label>Tipo<select name="tipo"><option value="">Tutti</option><option value="entrata" {{ 'selected' if tipo=='entrata' }}>Entrate</option><option value="uscita" {{ 'selected' if tipo=='uscita' }}>Uscite</option></select></label>
+    <label>Categoria{% with sel=cat, facoltativa=true %}{% include "_select_categoria.html" %}{% endwith %}</label>
+    <label>Gruppo di lavoro{% with gsel=gruppo, nome_campo='gruppo', vuoto='Tutti', con_da_assegnare=true %}{% include "_select_gruppo.html" %}{% endwith %}</label>
+    <label>Costo<select name="natura"><option value="">Tutti</option>{% for k, v in [('ricavo','Ricavi'),('diretto','Costi diretti'),('indiretto','Costi indiretti'),('escluso','Non costi (IVA…)')] %}<option value="{{ k }}" {{ 'selected' if natura==k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Origine<select name="origine"><option value="">Tutte</option>{% for k in ['manuale','fattura','ricorrente','busta paga'] %}<option {{ 'selected' if origine==k }}>{{ k }}</option>{% endfor %}</select></label>
+    <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="da_pagare" value="1" {{ 'checked' if da_pagare }}> solo da pagare / incassare</label>
+    <button class="applica">Filtra</button>
+  </form>
+  <div data-zona="elenco-tabella">
+  <table style="margin-top:12px"><thead><tr><th>Data</th><th>Gruppo · categoria</th><th>Descrizione</th><th>Fornitore / cliente</th><th>Documento</th><th class="n">Imponibile</th><th class="n">IVA</th><th class="n">Totale</th><th>Stato</th><th></th></tr></thead><tbody>
+  {% for r in righe %}<tr id="mov-{{ r.id }}">
+    <td>{{ r.data|data }}</td><td><form method="post" action="{{ url_for('bilancio_gruppo', mid=r.id) }}" style="margin:0"><input type="hidden" name="torna" value="{{ torna }}">
+      {% with gsel=r.gruppo_lavoro, vuoto='gruppo da assegnare', attr='onchange=this.form.submit() style="padding:3px 6px;font-size:13px;max-width:190px' ~ (';color:#8a6100' if not r.gruppo_lavoro else '') ~ '"' %}{% include "_select_gruppo.html" %}{% endwith %}</form>
+      <div>{{ r.categoria }}</div><div class="muto">{{ {'ricavo':'ricavo','diretto':'costo diretto','indiretto':'costo indiretto','escluso':'non è un costo'}[r.natura] }}</div></td><td>{{ r.descrizione or '' }}{% if r.ricorrente_id and not r.da_confermare %} <span class="etichetta">ricorrente</span>{% endif %} {% include "_conferma.html" %}</td>
+    <td>{{ r.controparte or '' }}{% if r.commessa %}<div class="muto">commessa {{ r.commessa }}</div>{% endif %}</td>
+    <td>{% if r.fattura_id %}<a href="{{ url_for('fattura', fid=r.fattura_id) }}">fattura {{ r.fattura_numero }}</a>{% else %}<span class="muto">{{ r.origine }}</span>{% endif %}</td>
+    <td class="n">{{ r.imponibile|euro }}</td><td class="n muto">{{ r.iva|euro if r.iva else '' }}</td>
+    <td class="n {{ 'pos' if r.tipo=='entrata' else 'neg' }}">{{ '+' if r.tipo=='entrata' else '−' }} {{ r.importo|euro }}</td>
+    <td>{% if r.pagato %}<span class="etichetta" style="background:#e6f4ea;color:#1e7b45">{{ 'incassato' if r.tipo=='entrata' else 'pagato' }}{% if r.data_pagamento %} il {{ r.data_pagamento|data }}{% endif %}</span>
+        {% else %}<span class="etichetta" style="background:{{ '#fce8e6' if r.data < oggi else '#fff4d6' }};color:{{ '#b3261e' if r.data < oggi else '#8a6100' }}">{{ 'scaduto' if r.data < oggi else 'da ' ~ ('incassare' if r.tipo=='entrata' else 'pagare') }}</span>{% endif %}</td>
+    <td style="white-space:nowrap">
+      {% if r.pagato %}<button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=r.id) }}" data-torna="{{ torna }}" data-tipo="{{ r.tipo }}" data-data="{{ r.data_pagamento or '' }}">cambia data</button> · <form method="post" action="{{ url_for('bilancio_pagato', mid=r.id) }}" style="display:inline"><input type="hidden" name="torna" value="{{ torna }}"><input type="hidden" name="valore" value="0"><button class="link">annulla</button></form>
+      {% else %}<button type="button" class="link" data-paga="{{ url_for('bilancio_pagato', mid=r.id) }}" data-torna="{{ torna }}" data-tipo="{{ r.tipo }}" data-data="{{ '' }}">{{ 'segna incassato' if r.tipo=='entrata' else 'segna pagato' }}</button>{% endif %}
+      · <form method="post" action="{{ url_for('bilancio_elimina', mid=r.id) }}" style="display:inline" onsubmit="return confirm('Eliminare questa voce?')"><input type="hidden" name="torna" value="{{ torna }}"><button class="link neg">elimina</button></form>
+    </td></tr>
+  {% else %}<tr><td colspan="10" class="muto">Nessun movimento {{ 'di ' ~ cat[2:] ~ ' ' if cat is string }}{{ 'in ' ~ periodo_txt|lower if not periodo_txt.startswith('dal') else periodo_txt }}{% if filtrato %} con questi filtri · <a href="{{ url_for('bilancio', dal=dal, al=al) if su_misura else url_for('bilancio', anno=anno, mese=mese) }}#elenco">togli i filtri</a>{% if mese %} · <a href="{{ url_for('bilancio', **dict(request.args, anno=anno, mese=0)) }}#elenco">guarda tutto l'anno</a>{% endif %}{% endif %}.</td></tr>{% endfor %}
+  </tbody></table>
+  </div>
+</div>
+<aside class="drawer" id="drawer-gruppo" aria-hidden="true" aria-label="Dettaglio del gruppo"></aside>
+<style>
+.voce-gruppo { display:block; width:100%; text-align:left; background:none; border:0; border-radius:8px; padding:8px 10px; margin:0 -10px 4px; width:calc(100% + 20px); color:var(--testo); font:inherit; cursor:pointer; }
+.voce-gruppo:hover, .voce-gruppo:focus-visible { background:var(--blu2); }
+.voce-gruppo .freccia { color:var(--blu); opacity:.5; } .voce-gruppo:hover .freccia { opacity:1; }
+.dg-schede { display:inline-flex; border:1px solid var(--bordo); border-radius:8px; overflow:hidden; margin-bottom:10px; }
+.dg-schede button { background:#fff; color:var(--testo); border:0; padding:6px 12px; font-size:13px; border-radius:0; }
+.dg-schede button.attiva { background:var(--blu); color:#fff; }
+.anello { width:220px; height:220px; display:block; margin:6px auto 12px; }
+.anello-tot { font-size:3.5px; font-weight:600; fill:var(--testo); } .anello-lab { font-size:2.8px; fill:#5b6670; }
+.dg-lista td { padding:6px 4px; } .pallino { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; vertical-align:middle; }
+</style>
+<script>
+(function(){
+  var d = document.getElementById('drawer-gruppo');
+  function chiudi(){ d.classList.remove('aperto'); d.setAttribute('aria-hidden', 'true'); document.body.classList.remove('drawer-aperto'); }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-dettaglio-gruppo]');
+    if (b) { var t = document.getElementById('dg-' + b.dataset.dettaglioGruppo); if (!t) return;
+      d.innerHTML = ''; d.appendChild(t.content.cloneNode(true));
+      document.body.classList.add('drawer-aperto'); d.classList.add('aperto'); d.setAttribute('aria-hidden', 'false'); return; }
+    if (e.target.closest('[data-chiudi-g]') || e.target.closest('[data-vai-gruppo]') && location.pathname === new URL(e.target.closest('a').href).pathname) { chiudi(); return; }
+    var s = e.target.closest('#drawer-gruppo [data-scheda]');
+    if (s) { d.querySelectorAll('[data-scheda]').forEach(function(x){ x.classList.toggle('attiva', x === s); });
+      d.querySelectorAll('[data-vista]').forEach(function(v){ v.hidden = v.dataset.vista !== s.dataset.scheda; }); }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block titolo %}Importa file{% endblock %}
+{% block corpo %}
+<p><a href="{{ url_for('strumenti', sezione='file') }}">← Impostazioni</a></p>
+<h1>Importa file</h1>
+<div class="due">
+<div class="card">
+  <h2>Distinta materiale (PDF)</h2>
+  <p class="muto">Crea gli articoli e la commessa. Se ricarichi una distinta aggiornata della stessa commessa, diventa la versione corrente e la precedente resta nello storico. Lo stesso file non viene importato due volte.</p>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="tipo" value="distinta">
+    <p><label>File PDF (anche più di uno)<input type="file" name="file" accept=".pdf" multiple required></label></p>
+    <p><label>Numero commessa (vuoto = letto dal PDF)<input name="commessa" placeholder="es. 2421/2026"></label></p>
+    <p><label>Scarica i materiali dal magazzino (facoltativo)
+      <select name="scarica_da"><option value="">Non scaricare</option>{% for m in magazzini %}<option>{{ m.codice }}</option>{% endfor %}</select></label></p>
+    <button>Importa distinta</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Listino prezzi (Excel o CSV)</h2>
+  <p class="muto">Colonne richieste: <b>codice</b>, <b>prezzo</b>, <b>um</b> (pz, m, m2, kg, barre). Facoltative: descrizione, famiglia, fornitore, finitura. I prezzi precedenti non vengono cancellati.</p>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="tipo" value="listino">
+    <p><label>File .xlsx o .csv<input type="file" name="file" accept=".xlsx,.xlsm,.csv" required></label></p>
+    <p><label>Valido dal<input type="date" name="valido_dal" value="{{ oggi }}" required></label></p>
+    <p><label>Fornitore<input name="fornitore" placeholder="es. Original Systems"></label></p>
+    <button>Importa listino</button>
+  </form>
+</div>
+</div>
+<div class="card">
+  <h2>Nuovo inventario (conteggio di magazzino)</h2>
+  <p class="muto">Excel o CSV con le colonne <b>codice</b> e <b>quantita</b> (facoltative: magazzino, descrizione, um, famiglia, gruppo). Le giacenze vengono portate ai valori contati alla data scelta, con le rettifiche registrate nello storico. Gli articoli non presenti nel file non cambiano; quelli nuovi vengono creati.
+  <a href="{{ url_for('magazzino_modello') }}">Scarica il modello da compilare</a> (contiene tutti gli articoli con la giacenza attuale).</p>
+  <form class="riga" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="tipo" value="inventario">
+    <label>File .xlsx o .csv<input type="file" name="file" accept=".xlsx,.xlsm,.csv" required></label>
+    <label>Data del conteggio<input type="date" name="data" value="{{ oggi }}" required></label>
+    <label>Magazzino (se manca nel file)<input name="magazzino" value="SEDE" list="lista_mag"></label>
+    <datalist id="lista_mag">{% for mg in magazzini %}<option value="{{ mg.codice }}">{% endfor %}</datalist>
+    <button>Carica inventario</button>
+  </form>
+</div>
+{% endblock %}

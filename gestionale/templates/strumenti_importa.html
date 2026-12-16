@@ -1,0 +1,81 @@
+{% extends "base.html" %}{% block titolo %}Importa database{% endblock %}
+{% block corpo %}
+<style>
+  .delta-gr { border:1px solid var(--bordo); border-radius:8px; margin:8px 0; }
+  .delta-gr summary { padding:9px 12px; cursor:pointer; display:flex; gap:10px; align-items:center; font-weight:600; }
+  .delta-gr summary .muto { font-weight:400; margin-left:auto; font-size:13px; }
+  .delta-voce { display:flex; flex-direction:row; color:var(--testo); gap:10px; align-items:flex-start; padding:7px 12px; border-top:1px solid var(--bordo); font-size:14px; }
+  .delta-voce input { margin-top:3px; }
+  .delta-voce .campi { font-size:12px; color:var(--muto, #6b7782); margin-top:2px; }
+  .bdg { font-size:11px; border-radius:10px; padding:1px 8px; font-weight:600; white-space:nowrap; }
+  .bdg.nuovo { background:#e6f4ea; color:var(--verde); } .bdg.modificato { background:#eef4fb; color:var(--blu); }
+  .bdg.eliminato { background:#fdecea; color:var(--rosso); }
+  .delta-barra { display:flex; gap:14px; align-items:center; margin:4px 0 6px; font-size:14px; }
+</style>
+<p><a href="{{ url_for('strumenti', sezione='backup') }}">← Impostazioni</a></p>
+<h1>Importa database</h1>
+<p class="muto">Il file <b>{{ nome }}</b> è un database valido del gestionale. Niente è ancora cambiato.</p>
+<form method="post" action="{{ url_for('strumenti_importa_conferma', token=token) }}" id="f_import">
+<dialog class="popup" id="popup">
+  <div class="testa">{{ 'Ripristinare il file?' if n_diff else 'Sostituire i dati attuali con quelli del file?' }}</div>
+  <div class="corpo">
+    {% if n_diff %}
+    <input type="hidden" name="con_delta" value="1">
+    <h3 style="margin:0 0 2px">Fatte qui dopo il file ({{ n_diff }})</h3>
+    <div class="delta-barra"><span class="muto">Spunta quelle da tenere.</span>
+      <a href="#" data-tutte="1">Tieni tutte</a><a href="#" data-tutte="0">Scarta tutte</a></div>
+    {% for g in gruppi %}
+    <details class="delta-gr" {{ 'open' if n_diff <= 10 or loop.first }}>
+      <summary><input type="checkbox" class="tieni-gr" checked onclick="event.stopPropagation()"> {{ g.gruppo }}
+        <span class="muto">{% set c = g.voci|groupby('azione') %}{% for az, vv in c %}{{ vv|length }} {{ {'nuovo': 'nuove' if vv|length > 1 else 'nuova', 'modificato': 'modificate' if vv|length > 1 else 'modificata', 'eliminato': 'eliminate' if vv|length > 1 else 'eliminata'}[az] }}{{ ' · ' if not loop.last }}{% endfor %}</span></summary>
+      {% for v in g.voci %}
+      <label class="delta-voce"><input type="checkbox" name="tieni" value="{{ v.chiave }}" checked>
+        <span style="flex:1">{{ v.etichetta }}
+          {% if v.campi %}<div class="campi">{% for campo, prima, dopo in v.campi[:3] %}{{ campo }}: <span class="vecchio">{{ prima }}</span> → <b>{{ dopo }}</b>{{ ' · ' if not loop.last }}{% endfor %}{% if v.campi|length > 3 %} · …{% endif %}</div>
+          {% elif v.dettagli and v.azione == 'modificato' %}<div class="campi">righe cambiate</div>{% endif %}</span>
+        <span class="bdg {{ v.azione }}">{{ {'nuovo': 'Nuovo', 'modificato': 'Modificato', 'eliminato': 'Eliminato'}[v.azione] }}</span></label>
+      {% endfor %}
+    </details>
+    {% endfor %}
+    <details style="margin-top:12px"><summary class="muto" style="cursor:pointer">Confronto dei totali</summary>
+    {% endif %}
+    <table><thead><tr><th></th><th class="n">Adesso</th><th class="n">Nel file</th><th class="n">Differenza</th></tr></thead><tbody>
+    {% for a in attuale.conteggi %}{% set n = nuovo.conteggi[loop.index0].n %}{% if a.n or n %}
+    <tr><td>{{ a.etichetta }}</td><td class="n">{{ a.n }}</td><td class="n"><b>{{ n }}</b></td>
+      <td class="n {{ 'neg' if n < a.n else 'pos' if n > a.n }}">{{ ('+' if n > a.n else '') ~ (n - a.n) if n != a.n else '=' }}</td></tr>{% endif %}{% endfor %}
+    <tr><td class="muto">Ultima modifica</td><td class="n muto">{{ attuale.ultimo|data }}</td><td class="n muto">{{ nuovo.ultimo|data }}</td><td></td></tr>
+    </tbody></table>
+    {% if n_diff %}</details>
+    <p class="muto" style="margin-bottom:0">Quelle non spuntate si perdono. Prima salvo comunque una copia di sicurezza.</p>
+    {% else %}
+    <p class="muto">Tutti i dati attuali vengono sostituiti da quelli del file. Prima viene salvata una copia di sicurezza, che trovi in Impostazioni e puoi ripristinare in qualsiasi momento.</p>
+    {% endif %}
+  </div>
+  <div class="piede" style="display:flex;gap:10px">
+    <button name="azione" value="annulla" class="secondario" formnovalidate>Annulla</button>
+    <button name="azione" value="conferma" id="ok_import">{{ 'Ripristina' if n_diff else 'OK, sostituisci i dati' }}</button>
+  </div>
+</dialog>
+</form>
+<script>
+(function () {
+  const pop = document.getElementById('popup'); pop.showModal();
+  const ok = document.getElementById('ok_import'), voci = [...pop.querySelectorAll('input[name=tieni]')];
+  function aggiorna() {
+    pop.querySelectorAll('.delta-gr').forEach(g => {
+      const v = [...g.querySelectorAll('input[name=tieni]')], n = v.filter(x => x.checked).length;
+      const c = g.querySelector('.tieni-gr'); c.checked = n === v.length; c.indeterminate = n > 0 && n < v.length;
+    });
+    if (voci.length) { const n = voci.filter(x => x.checked).length;
+      ok.textContent = n ? `Ripristina e tieni ${n}` : 'Ripristina senza tenerle'; }
+  }
+  pop.querySelectorAll('.tieni-gr').forEach(c => c.addEventListener('change', () => {
+    c.closest('.delta-gr').querySelectorAll('input[name=tieni]').forEach(x => x.checked = c.checked); aggiorna(); }));
+  pop.querySelectorAll('[data-tutte]').forEach(a => a.addEventListener('click', e => { e.preventDefault();
+    voci.forEach(x => x.checked = a.dataset.tutte === '1'); aggiorna(); }));
+  voci.forEach(x => x.addEventListener('change', aggiorna)); aggiorna();
+})();
+</script>
+<form method="post" action="{{ url_for('strumenti_importa_conferma', token=token) }}"><button name="azione" value="annulla" class="secondario">Annulla</button>
+<button type="button" onclick="document.getElementById('popup').showModal()">Mostra di nuovo il confronto</button></form>
+{% endblock %}
