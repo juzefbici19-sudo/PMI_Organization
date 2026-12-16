@@ -32,7 +32,21 @@ TABELLE = {
     "ore_commesse": ("Ore su commessa", ["data", "ore"]),
     "impostazioni": ("Impostazione", ["chiave"]),
     "aliquote_iva": ("Aliquota IVA", ["pct", "descrizione"]),
+    "posizioni": ("Serramento del preventivo", ["nome", "larghezza_mm", "altezza_mm"]),
+    "cataloghi": ("Catalogo", ["nome", "versione"]),
+    "serie": ("Serie del catalogo", ["nome"]),
+    "schemi": ("Tipologia del catalogo", ["nome"]),
+    "righe_schema": ("Riga di distinta del catalogo", ["descrizione", "misura"]),
+    "serie_varianti": ("Variante della serie", ["tipo", "articolo_id"]),
+    "vetri": ("Vetro", ["composizione"]),
+    "kit": ("Kit di ferramenta", ["nome"]),
+    "righe_kit": ("Riga di kit", ["descrizione", "quantita"]),
+    "colori": ("Colore", ["nome"]),
+    "tipologie": ("Tipologia salvata", ["nome"]),
+    "spezzoni": ("Spezzone di profilo", ["articolo_id", "lunghezza_mm"]),
 }
+# colonne calcolate che non si tengono nello storico (grandi e ricavabili)
+IGNORA_TABELLA = {"posizioni": {"calcolo", "calcolato_il"}}
 AZIONI = {"I": "Inserito", "U": "Modificato", "D": "Eliminato"}
 IGNORA = {"uid", "modificato_il"}           # cambiano da sole: non sono modifiche dell'utente
 # pagina del gestionale per aprire la riga (se esiste)
@@ -64,7 +78,8 @@ def migra(conn: sqlite3.Connection) -> None:
     for t in TABELLE:
         if t not in esistenti:
             continue
-        col = [r[1] for r in conn.execute(f'PRAGMA table_info("{t}")') if r[1] not in IGNORA]
+        col = [r[1] for r in conn.execute(f'PRAGMA table_info("{t}")')
+               if r[1] not in IGNORA and r[1] not in IGNORA_TABELLA.get(t, ())]
         nuovo = "json_object(" + ", ".join(f"'{c}', NEW.\"{c}\"" for c in col) + ")"
         vecchio = "json_object(" + ", ".join(f"'{c}', OLD.\"{c}\"" for c in col) + ")"
         voluti = {

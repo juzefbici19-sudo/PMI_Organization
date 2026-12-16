@@ -27,7 +27,9 @@ FIGLIE = {
     "righe_fattura": ("fatture", "fattura_id"), "scadenze_fattura": ("fatture", "fattura_id"),
     "fatture_collegate": ("fatture", "fattura_id"), "righe_preventivo": ("preventivi", "preventivo_id"),
     "righe_distinta": ("distinte", "distinta_id"), "commesse_stati": ("commesse", "commessa_id"),
-    "ubicazioni": ("magazzini", "magazzino_id"),
+    "ubicazioni": ("magazzini", "magazzino_id"), "posizioni": ("preventivi", "preventivo_id"),
+    "righe_schema": ("schemi", "schema_id"), "righe_kit": ("kit", "kit_id"),
+    "serie_varianti": ("serie", "serie_id"),
 }
 # tabelle tecniche: si tengono solo se servono a una riga tenuta
 TECNICHE = {"caricamenti"}
@@ -44,7 +46,8 @@ GRUPPI = [
     ("Preventivi", ["preventivi"]),
     ("Fatture", ["fatture"]),
     ("Bilancio", ["movimenti_bilancio", "voci_ricorrenti", "categorie_bilancio", "gruppi_lavoro"]),
-    ("Magazzino", ["movimenti", "magazzini"]),
+    ("Magazzino", ["movimenti", "magazzini", "spezzoni"]),
+    ("Cataloghi", ["cataloghi", "serie", "schemi", "vetri", "kit", "colori", "tipologie"]),
     ("Articoli e prezzi", ["articoli", "prezzi"]),
     ("Fornitori e clienti", ["fornitori", "clienti"]),
     ("Dipendenti", ["dipendenti", "buste_paga"]),

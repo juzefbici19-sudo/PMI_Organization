@@ -69,6 +69,9 @@ def materiali_preventivo(conn, pid: int) -> dict[int, float]:
             except (ValueError, KeyError, TypeError):
                 pass                      # unita' non convertibile: si tiene la quantita' scritta
         out[art["id"]] = out.get(art["id"], 0.0) + q
+    from .configuratore import materiali as materiali_posizioni
+    for aid, q in materiali_posizioni(conn, pid).items():     # serramenti calcolati dal configuratore
+        out[aid] = out.get(aid, 0.0) + q
     return out
 
 

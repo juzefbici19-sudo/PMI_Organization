@@ -1,0 +1,912 @@
+"""Cataloghi dei fornitori: articoli, serie di profili con le distinte di taglio, vetri, kit e colori.
+
+Un fornitore ha uno o piu' cataloghi (nome, anno, versione). Un catalogo non si cancella mai: si
+disattiva, e i preventivi gia' fatti restano com'erano (la posizione salva il suo calcolo).
+Gli articoli del catalogo sono quelli di Articoli (stesso codice = stesso articolo, niente doppioni) e
+i prezzi restano nella tabella prezzi: il catalogo aggiunge solo i dati tecnici.
+
+Struttura di una serie (es. PE75TT HI):
+- schemi: le tipologie della distinta di taglio (finestra 1 anta, 2 ante, portafinestra...);
+- righe_schema: una riga per pezzo, vetro, guarnizione o accessorio, con le formule del catalogo
+  (L e H sono le misure di luce; altre variabili come Ht si dichiarano nello schema);
+- serie_varianti: fermavetro e guarnizione interna scelti dallo spessore del vetro.
+I dati letti da un PDF possono avere righe "da verificare": l'utente le controlla e le conferma.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+from . import formule as fo
+from . import servizi as s
+
+CARTELLA_DATI = Path(__file__).with_name("cataloghi_dati")
+
+TIPI_CATALOGO = {"sistema": "Sistema di profili", "accessori": "Accessori e ferramenta", "vetri": "Vetri",
+                 "listino": "Listino articoli"}
+MATERIALI = {"alluminio": "Alluminio", "pvc": "PVC", "legno": "Legno", "legno_alluminio": "Legno-alluminio",
+             "acciaio": "Acciaio"}
+PRODOTTI = {"finestra": "Finestra", "portafinestra": "Portafinestra", "porta": "Porta", "scorrevole": "Scorrevole",
+            "persiana": "Persiana", "portone": "Portone", "altro": "Altro"}
+TIPI_RIGA = {"profilo": "Profilo", "vetro": "Vetro", "guarnizione": "Guarnizione", "accessorio": "Accessorio",
+             "kit": "Kit di ferramenta"}
+GRUPPI_RIGA = {"telaio": "Telaio", "anta": "Anta", "riporto": "Riporto centrale", "traverso": "Traverso",
+               "zoccolo": "Zoccolo", "fermavetro": "Fermavetro", "asta": "Asta", "altro": "Altro"}
+VARIANTI = {"fermavetro": "Fermavetro", "guarnizione_vetro": "Guarnizione interna vetro"}
+# sistema di ferramenta: decide tipologia (profili d'anta diversi) e kit
+FERRAMENTE = {"camera_europea": "Camera europea: cerniere e cremonese (es. Giesse)",
+              "nastro": "A nastro, pista 16 mm (es. Roto)"}
+APERTURE = {"anta": "Anta (battente)", "anta_ribalta": "Anta-ribalta", "ribalta": "Ribalta (vasistas)",
+            "fisso": "Fisso", "scorrevole": "Scorrevole", "cieco": "Pannello cieco"}
+# condizioni di una riga: si usa solo se vale
+CONDIZIONI = {"": "Sempre", "angoli_stampati": "Con angoli stampati", "senza_angoli_stampati": "Senza angoli stampati"}
+SOVRAPPREZZI = {"pct": "% sul costo dei profili", "euro_kg": "€/kg di profilo", "euro_m2": "€/m² di serramento"}
+# variabili sempre disponibili nelle formule: misure di luce e conteggi delle ante
+VARIABILI_BASE = {"L": "Larghezza di luce (mm)", "H": "Altezza di luce (mm)", "N": "Numero di ante",
+                  "NA": "Ante a battente", "NAR": "Ante anta-ribalta", "NR": "Ante a ribalta"}
+
+PARAMETRI_SERIE = [   # colonna, etichetta, aiuto
+    ("uf", "Uf telaio (W/m²K)", "Trasmittanza del telaio, dal catalogo o dai rapporti di prova."),
+    ("aletta_mm", "Aletta del telaio per lato (mm)", "Punta lunga = luce + 2 × aletta."),
+    ("tolleranza_anta_h", "Tolleranza ante in altezza (mm)", "Es. −1: i montanti d'anta si tagliano 1 mm più corti."),
+    ("tolleranza_anta_l_mono", "Tolleranza ante in larghezza, 1 anta (mm)", "Es. −1."),
+    ("tolleranza_anta_l_multi", "Tolleranza ante in larghezza, 2 o più ante (mm)", "Es. −0,5."),
+    ("extra_fermavetro_45", "Fermavetri senza angoli stampati (+ mm)", "Es. 44: si aggiunge se si taglia a 45°."),
+    ("sfrido_guarnizioni_pct", "Sfrido guarnizioni (%)", ""),
+    ("spessore_vetro_mm", "Spessore vetro predefinito (mm)", "Sceglie il fermavetro se il vetro non ha lo spessore."),
+    ("vetro_coperto_mm", "Vetro coperto dalla battuta, per lato (mm)", "Per l'Uw: il bordo del vetro che non si vede."),
+    ("anta_l_min", "Anta: larghezza minima (mm)", ""), ("anta_l_max", "Anta: larghezza massima (mm)", ""),
+    ("anta_h_min", "Anta: altezza minima (mm)", ""), ("anta_h_max", "Anta: altezza massima (mm)", ""),
+    ("peso_anta_max", "Peso massimo dell'anta (kg)", "Portata della ferramenta."),
+    ("ore_posizione", "Produzione: ore fisse per serramento", ""),
+    ("ore_anta", "Produzione: ore per anta", ""),
+    ("barra_m", "Lunghezza barra dei profili (m)", "Per i profili nuovi creati dal catalogo."),
+]
+
+
+def _colonna(conn, tabella, colonna, definizione):
+    if colonna not in {r[1] for r in conn.execute(f"PRAGMA table_info({tabella})")}:
+        conn.execute(f"ALTER TABLE {tabella} ADD COLUMN {colonna} {definizione}")
+
+
+def migra(conn: sqlite3.Connection) -> None:
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS cataloghi (
+        id             INTEGER PRIMARY KEY,
+        fornitore_id   INTEGER REFERENCES fornitori(id),
+        nome           TEXT NOT NULL,
+        anno           INTEGER,
+        versione       TEXT,
+        tipo           TEXT NOT NULL DEFAULT 'sistema',
+        file_nome      TEXT,
+        caricamento_id INTEGER REFERENCES caricamenti(id),
+        note           TEXT,
+        attivo         INTEGER NOT NULL DEFAULT 1,
+        inserito_il    TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+    CREATE TABLE IF NOT EXISTS serie (
+        id                      INTEGER PRIMARY KEY,
+        catalogo_id             INTEGER NOT NULL REFERENCES cataloghi(id),
+        nome                    TEXT NOT NULL,
+        materiale               TEXT NOT NULL DEFAULT 'alluminio',
+        uf                      REAL,
+        aletta_mm               REAL NOT NULL DEFAULT 0,
+        tolleranza_anta_h       REAL NOT NULL DEFAULT 0,
+        tolleranza_anta_l_mono  REAL NOT NULL DEFAULT 0,
+        tolleranza_anta_l_multi REAL NOT NULL DEFAULT 0,
+        extra_fermavetro_45     REAL NOT NULL DEFAULT 0,
+        angoli_stampati         INTEGER NOT NULL DEFAULT 1,
+        sfrido_guarnizioni_pct  REAL NOT NULL DEFAULT 5,
+        spessore_vetro_mm       REAL,
+        vetro_coperto_mm        REAL NOT NULL DEFAULT 0,
+        anta_l_min REAL, anta_l_max REAL, anta_h_min REAL, anta_h_max REAL,
+        peso_anta_max           REAL,
+        ore_posizione           REAL,
+        ore_anta                REAL,
+        barra_m                 REAL,
+        attiva                  INTEGER NOT NULL DEFAULT 1,
+        note                    TEXT,
+        UNIQUE (catalogo_id, nome));
+    CREATE TABLE IF NOT EXISTS schemi (
+        id          INTEGER PRIMARY KEY,
+        serie_id    INTEGER NOT NULL REFERENCES serie(id),
+        nome        TEXT NOT NULL,
+        prodotto    TEXT NOT NULL DEFAULT 'finestra',
+        n_ante      INTEGER NOT NULL DEFAULT 1,
+        apertura    TEXT NOT NULL DEFAULT 'interna',
+        ferramenta  TEXT,              -- camera_europea / nastro (FERRAMENTE)
+        variabili   TEXT,              -- JSON {"Ht": {"descrizione": "...", "predefinito": 450}} (anche formula: "H/2")
+        pagina      TEXT,
+        verificato  INTEGER NOT NULL DEFAULT 0,
+        attivo      INTEGER NOT NULL DEFAULT 1,
+        ordine      INTEGER NOT NULL DEFAULT 0,
+        note        TEXT,
+        UNIQUE (serie_id, nome));
+    CREATE TABLE IF NOT EXISTS righe_schema (
+        id            INTEGER PRIMARY KEY,
+        schema_id     INTEGER NOT NULL REFERENCES schemi(id) ON DELETE CASCADE,
+        ordine        INTEGER NOT NULL DEFAULT 0,
+        tipo          TEXT NOT NULL DEFAULT 'profilo',
+        gruppo        TEXT NOT NULL DEFAULT 'altro',
+        direzione     TEXT,             -- V (montante) / O (traverso): per tolleranze e disegno
+        descrizione   TEXT NOT NULL DEFAULT '',
+        articolo_id   INTEGER REFERENCES articoli(id),
+        variante      TEXT,             -- fermavetro / guarnizione_vetro (scelti dal vetro) / apertura del kit
+        pezzi         TEXT NOT NULL DEFAULT '1',
+        misura        TEXT,             -- lunghezza del pezzo, larghezza del vetro, metri della guarnizione (mm)
+        misura2       TEXT,             -- altezza del vetro
+        angolo        INTEGER,
+        parte         TEXT,             -- sup / inf (vetri e fermavetri con traverso)
+        condizione    TEXT,
+        da_verificare INTEGER NOT NULL DEFAULT 0,
+        nota          TEXT);
+    CREATE TABLE IF NOT EXISTS serie_varianti (
+        id            INTEGER PRIMARY KEY,
+        serie_id      INTEGER NOT NULL REFERENCES serie(id),
+        tipo          TEXT NOT NULL,
+        articolo_id   INTEGER NOT NULL REFERENCES articoli(id),
+        sp_min        REAL,
+        sp_max        REAL,
+        da_verificare INTEGER NOT NULL DEFAULT 0,
+        nota          TEXT);
+    CREATE TABLE IF NOT EXISTS vetri (
+        id           INTEGER PRIMARY KEY,
+        articolo_id  INTEGER NOT NULL UNIQUE REFERENCES articoli(id),
+        catalogo_id  INTEGER REFERENCES cataloghi(id),
+        composizione TEXT,
+        spessore_mm  REAL,
+        ug           REAL,
+        rw           REAL,
+        kg_m2        REAL,
+        psi          REAL,             -- trasmittanza lineare del distanziatore (W/mK)
+        minimo_m2    REAL NOT NULL DEFAULT 0,
+        attivo       INTEGER NOT NULL DEFAULT 1,
+        note         TEXT);
+    CREATE TABLE IF NOT EXISTS kit (
+        id          INTEGER PRIMARY KEY,
+        catalogo_id INTEGER REFERENCES cataloghi(id),
+        nome        TEXT NOT NULL,
+        ferramenta  TEXT,              -- camera_europea / nastro: vuoto = qualsiasi
+        apertura    TEXT NOT NULL,
+        h_min REAL, h_max REAL, l_min REAL, l_max REAL,   -- misure dell'anta (mm)
+        attivo      INTEGER NOT NULL DEFAULT 1,
+        note        TEXT);
+    CREATE TABLE IF NOT EXISTS righe_kit (
+        id          INTEGER PRIMARY KEY,
+        kit_id      INTEGER NOT NULL REFERENCES kit(id) ON DELETE CASCADE,
+        articolo_id INTEGER REFERENCES articoli(id),
+        descrizione TEXT,
+        quantita    REAL NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS colori (
+        id                INTEGER PRIMARY KEY,
+        catalogo_id       INTEGER REFERENCES cataloghi(id),
+        codice            TEXT NOT NULL,
+        nome              TEXT NOT NULL,
+        sovrapprezzo_tipo TEXT NOT NULL DEFAULT 'pct',
+        valore            REAL NOT NULL DEFAULT 0,
+        attivo            INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS tipologie (
+        id        INTEGER PRIMARY KEY,
+        nome      TEXT NOT NULL,
+        schema_id INTEGER REFERENCES schemi(id),
+        struttura TEXT,
+        note      TEXT,
+        attiva    INTEGER NOT NULL DEFAULT 1);
+    CREATE INDEX IF NOT EXISTS ix_righe_schema ON righe_schema(schema_id, ordine);
+    """)
+    conn.commit()
+
+
+# ------------------------------------------------------------------ lettura
+
+def elenco(conn, *, fornitore_id: int | None = None, anche_disattivi: bool = True) -> list[dict]:
+    sql = ("SELECT c.*, f.nome AS fornitore, (SELECT COUNT(*) FROM serie s WHERE s.catalogo_id = c.id) AS n_serie, "
+           "(SELECT COUNT(*) FROM schemi sc JOIN serie s ON s.id = sc.serie_id WHERE s.catalogo_id = c.id) AS n_schemi, "
+           "(SELECT COUNT(*) FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id JOIN serie s ON s.id = sc.serie_id "
+           " WHERE s.catalogo_id = c.id AND r.da_verificare = 1) AS da_verificare "
+           "FROM cataloghi c LEFT JOIN fornitori f ON f.id = c.fornitore_id WHERE 1=1 ")
+    par: list = []
+    if fornitore_id:
+        sql += "AND c.fornitore_id = ? "
+        par.append(fornitore_id)
+    if not anche_disattivi:
+        sql += "AND c.attivo = 1 "
+    return [dict(r) for r in conn.execute(sql + "ORDER BY c.attivo DESC, f.nome, c.nome, c.anno DESC", par)]
+
+
+def catalogo(conn, cid: int):
+    return conn.execute("SELECT c.*, f.nome AS fornitore FROM cataloghi c LEFT JOIN fornitori f ON f.id = c.fornitore_id "
+                        "WHERE c.id = ?", (cid,)).fetchone()
+
+
+def serie_di(conn, catalogo_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM serie WHERE catalogo_id = ? ORDER BY nome", (catalogo_id,)).fetchall()
+
+
+def serie(conn, sid: int):
+    return conn.execute("SELECT s.*, c.nome AS catalogo, c.attivo AS catalogo_attivo, c.fornitore_id, "
+                        "f.nome AS fornitore FROM serie s JOIN cataloghi c ON c.id = s.catalogo_id "
+                        "LEFT JOIN fornitori f ON f.id = c.fornitore_id WHERE s.id = ?", (sid,)).fetchone()
+
+
+def serie_attive(conn) -> list[sqlite3.Row]:
+    return conn.execute("SELECT s.*, c.nome AS catalogo, f.nome AS fornitore FROM serie s "
+                        "JOIN cataloghi c ON c.id = s.catalogo_id LEFT JOIN fornitori f ON f.id = c.fornitore_id "
+                        "WHERE s.attiva = 1 AND c.attivo = 1 ORDER BY s.nome").fetchall()
+
+
+def schemi_di(conn, serie_id: int, solo_attivi: bool = False) -> list[sqlite3.Row]:
+    return conn.execute("SELECT sc.*, (SELECT COUNT(*) FROM righe_schema r WHERE r.schema_id = sc.id "
+                        "AND r.da_verificare = 1) AS da_verificare FROM schemi sc WHERE sc.serie_id = ? "
+                        + ("AND sc.attivo = 1 " if solo_attivi else "") + "ORDER BY sc.ordine, sc.id",
+                        (serie_id,)).fetchall()
+
+
+def schema(conn, schema_id: int):
+    return conn.execute("SELECT * FROM schemi WHERE id = ?", (schema_id,)).fetchone()
+
+
+def variabili_schema(sc) -> dict[str, dict]:
+    """Variabili in piu' dello schema (es. Ht), con descrizione e valore predefinito."""
+    try:
+        v = json.loads(sc["variabili"] or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def righe(conn, schema_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT r.*, a.codice, a.descrizione AS articolo_descrizione, a.um, a.peso_kg_m, "
+                        "a.lunghezza_barra_m, a.attivo AS articolo_attivo FROM righe_schema r "
+                        "LEFT JOIN articoli a ON a.id = r.articolo_id WHERE r.schema_id = ? ORDER BY r.ordine, r.id",
+                        (schema_id,)).fetchall()
+
+
+def varianti(conn, serie_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT v.*, a.codice, a.descrizione AS articolo_descrizione FROM serie_varianti v "
+                        "JOIN articoli a ON a.id = v.articolo_id WHERE v.serie_id = ? ORDER BY v.tipo, v.sp_min",
+                        (serie_id,)).fetchall()
+
+
+def vetri_attivi(conn) -> list[sqlite3.Row]:
+    return conn.execute("SELECT v.*, a.codice, a.descrizione FROM vetri v JOIN articoli a ON a.id = v.articolo_id "
+                        "WHERE v.attivo = 1 AND a.attivo = 1 ORDER BY v.spessore_mm, a.codice").fetchall()
+
+
+def vetro(conn, articolo_id: int | None):
+    if not articolo_id:
+        return None
+    return conn.execute("SELECT v.*, a.codice, a.descrizione FROM vetri v JOIN articoli a ON a.id = v.articolo_id "
+                        "WHERE v.articolo_id = ?", (articolo_id,)).fetchone()
+
+
+def colori(conn, solo_attivi: bool = True) -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM colori" + (" WHERE attivo = 1" if solo_attivi else "") + " ORDER BY nome").fetchall()
+
+
+def kit_per(conn, apertura: str, h: float, l: float, ferramenta: str | None = None):
+    """Il kit di ferramenta attivo per apertura, sistema di ferramenta e misure dell'anta
+    (il piu' specifico se ce ne sono piu')."""
+    for k in conn.execute(
+            "SELECT k.* FROM kit k LEFT JOIN cataloghi c ON c.id = k.catalogo_id WHERE k.attivo = 1 "
+            "AND COALESCE(c.attivo, 1) = 1 AND k.apertura = ? AND (k.ferramenta IS NULL OR ? IS NULL "
+            "OR k.ferramenta = ?) AND (k.h_min IS NULL OR k.h_min <= ?) "
+            "AND (k.h_max IS NULL OR k.h_max >= ?) AND (k.l_min IS NULL OR k.l_min <= ?) "
+            "AND (k.l_max IS NULL OR k.l_max >= ?) "
+            "ORDER BY (k.ferramenta IS NULL), (COALESCE(k.h_max, 99999) - COALESCE(k.h_min, 0)), k.id",
+            (apertura, ferramenta, ferramenta, h, h, l, l)):
+        return k
+    return None
+
+
+def righe_kit(conn, kit_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT r.*, a.codice, a.descrizione AS articolo_descrizione FROM righe_kit r "
+                        "LEFT JOIN articoli a ON a.id = r.articolo_id WHERE r.kit_id = ? ORDER BY r.id",
+                        (kit_id,)).fetchall()
+
+
+def kit_di(conn, catalogo_id: int | None = None) -> list[sqlite3.Row]:
+    if catalogo_id:
+        return conn.execute("SELECT * FROM kit WHERE catalogo_id = ? ORDER BY apertura, h_min", (catalogo_id,)).fetchall()
+    return conn.execute("SELECT * FROM kit ORDER BY apertura, h_min").fetchall()
+
+
+# ------------------------------------------------------------------ controlli
+
+def controlla_schema(conn, schema_id: int) -> list[str]:
+    """Formule che non si calcolano e righe senza articolo: da sistemare prima di usare lo schema."""
+    sc = schema(conn, schema_id)
+    ammesse = set(VARIABILI_BASE) | set(variabili_schema(sc))
+    errori = []
+    for r in righe(conn, schema_id):
+        nome = r["descrizione"] or r["codice"] or f"riga {r['ordine']}"
+        for campo in ("pezzi", "misura", "misura2"):
+            if r[campo] in (None, ""):
+                continue
+            e = fo.valida(r[campo], ammesse)
+            if e:
+                errori.append(f"{nome}: {e}")
+        if r["tipo"] == "profilo" and not r["misura"]:
+            errori.append(f"{nome}: manca la misura di taglio")
+        if r["tipo"] == "vetro" and not (r["misura"] and r["misura2"]):
+            errori.append(f"{nome}: servono larghezza e altezza del vetro")
+    return errori
+
+
+# ------------------------------------------------------------------ scrittura
+
+def salva_catalogo(conn, dati: dict, cid: int | None = None) -> int:
+    if not (dati.get("nome") or "").strip():
+        raise ValueError("Serve il nome del catalogo.")
+    vals = (dati.get("fornitore_id") or None, dati["nome"].strip(), dati.get("anno") or None,
+            (dati.get("versione") or "").strip() or None, dati.get("tipo") or "sistema",
+            (dati.get("note") or "").strip() or None)
+    if cid:
+        conn.execute("UPDATE cataloghi SET fornitore_id = ?, nome = ?, anno = ?, versione = ?, tipo = ?, note = ? "
+                     "WHERE id = ?", vals + (cid,))
+    else:
+        cid = conn.execute("INSERT INTO cataloghi (fornitore_id, nome, anno, versione, tipo, note) "
+                           "VALUES (?,?,?,?,?,?)", vals).lastrowid
+    conn.commit()
+    return cid
+
+
+def imposta_attivo(conn, tabella: str, rid: int, attivo: bool) -> None:
+    col = {"cataloghi": "attivo", "serie": "attiva", "schemi": "attivo", "vetri": "attivo", "kit": "attivo",
+           "colori": "attivo", "tipologie": "attiva"}[tabella]
+    conn.execute(f"UPDATE {tabella} SET {col} = ? WHERE id = ?", (1 if attivo else 0, rid))
+    conn.commit()
+
+
+def salva_parametri_serie(conn, sid: int, valori: dict) -> None:
+    campi = [c for c, _, _ in PARAMETRI_SERIE] + ["nome", "materiale", "angoli_stampati", "note"]
+    agg = {k: v for k, v in valori.items() if k in campi}
+    if not agg:
+        return
+    conn.execute(f"UPDATE serie SET {', '.join(k + ' = ?' for k in agg)} WHERE id = ?", list(agg.values()) + [sid])
+    conn.commit()
+
+
+def salva_righe_schema(conn, schema_id: int, righe_form: list[dict]) -> None:
+    """Righe modificate dalla pagina del catalogo; 'elimina' toglie la riga, id None ne aggiunge una."""
+    for i, r in enumerate(righe_form):
+        if r.get("elimina"):
+            if r.get("id"):
+                conn.execute("DELETE FROM righe_schema WHERE id = ? AND schema_id = ?", (r["id"], schema_id))
+            continue
+        vals = (r.get("tipo") or "profilo", r.get("gruppo") or "altro", r.get("direzione") or None,
+                (r.get("descrizione") or "").strip(), r.get("articolo_id") or None, r.get("variante") or None,
+                (str(r.get("pezzi") or "1")).strip(), (r.get("misura") or "").strip() or None,
+                (r.get("misura2") or "").strip() or None, r.get("angolo") or None, r.get("parte") or None,
+                r.get("condizione") or None, 1 if r.get("da_verificare") else 0, (r.get("nota") or "").strip() or None,
+                r.get("ordine", i))
+        if r.get("id"):
+            conn.execute("UPDATE righe_schema SET tipo = ?, gruppo = ?, direzione = ?, descrizione = ?, articolo_id = ?, "
+                         "variante = ?, pezzi = ?, misura = ?, misura2 = ?, angolo = ?, parte = ?, condizione = ?, "
+                         "da_verificare = ?, nota = ?, ordine = ? WHERE id = ? AND schema_id = ?",
+                         vals + (r["id"], schema_id))
+        else:
+            conn.execute("INSERT INTO righe_schema (tipo, gruppo, direzione, descrizione, articolo_id, variante, pezzi, "
+                         "misura, misura2, angolo, parte, condizione, da_verificare, nota, ordine, schema_id) "
+                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", vals + (schema_id,))
+    conn.commit()
+
+
+def conferma_schema(conn, schema_id: int) -> None:
+    """L'utente ha controllato lo schema con il catalogo: tolgo i 'da verificare'."""
+    conn.execute("UPDATE righe_schema SET da_verificare = 0 WHERE schema_id = ?", (schema_id,))
+    conn.execute("UPDATE schemi SET verificato = 1 WHERE id = ?", (schema_id,))
+    conn.commit()
+
+
+def articolo_per_codice(conn, codice: str | None):
+    if not codice:
+        return None
+    return conn.execute("SELECT * FROM articoli WHERE codice = ?", (codice.strip(),)).fetchone()
+
+
+def imposta_prezzo_serie(conn, sid: int, prezzo_kg: float, valido_dal: str | None = None) -> int:
+    """Prezzo dell'alluminio a kg per tutti i profili della serie (listino del fornitore del catalogo)."""
+    se = serie(conn, sid)
+    ids = [r[0] for r in conn.execute(
+        "SELECT DISTINCT a.id FROM articoli a WHERE a.famiglia = 'profilo' AND a.id IN ("
+        "SELECT r.articolo_id FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id WHERE sc.serie_id = ? "
+        "UNION SELECT v.articolo_id FROM serie_varianti v WHERE v.serie_id = ?)", (sid, sid))]
+    if not ids:
+        return 0
+    dal = valido_dal or date.today().isoformat()
+    car = s.registra_caricamento(conn, "listino", dal, note=f"€/kg serie {se['nome']}")
+    for aid in ids:
+        conn.execute("INSERT INTO prezzi (articolo_id, fornitore_id, prezzo, um_prezzo, valido_dal, caricamento_id) "
+                     "VALUES (?,?,?,?,?,?)", (aid, se["fornitore_id"], prezzo_kg, "kg", dal, car))
+    conn.commit()
+    return len(ids)
+
+
+# ------------------------------------------------------- import di un catalogo (dati strutturati)
+
+def _assicura_articolo(conn, a: dict, fornitore_id: int | None, barra_m: float | None, esito: dict) -> int:
+    codice = str(a["codice"]).strip()
+    esistente = conn.execute("SELECT * FROM articoli WHERE codice = ?", (codice,)).fetchone()
+    famiglia = a.get("famiglia") or "altro"
+    um = a.get("um") or ("barre" if famiglia == "profilo" else "m" if famiglia == "guarnizione" else
+                         "m2" if famiglia == "riempimento" else "pz")
+    if esistente is None:
+        aid = conn.execute(
+            "INSERT INTO articoli (codice, descrizione, famiglia, um, peso_kg_m, lunghezza_barra_m, fornitore_id, "
+            "sistema, serie) VALUES (?,?,?,?,?,?,?,?,?)",
+            (codice, a.get("descrizione") or "", famiglia, um, a.get("kg_m"),
+             a.get("barra_m") or (barra_m if famiglia == "profilo" else None), fornitore_id,
+             a.get("sistema"), a.get("serie"))).lastrowid
+        esito["articoli_nuovi"] += 1
+    else:
+        aid = esistente["id"]
+        # completo solo i campi vuoti: quello che c'e' gia' in Articoli vince
+        conn.execute("UPDATE articoli SET descrizione = COALESCE(NULLIF(descrizione, ''), ?), "
+                     "peso_kg_m = COALESCE(peso_kg_m, ?), lunghezza_barra_m = COALESCE(lunghezza_barra_m, ?), "
+                     "fornitore_id = COALESCE(fornitore_id, ?), sistema = COALESCE(sistema, ?), "
+                     "serie = COALESCE(serie, ?) WHERE id = ?",
+                     (a.get("descrizione") or "", a.get("kg_m"),
+                      a.get("barra_m") or (barra_m if famiglia == "profilo" else None),
+                      fornitore_id, a.get("sistema"), a.get("serie"), aid))
+        esito["articoli_collegati"] += 1
+    if a.get("prezzo") not in (None, ""):
+        p = fo.numero(a["prezzo"])
+        gia = conn.execute("SELECT 1 FROM prezzi WHERE articolo_id = ? AND caricamento_id = ?",
+                           (aid, esito["caricamento_id"])).fetchone()
+        if p is not None and not gia:
+            conn.execute("INSERT INTO prezzi (articolo_id, fornitore_id, prezzo, um_prezzo, valido_dal, caricamento_id) "
+                         "VALUES (?,?,?,?,?,?)", (aid, fornitore_id, p, a.get("um_prezzo") or um,
+                                                  esito["valido_dal"], esito["caricamento_id"]))
+            esito["prezzi"] += 1
+    return aid
+
+
+def anteprima_dati(conn, dati: dict) -> dict:
+    """Cosa succede caricando il catalogo, senza salvare: articoli nuovi/esistenti ed errori nelle formule."""
+    codici = {str(a["codice"]).strip() for a in dati.get("articoli", []) if a.get("codice")}
+    esistenti = {r[0] for r in conn.execute(
+        f"SELECT codice FROM articoli WHERE codice IN ({','.join('?' * len(codici))})", list(codici))} if codici else set()
+    errori, da_verificare = [], 0
+    usati = set()
+    for se in dati.get("serie", []):
+        for sc in se.get("schemi", []):
+            ammesse = set(VARIABILI_BASE) | set((sc.get("variabili") or {}).keys())
+            for r in sc.get("righe", []):
+                da_verificare += 1 if r.get("da_verificare") else 0
+                if r.get("codice"):
+                    usati.add(str(r["codice"]).strip())
+                for campo in ("pezzi", "misura", "misura2"):
+                    if r.get(campo) not in (None, ""):
+                        e = fo.valida(str(r[campo]), ammesse)
+                        if e:
+                            errori.append(f"{se['nome']} · {sc['nome']} · {r.get('descrizione') or r.get('codice')}: {e}")
+        for v in se.get("varianti", []):
+            usati.add(str(v["codice"]).strip())
+    for v in dati.get("vetri", []):
+        usati.add(str(v["codice"]).strip())
+    for k in dati.get("kit", []):
+        if k.get("apertura") not in APERTURE:
+            errori.append(f"Kit {k.get('nome')}: apertura «{k.get('apertura')}» non valida")
+        usati.update(str(r["codice"]).strip() for r in k.get("righe", []) if r.get("codice"))
+    for se in dati.get("serie", []):
+        for sc in se.get("schemi", []):
+            if sc.get("ferramenta") and sc["ferramenta"] not in FERRAMENTE:
+                errori.append(f"{sc['nome']}: ferramenta «{sc['ferramenta']}» non valida (camera_europea o nastro)")
+            for nome, d in (sc.get("variabili") or {}).items():
+                pred = d.get("predefinito") if isinstance(d, dict) else None
+                if isinstance(pred, str) and fo.valida(pred, set(VARIABILI_BASE)):
+                    errori.append(f"{sc['nome']}: valore predefinito di {nome} non valido")
+    mancanti = sorted(c for c in usati if c not in codici and c not in esistenti)
+    stesso = conn.execute("SELECT id FROM cataloghi WHERE nome = ? AND COALESCE(versione, '') = ? "
+                          "AND COALESCE(fornitore_id, 0) = COALESCE(?, 0)",
+                          (dati.get("nome"), dati.get("versione") or "", dati.get("fornitore_id"))).fetchone()
+    return {"articoli": len(codici), "articoli_esistenti": len(codici & esistenti),
+            "articoli_nuovi": len(codici - esistenti), "codici_mancanti": mancanti,
+            "serie": [{"nome": se["nome"], "schemi": len(se.get("schemi", [])),
+                       "righe": sum(len(sc.get("righe", [])) for sc in se.get("schemi", []))}
+                      for se in dati.get("serie", [])],
+            "vetri": len(dati.get("vetri", [])), "kit": len(dati.get("kit", [])), "colori": len(dati.get("colori", [])),
+            "errori": errori, "da_verificare": da_verificare, "aggiorna_id": stesso["id"] if stesso else None}
+
+
+def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome: str | None = None,
+                 valido_dal: str | None = None) -> dict:
+    """Crea (o aggiorna, se c'e' gia' lo stesso nome e versione dello stesso fornitore) il catalogo.
+    Tutto in una transazione: se qualcosa non va, non cambia niente."""
+    fornitore_id = fornitore_id or dati.get("fornitore_id")
+    dati = {**dati, "fornitore_id": fornitore_id}
+    prova = anteprima_dati(conn, dati)
+    if prova["errori"]:
+        raise ValueError("Formule da correggere: " + "; ".join(prova["errori"][:5]))
+    if prova["codici_mancanti"]:
+        raise ValueError("Codici usati nelle distinte ma non presenti tra gli articoli: "
+                         + ", ".join(prova["codici_mancanti"][:10]))
+    oggi = valido_dal or date.today().isoformat()
+    esito = {"articoli_nuovi": 0, "articoli_collegati": 0, "prezzi": 0, "schemi": 0, "righe": 0, "vetri": 0,
+             "kit": 0, "colori": 0, "valido_dal": oggi, "aggiornato": bool(prova["aggiorna_id"])}
+    with conn:
+        car = s.registra_caricamento(conn, "catalogo", oggi, note=f"Catalogo {dati['nome']}")
+        conn.execute("UPDATE caricamenti SET file_nome = ? WHERE id = ?", (file_nome, car))
+        esito["caricamento_id"] = car
+        cid = prova["aggiorna_id"]
+        if cid:
+            conn.execute("UPDATE cataloghi SET anno = ?, tipo = ?, note = COALESCE(?, note), file_nome = ?, "
+                         "caricamento_id = ? WHERE id = ?", (dati.get("anno"), dati.get("tipo") or "sistema",
+                                                              dati.get("note"), file_nome, car, cid))
+        else:
+            cid = conn.execute("INSERT INTO cataloghi (fornitore_id, nome, anno, versione, tipo, file_nome, "
+                               "caricamento_id, note) VALUES (?,?,?,?,?,?,?,?)",
+                               (fornitore_id, dati["nome"], dati.get("anno"), dati.get("versione"),
+                                dati.get("tipo") or "sistema", file_nome, car, dati.get("note"))).lastrowid
+        esito["catalogo_id"] = cid
+        barra = next((se.get("barra_m") for se in dati.get("serie", []) if se.get("barra_m")), None)
+        ids = {}
+        for a in dati.get("articoli", []):
+            ids[str(a["codice"]).strip()] = _assicura_articolo(conn, a, fornitore_id, barra, esito)
+
+        def art(codice):
+            if not codice:
+                return None
+            codice = str(codice).strip()
+            if codice not in ids:
+                r = conn.execute("SELECT id FROM articoli WHERE codice = ?", (codice,)).fetchone()
+                ids[codice] = r["id"]
+            return ids[codice]
+
+        for se in dati.get("serie", []):
+            campi = {c: se.get(c) for c, _, _ in PARAMETRI_SERIE if se.get(c) is not None}
+            campi.update({k: se[k] for k in ("materiale", "angoli_stampati", "note") if se.get(k) is not None})
+            r = conn.execute("SELECT id FROM serie WHERE catalogo_id = ? AND nome = ?", (cid, se["nome"])).fetchone()
+            if r:
+                sid = r["id"]
+                if campi:
+                    conn.execute(f"UPDATE serie SET {', '.join(k + ' = ?' for k in campi)} WHERE id = ?",
+                                 list(campi.values()) + [sid])
+            else:
+                cols = ["catalogo_id", "nome"] + list(campi)
+                sid = conn.execute(f"INSERT INTO serie ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                                   [cid, se["nome"]] + list(campi.values())).lastrowid
+            if "varianti" in se:
+                conn.execute("DELETE FROM serie_varianti WHERE serie_id = ?", (sid,))
+                for v in se["varianti"]:
+                    conn.execute("INSERT INTO serie_varianti (serie_id, tipo, articolo_id, sp_min, sp_max, "
+                                 "da_verificare, nota) VALUES (?,?,?,?,?,?,?)",
+                                 (sid, v["tipo"], art(v["codice"]), v.get("sp_min"), v.get("sp_max"),
+                                  1 if v.get("da_verificare") else 0, v.get("nota")))
+            for i, sc in enumerate(se.get("schemi", [])):
+                var = json.dumps(sc.get("variabili") or {}, ensure_ascii=False)
+                r = conn.execute("SELECT id FROM schemi WHERE serie_id = ? AND nome = ?", (sid, sc["nome"])).fetchone()
+                vals = (sc.get("prodotto") or "finestra", int(sc.get("n_ante") or 1), sc.get("apertura") or "interna",
+                        sc.get("ferramenta") or None, var, sc.get("pagina"), sc.get("note"), sc.get("ordine", i))
+                if r:
+                    scid = r["id"]
+                    conn.execute("UPDATE schemi SET prodotto = ?, n_ante = ?, apertura = ?, ferramenta = ?, variabili = ?, "
+                                 "pagina = ?, note = ?, ordine = ?, verificato = 0 WHERE id = ?", vals + (scid,))
+                    conn.execute("DELETE FROM righe_schema WHERE schema_id = ?", (scid,))
+                else:
+                    scid = conn.execute("INSERT INTO schemi (prodotto, n_ante, apertura, ferramenta, variabili, pagina, "
+                                        "note, ordine, serie_id, nome) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                        vals + (sid, sc["nome"])).lastrowid
+                esito["schemi"] += 1
+                for j, rr in enumerate(sc.get("righe", [])):
+                    conn.execute(
+                        "INSERT INTO righe_schema (schema_id, ordine, tipo, gruppo, direzione, descrizione, articolo_id, "
+                        "variante, pezzi, misura, misura2, angolo, parte, condizione, da_verificare, nota) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (scid, j, rr.get("tipo") or "profilo", rr.get("gruppo") or "altro", rr.get("direzione"),
+                         rr.get("descrizione") or "", art(rr.get("codice")), rr.get("variante"),
+                         str(rr.get("pezzi") if rr.get("pezzi") not in (None, "") else 1), rr.get("misura"),
+                         rr.get("misura2"), rr.get("angolo"), rr.get("parte"), rr.get("condizione"),
+                         1 if rr.get("da_verificare") else 0, rr.get("nota")))
+                    esito["righe"] += 1
+        for v in dati.get("vetri", []):
+            aid = art(v["codice"])
+            conn.execute("INSERT INTO vetri (articolo_id, catalogo_id, composizione, spessore_mm, ug, rw, kg_m2, psi, "
+                         "minimo_m2, note) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(articolo_id) DO UPDATE SET "
+                         "catalogo_id = excluded.catalogo_id, composizione = excluded.composizione, "
+                         "spessore_mm = excluded.spessore_mm, ug = excluded.ug, rw = excluded.rw, kg_m2 = excluded.kg_m2, "
+                         "psi = excluded.psi, minimo_m2 = excluded.minimo_m2, note = excluded.note",
+                         (aid, cid, v.get("composizione"), v.get("spessore_mm"), v.get("ug"), v.get("rw"),
+                          v.get("kg_m2"), v.get("psi"), v.get("minimo_m2") or 0, v.get("note")))
+            esito["vetri"] += 1
+        for k in dati.get("kit", []):
+            r = conn.execute("SELECT id FROM kit WHERE catalogo_id = ? AND nome = ?", (cid, k["nome"])).fetchone()
+            vals = (k["apertura"], k.get("ferramenta") or None, k.get("h_min"), k.get("h_max"), k.get("l_min"),
+                    k.get("l_max"), k.get("note"))
+            if r:
+                kid = r["id"]
+                conn.execute("UPDATE kit SET apertura = ?, ferramenta = ?, h_min = ?, h_max = ?, l_min = ?, l_max = ?, "
+                             "note = ? WHERE id = ?", vals + (kid,))
+                conn.execute("DELETE FROM righe_kit WHERE kit_id = ?", (kid,))
+            else:
+                kid = conn.execute("INSERT INTO kit (apertura, ferramenta, h_min, h_max, l_min, l_max, note, catalogo_id, "
+                                   "nome) VALUES (?,?,?,?,?,?,?,?,?)", vals + (cid, k["nome"])).lastrowid
+            for rk in k.get("righe", []):
+                conn.execute("INSERT INTO righe_kit (kit_id, articolo_id, descrizione, quantita) VALUES (?,?,?,?)",
+                             (kid, art(rk.get("codice")), rk.get("descrizione"), rk.get("quantita") or 1))
+            esito["kit"] += 1
+        for co in dati.get("colori", []):
+            r = conn.execute("SELECT id FROM colori WHERE COALESCE(catalogo_id, 0) = ? AND codice = ?",
+                             (cid, co["codice"])).fetchone()
+            vals = (co["nome"], co.get("sovrapprezzo_tipo") or "pct", co.get("valore") or 0)
+            if r:
+                conn.execute("UPDATE colori SET nome = ?, sovrapprezzo_tipo = ?, valore = ? WHERE id = ?", vals + (r["id"],))
+            else:
+                conn.execute("INSERT INTO colori (nome, sovrapprezzo_tipo, valore, catalogo_id, codice) VALUES (?,?,?,?,?)",
+                             vals + (cid, co["codice"]))
+            esito["colori"] += 1
+    return esito
+
+
+def dati_inclusi() -> list[dict]:
+    """Cataloghi letti dai PDF e preparati con il programma (da verificare prima dell'uso)."""
+    out = []
+    for f in sorted(CARTELLA_DATI.glob("*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        out.append({"file": f.name, "nome": d["nome"], "versione": d.get("versione"), "anno": d.get("anno"),
+                    "note": d.get("note")})
+    return out
+
+
+def carica_incluso(conn, nome_file: str, fornitore_id: int | None) -> dict:
+    f = CARTELLA_DATI / Path(nome_file).name
+    if not f.exists() or f.suffix != ".json":
+        raise ValueError("Catalogo non trovato.")
+    return importa_dati(conn, json.loads(f.read_text(encoding="utf-8")), fornitore_id=fornitore_id,
+                        file_nome=f.name)
+
+
+# ------------------------------------------------------------ modello Excel (andata e ritorno)
+
+FOGLI = {
+    "Catalogo": ["campo", "valore"],
+    "Serie": ["serie", "materiale"] + [c for c, _, _ in PARAMETRI_SERIE] + ["angoli_stampati", "note"],
+    "Articoli": ["codice", "descrizione", "famiglia", "um", "kg_m", "barra_m", "prezzo", "um_prezzo"],
+    "Tipologie": ["serie", "tipologia", "prodotto", "n_ante", "apertura", "ferramenta", "variabili", "pagina", "note"],
+    "Distinte": ["serie", "tipologia", "tipo", "gruppo", "direzione", "descrizione", "codice", "variante", "pezzi",
+                 "misura", "misura2", "angolo", "parte", "condizione", "da_verificare", "nota"],
+    "Varianti": ["serie", "tipo", "codice", "sp_min", "sp_max", "da_verificare", "nota"],
+    "Vetri": ["codice", "composizione", "spessore_mm", "ug", "rw", "kg_m2", "psi", "minimo_m2", "note"],
+    "Kit": ["kit", "ferramenta", "apertura", "h_min", "h_max", "l_min", "l_max", "codice", "descrizione", "quantita"],
+    "Colori": ["codice", "nome", "sovrapprezzo_tipo", "valore"],
+}
+SPIEGAZIONI = [
+    "Modello per caricare un catalogo. Un foglio per tipo di dato; le intestazioni non vanno cambiate.",
+    "Le misure L e H sono di LUCE. Le formule si scrivono come nel catalogo: H+44, L/2-24,5, (L-44)/2, 2L+3H.",
+    "Variabili sempre disponibili: L, H, N (ante), NA (ante a battente), NAR (anta-ribalta), NR (ribalta).",
+    "Tipologie e kit, colonna ferramenta: camera_europea (cerniere e cremonese, es. Giesse) o nastro (pista 16, es. Roto).",
+    "Altre variabili (es. Ht = altezza del traverso) si dichiarano nella colonna 'variabili' della tipologia: "
+    "Ht=450 Altezza traverso.",
+    "Distinte, colonna tipo: profilo, vetro (misura = larghezza, misura2 = altezza), guarnizione (misura = mm totali), "
+    "accessorio, kit (variante = apertura: anta_ribalta, anta, ribalta).",
+    "Colonna gruppo: telaio, anta, riporto, traverso, zoccolo, fermavetro, asta, altro. "
+    "direzione: V (montanti) o O (traversi), serve per le tolleranze delle ante.",
+    "Fermavetri e guarnizione interna: lasciare vuoto il codice e scrivere variante = fermavetro o guarnizione_vetro; "
+    "il codice si sceglie dallo spessore del vetro (foglio Varianti).",
+    "Una riga con da_verificare = 1 resta segnata con ⚠ finché non la confermi nel gestionale.",
+]
+
+
+def _testo_variabili(var: dict) -> str:
+    return "; ".join(f"{k}={v.get('predefinito', '')} {v.get('descrizione', '')}".strip() for k, v in var.items())
+
+
+def _leggi_variabili(testo) -> dict:
+    out = {}
+    for parte in str(testo or "").split(";"):
+        parte = parte.strip()
+        if not parte:
+            continue
+        nome, _, resto = parte.partition("=")
+        valore, _, descr = resto.strip().partition(" ")
+        n = fo.numero(valore)        # un numero (450) o una formula (H/2)
+        out[nome.strip()] = {"descrizione": descr.strip() or nome.strip(),
+                             "predefinito": n if n is not None else (valore or None)}
+    return out
+
+
+def esporta_dati(conn, cid: int) -> dict:
+    """Il catalogo nella stessa forma usata da importa_dati (per l'Excel e per i test)."""
+    c = catalogo(conn, cid)
+    out = {"nome": c["nome"], "anno": c["anno"], "versione": c["versione"], "tipo": c["tipo"], "note": c["note"],
+           "articoli": [], "serie": [], "vetri": [], "kit": [], "colori": []}
+    usati: dict[int, None] = {}
+    for se in serie_di(conn, cid):
+        d = {"nome": se["nome"], "materiale": se["materiale"], "angoli_stampati": se["angoli_stampati"],
+             "note": se["note"], "schemi": [], "varianti": []}
+        d.update({k: se[k] for k, _, _ in PARAMETRI_SERIE})
+        for v in varianti(conn, se["id"]):
+            usati[v["articolo_id"]] = None
+            d["varianti"].append({"tipo": v["tipo"], "codice": v["codice"], "sp_min": v["sp_min"],
+                                  "sp_max": v["sp_max"], "da_verificare": v["da_verificare"], "nota": v["nota"]})
+        for sc in schemi_di(conn, se["id"]):
+            ds = {"nome": sc["nome"], "prodotto": sc["prodotto"], "n_ante": sc["n_ante"], "apertura": sc["apertura"],
+                  "ferramenta": sc["ferramenta"], "variabili": variabili_schema(sc), "pagina": sc["pagina"], "note": sc["note"], "righe": []}
+            for r in righe(conn, sc["id"]):
+                if r["articolo_id"]:
+                    usati[r["articolo_id"]] = None
+                ds["righe"].append({k: r[k] for k in ("tipo", "gruppo", "direzione", "descrizione", "codice", "variante",
+                                                     "pezzi", "misura", "misura2", "angolo", "parte", "condizione",
+                                                     "da_verificare", "nota")})
+            d["schemi"].append(ds)
+        out["serie"].append(d)
+    for v in conn.execute("SELECT v.*, a.codice FROM vetri v JOIN articoli a ON a.id = v.articolo_id "
+                          "WHERE v.catalogo_id = ?", (cid,)):
+        usati[v["articolo_id"]] = None
+        out["vetri"].append({k: v[k] for k in ("codice", "composizione", "spessore_mm", "ug", "rw", "kg_m2", "psi",
+                                               "minimo_m2", "note")})
+    for k in kit_di(conn, cid):
+        dk = {k2: k[k2] for k2 in ("nome", "apertura", "ferramenta", "h_min", "h_max", "l_min", "l_max", "note")}
+        dk["righe"] = []
+        for r in righe_kit(conn, k["id"]):
+            if r["articolo_id"]:
+                usati[r["articolo_id"]] = None
+            dk["righe"].append({"codice": r["codice"], "descrizione": r["descrizione"], "quantita": r["quantita"]})
+        out["kit"].append(dk)
+    for co in conn.execute("SELECT * FROM colori WHERE catalogo_id = ?", (cid,)):
+        out["colori"].append({k: co[k] for k in ("codice", "nome", "sovrapprezzo_tipo", "valore")})
+    for aid in usati:
+        a = conn.execute("SELECT * FROM articoli WHERE id = ?", (aid,)).fetchone()
+        out["articoli"].append({"codice": a["codice"], "descrizione": a["descrizione"], "famiglia": a["famiglia"],
+                                "um": a["um"], "kg_m": a["peso_kg_m"], "barra_m": a["lunghezza_barra_m"]})
+    return out
+
+
+def scrivi_excel(dati: dict | None, percorso) -> Path:
+    """Modello Excel: vuoto (dati None) o con un catalogo esistente."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Leggimi"
+    for riga in SPIEGAZIONI:
+        ws.append([riga])
+    ws.column_dimensions["A"].width = 120
+    d = dati or {}
+    fogli: dict[str, list[list]] = {nome: [] for nome in FOGLI}
+    fogli["Catalogo"] = [[k, d.get(k)] for k in ("nome", "anno", "versione", "tipo", "note")]
+    for a in d.get("articoli", []):
+        fogli["Articoli"].append([a.get(k) for k in FOGLI["Articoli"]])
+    for se in d.get("serie", []):
+        fogli["Serie"].append([se["nome"]] + [se.get(k) for k in FOGLI["Serie"][1:]])
+        for v in se.get("varianti", []):
+            fogli["Varianti"].append([se["nome"]] + [v.get(k) for k in FOGLI["Varianti"][1:]])
+        for sc in se.get("schemi", []):
+            fogli["Tipologie"].append([se["nome"], sc["nome"], sc.get("prodotto"), sc.get("n_ante"), sc.get("apertura"),
+                                       sc.get("ferramenta"), _testo_variabili(sc.get("variabili") or {}), sc.get("pagina"), sc.get("note")])
+            for r in sc.get("righe", []):
+                fogli["Distinte"].append([se["nome"], sc["nome"]] + [r.get(k) for k in FOGLI["Distinte"][2:]])
+    for v in d.get("vetri", []):
+        fogli["Vetri"].append([v.get(k) for k in FOGLI["Vetri"]])
+    for k in d.get("kit", []):
+        for r in k.get("righe", []) or [{}]:
+            fogli["Kit"].append([k["nome"], k.get("ferramenta"), k.get("apertura"), k.get("h_min"), k.get("h_max"), k.get("l_min"),
+                                 k.get("l_max"), r.get("codice"), r.get("descrizione"), r.get("quantita")])
+    for co in d.get("colori", []):
+        fogli["Colori"].append([co.get(k) for k in FOGLI["Colori"]])
+    giallo = PatternFill("solid", fgColor="FFF4CC")
+    for nome, intest in FOGLI.items():
+        w = wb.create_sheet(nome)
+        w.append(intest)
+        for cell in w[1]:
+            cell.font = Font(bold=True)
+        for riga in fogli[nome]:
+            w.append(riga)
+            if nome == "Distinte" and riga[intest.index("da_verificare")]:
+                for cell in w[w.max_row]:
+                    cell.fill = giallo
+        for i, col in enumerate(intest):
+            w.column_dimensions[chr(ord("A") + i) if i < 26 else "Z"].width = max(10, min(40, len(col) + 6))
+    percorso = Path(percorso)
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(percorso)
+    return percorso
+
+
+def leggi_excel(sorgente) -> dict:
+    """Dal modello Excel compilato alla forma di importa_dati. Errore chiaro se manca un foglio."""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(sorgente, read_only=True, data_only=True)
+
+    def tabella(nome):
+        if nome not in wb.sheetnames:
+            raise ValueError(f"Nel file manca il foglio «{nome}»: usa il modello scaricato dal gestionale.")
+        it = wb[nome].iter_rows(values_only=True)
+        intest = [str(c or "").strip().lower() for c in next(it, [])]
+        for valori in it:
+            if valori and any(v not in (None, "") for v in valori):
+                yield {k: (v.strip() if isinstance(v, str) else v) for k, v in zip(intest, valori) if k}
+
+    cat = {str(r.get("campo") or "").strip().lower(): r.get("valore") for r in tabella("Catalogo")}
+    if not cat.get("nome"):
+        raise ValueError("Nel foglio Catalogo manca il nome.")
+    dati = {"nome": str(cat["nome"]).strip(), "anno": int(cat["anno"]) if cat.get("anno") else None,
+            "versione": str(cat["versione"]).strip() if cat.get("versione") else None,
+            "tipo": cat.get("tipo") or "sistema", "note": cat.get("note"),
+            "articoli": [], "serie": [], "vetri": [], "kit": [], "colori": []}
+    for a in tabella("Articoli"):
+        if a.get("codice"):
+            dati["articoli"].append({**a, "codice": str(a["codice"]).strip(),
+                                     "kg_m": fo.numero(a.get("kg_m")), "barra_m": fo.numero(a.get("barra_m"))})
+    per_serie: dict[str, dict] = {}
+    for se in tabella("Serie"):
+        if not se.get("serie"):
+            continue
+        d = {"nome": str(se["serie"]).strip(), "materiale": se.get("materiale") or "alluminio", "schemi": [],
+             "varianti": [], "note": se.get("note")}
+        for c, _, _ in PARAMETRI_SERIE:
+            if se.get(c) not in (None, ""):
+                d[c] = fo.numero(se[c])
+        if se.get("angoli_stampati") not in (None, ""):
+            d["angoli_stampati"] = 1 if str(se["angoli_stampati"]).strip().lower() in ("1", "si", "sì", "true", "x") else 0
+        per_serie[d["nome"]] = d
+        dati["serie"].append(d)
+
+    def la_serie(nome):
+        nome = str(nome or "").strip()
+        if nome not in per_serie:
+            raise ValueError(f"La serie «{nome}» non è nel foglio Serie.")
+        return per_serie[nome]
+
+    per_schema: dict[tuple, dict] = {}
+    for t in tabella("Tipologie"):
+        if not t.get("tipologia"):
+            continue
+        se = la_serie(t.get("serie"))
+        sc = {"nome": str(t["tipologia"]).strip(), "prodotto": t.get("prodotto") or "finestra",
+              "n_ante": int(fo.numero(t.get("n_ante")) or 1), "apertura": t.get("apertura") or "interna",
+              "ferramenta": t.get("ferramenta") or None,
+              "variabili": _leggi_variabili(t.get("variabili")), "pagina": t.get("pagina"), "note": t.get("note"),
+              "righe": []}
+        se["schemi"].append(sc)
+        per_schema[(se["nome"], sc["nome"])] = sc
+    for r in tabella("Distinte"):
+        se = la_serie(r.get("serie"))
+        sc = per_schema.get((se["nome"], str(r.get("tipologia") or "").strip()))
+        if sc is None:
+            raise ValueError(f"La tipologia «{r.get('tipologia')}» della serie {se['nome']} non è nel foglio Tipologie.")
+        riga = {k: r.get(k) for k in FOGLI["Distinte"][2:]}
+        for k in ("pezzi", "misura", "misura2"):
+            if isinstance(riga.get(k), float) and riga[k].is_integer():
+                riga[k] = str(int(riga[k]))
+            elif riga.get(k) is not None:
+                riga[k] = str(riga[k])
+        riga["codice"] = str(riga["codice"]).strip() if riga.get("codice") else None
+        riga["angolo"] = int(fo.numero(riga.get("angolo"))) if riga.get("angolo") not in (None, "") else None
+        riga["da_verificare"] = 1 if str(riga.get("da_verificare") or "").strip() in ("1", "1.0", "x", "si", "sì") else 0
+        sc["righe"].append(riga)
+    for v in tabella("Varianti"):
+        if v.get("codice"):
+            la_serie(v.get("serie"))["varianti"].append({
+                "tipo": v.get("tipo") or "fermavetro", "codice": str(v["codice"]).strip(),
+                "sp_min": fo.numero(v.get("sp_min")), "sp_max": fo.numero(v.get("sp_max")),
+                "da_verificare": 1 if v.get("da_verificare") else 0, "nota": v.get("nota")})
+    for v in tabella("Vetri"):
+        if v.get("codice"):
+            dati["vetri"].append({k: (fo.numero(v.get(k)) if k not in ("codice", "composizione", "note") else v.get(k))
+                                  for k in FOGLI["Vetri"]} | {"codice": str(v["codice"]).strip()})
+    per_kit: dict[str, dict] = {}
+    for k in tabella("Kit"):
+        if not k.get("kit"):
+            continue
+        dk = per_kit.get(k["kit"])
+        if dk is None:
+            dk = per_kit[k["kit"]] = {"nome": str(k["kit"]).strip(), "apertura": k.get("apertura") or "anta_ribalta",
+                                      "ferramenta": k.get("ferramenta") or None,
+                                      "h_min": fo.numero(k.get("h_min")), "h_max": fo.numero(k.get("h_max")),
+                                      "l_min": fo.numero(k.get("l_min")), "l_max": fo.numero(k.get("l_max")),
+                                      "righe": []}
+            dati["kit"].append(dk)
+        if k.get("codice") or k.get("descrizione"):
+            dk["righe"].append({"codice": str(k["codice"]).strip() if k.get("codice") else None,
+                                "descrizione": k.get("descrizione"), "quantita": fo.numero(k.get("quantita")) or 1})
+    for co in tabella("Colori"):
+        if co.get("codice") and co.get("nome"):
+            dati["colori"].append({"codice": str(co["codice"]).strip(), "nome": co["nome"],
+                                   "sovrapprezzo_tipo": co.get("sovrapprezzo_tipo") or "pct",
+                                   "valore": fo.numero(co.get("valore")) or 0})
+    return dati

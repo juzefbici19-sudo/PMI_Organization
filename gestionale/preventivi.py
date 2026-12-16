@@ -10,6 +10,7 @@ from datetime import date, timedelta
 
 from .numeri import cent
 from . import commesse as cm
+from . import configuratore as cf
 from . import materiali as m
 from . import servizi as s
 
@@ -165,7 +166,7 @@ def righe(conn, pid: int) -> list[sqlite3.Row]:
 
 def aggiorna_testata(conn, pid: int, dati: dict) -> None:
     campi = ["cliente", "oggetto", "indirizzo", "data", "validita_giorni", "sconto_pct", "iva_pct",
-             "condizioni", "note"]
+             "condizioni", "note"] + (["zona_climatica"] if "zona_climatica" in dati else [])
     vals = [dati.get(k) for k in campi]
     conn.execute(f"UPDATE preventivi SET {', '.join(k + ' = ?' for k in campi)}, cliente_id = ? WHERE id = ?",
                  vals + [_cliente_id(conn, dati.get("cliente")), pid])
@@ -267,6 +268,11 @@ def totali(conn, pid: int) -> dict:
         # ogni riga si arrotonda al centesimo, come in fattura
         per_tipo[r["tipo"]]["costo"] += cent(q * (r["costo_unitario"] or 0))
         per_tipo[r["tipo"]]["prezzo"] += cent(q * (r["prezzo_unitario"] or 0))
+    # serramenti del configuratore: costi diretti e prezzi per tipo (le spese generali solo nel prezzo)
+    pos = cf.totali_posizioni(conn, pid)
+    for k in ("materiale", "lavorazione", "posa"):
+        per_tipo[k]["costo"] += pos[k]["costo"]
+        per_tipo[k]["prezzo"] += pos[k]["prezzo"]
     for v in per_tipo.values():
         v["costo"], v["prezzo"] = cent(v["costo"]), cent(v["prezzo"])
     costo = cent(sum(v["costo"] for v in per_tipo.values()))
@@ -281,7 +287,10 @@ def totali(conn, pid: int) -> dict:
             "margine": margine if costo else None,
             "margine_pct": (margine / imponibile * 100) if imponibile and costo else None,
             "ricarico_medio": ((subtotale / costo - 1) * 100) if costo else None,
-            "senza_costo": senza_costo, "senza_prezzo": senza_prezzo, "n": len(rr),
+            "senza_costo": senza_costo, "senza_prezzo": senza_prezzo, "n": len(rr) + pos["n"],
+            "posizioni": pos["n"], "posizioni_avvisi": pos["con_avvisi"], "posizioni_da_calcolare": pos["da_calcolare"],
+            "spese_generali": cent(pos["spese_generali"]),
+            "utile": cent(margine - pos["spese_generali"]) if costo else None,
             "scade_il": (date.fromisoformat(p["data"]) + timedelta(days=p["validita_giorni"] or 0)).isoformat()}
 
 
@@ -361,11 +370,16 @@ def duplica(conn, pid: int) -> int:
                  "quantita, um, costo_unitario, prezzo_unitario) SELECT ?, ordine, tipo, articolo_id, codice, "
                  "descrizione, quantita, um, costo_unitario, prezzo_unitario FROM righe_preventivo "
                  "WHERE preventivo_id = ? ORDER BY ordine, id", (nid, pid))
+    cf.copia_posizioni(conn, pid, nid)
+    conn.execute("UPDATE preventivi SET zona_climatica = (SELECT zona_climatica FROM preventivi WHERE id = ?) "
+                 "WHERE id = ?", (pid, nid))
     conn.commit()
     return nid
 
 
 def elimina(conn, pid: int) -> None:
     conn.execute("DELETE FROM righe_preventivo WHERE preventivo_id = ?", (pid,))
+    conn.execute("DELETE FROM posizioni WHERE preventivo_id = ?", (pid,))
+    conn.execute("UPDATE spezzoni SET preventivo_id = NULL WHERE preventivo_id = ?", (pid,))
     conn.execute("DELETE FROM preventivi WHERE id = ?", (pid,))
     conn.commit()
