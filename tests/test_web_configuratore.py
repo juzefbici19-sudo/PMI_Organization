@@ -20,12 +20,14 @@ def _testo(r):
 
 def test_cataloghi_e_serramenti_dalle_pagine(client):
     assert "Nessun catalogo" in _testo(client.get("/cataloghi"))
-    t = _testo(client.post("/cataloghi", data={"azione": "incluso", "file": "pe75tt_hi_2025.json",
+    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "pe75tt_hi_2025.json",
                                                "fornitore_nome": "PR Building"}, follow_redirects=True))
     assert "Catalogo caricato" in t and "Finestra 2 ante pista 16" in t
-    assert "PE75TT HI" in _testo(client.get("/fornitori/1"))
+    assert "PE75TT HI" in _testo(client.get("/fornitori/1?vista=cataloghi"))
+    for scheda in ("documento", "serie", "articoli", "fornitori", "dati"):
+        _testo(client.get(f"/cataloghi/1?scheda={scheda}"))
     # vetro e colore dalla pagina del catalogo
-    t = _testo(client.post("/cataloghi/1", data={"azione": "vetro", "codice": "VT-4-16-4", "composizione": "4/16/4 BE",
+    t = _testo(client.post("/cataloghi/1", data={"azione": "vetro", "scheda": "vetri", "codice": "VT-4-16-4", "composizione": "4/16/4 BE",
                                                  "spessore_mm": "24", "ug": "1,1", "rw": "32", "kg_m2": "20"},
                            follow_redirects=True))
     assert "Vetro salvato" in t and "4/16/4 BE" in t
@@ -93,11 +95,11 @@ def test_cataloghi_e_serramenti_dalle_pagine(client):
 
 
 def test_catalogo_excel_anteprima_e_import(client):
-    client.post("/cataloghi", data={"azione": "incluso", "file": "pe75tt_hi_2025.json", "fornitore_nome": "PR"})
+    client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "pe75tt_hi_2025.json", "fornitore_nome": "PR"})
     r = client.get("/cataloghi/1/excel")
     assert r.status_code == 200 and r.data[:2] == b"PK"
     assert client.get("/cataloghi/modello.xlsx").status_code == 200
-    t = _testo(client.post("/cataloghi", data={"azione": "anteprima", "fornitore_nome": "PR",
+    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "fornitore_nome": "PR",
                                                "file": (io.BytesIO(r.data), "pe75.xlsx")},
                            content_type="multipart/form-data"))
     assert "Questo catalogo c'è già" in t and "Conferma e carica" in t
@@ -108,16 +110,20 @@ def test_catalogo_excel_anteprima_e_import(client):
     t = _testo(client.post("/cataloghi", data={"azione": "importa", "dati": dati, "fornitore_id": "1",
                                                "file_nome": "pe75.xlsx"}, follow_redirects=True))
     assert "Catalogo aggiornato" in t
-    # un file non Excel si rifiuta con un messaggio
-    t = _testo(client.post("/cataloghi", data={"azione": "anteprima", "fornitore_nome": "PR",
+    # un file che non e' ne' PDF ne' Excel si rifiuta con un messaggio, e un finto PDF anche
+    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "fornitore_nome": "PR",
+                                               "file": (io.BytesIO(b"x"), "a.docx")},
+                           content_type="multipart/form-data", follow_redirects=True))
+    assert "in PDF o nel modello Excel" in t
+    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "fornitore_nome": "PR",
                                                "file": (io.BytesIO(b"x"), "a.pdf")},
                            content_type="multipart/form-data", follow_redirects=True))
-    assert "Serve un file .xlsx" in t
+    assert "il file non è un PDF" in t
 
 
 def test_predefiniti_salvataggio_automatico_annulla_e_whatsapp(client, monkeypatch):
     for nome, forn in (("pe75tt_hi_2025.json", "PR Building"), ("giesse_futura_3d.json", "Giesse")):
-        _testo(client.post("/cataloghi", data={"azione": "incluso", "file": nome, "fornitore_nome": forn},
+        _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": nome, "fornitore_nome": forn},
                            follow_redirects=True))
     assert "Valori predefiniti" in _testo(client.get("/impostazioni/configuratore"))
     t = _testo(client.post("/impostazioni/configuratore/predefiniti", data={

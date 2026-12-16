@@ -11,6 +11,11 @@
   <div class="card kpi"><div class="val">{{ vendita_netto|euro if vendita_netto is not none else '–' }}</div><div class="lab">Vendita netto · lordo {{ vendita_lordo|euro if vendita_lordo is not none else '–' }} (IVA {{ a.iva_pct|num }}%)</div></div>
   <div class="card kpi"><div class="val">{{ (giac|sum(attribute='q'))|num(3) }} <span class="muto">{{ a.um }}</span></div><div class="lab">Giacenza totale</div></div>
 </div>
+{% if immagini_cat or pagine_cat %}<div class="card">
+  <h2 style="margin-bottom:8px">Nei cataloghi</h2>
+  {% if immagini_cat %}<div class="miniature" style="margin-bottom:8px">{% for i in immagini_cat %}<a href="{{ url_for('catalogo_pdf', did=i.documento_id, p=i.pagina) }}"><img src="{{ url_for('catalogo_immagine', iid=i.id) }}" loading="lazy" alt="">{{ i.descrizione or ('pagina ' ~ i.pagina) }}</a>{% endfor %}</div>{% endif %}
+  {% if pagine_cat %}<p style="font-size:13px;margin:0">Compare in: {% for p in pagine_cat %}<a href="{{ url_for('catalogo_pdf', did=p.documento_id, p=p.numero, q=a.codice) }}">{{ p.catalogo }} p. {{ p.numero }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+</div>{% endif %}
 <div class="due">
 <div class="card">
   <h2>Prezzi per fornitore</h2>

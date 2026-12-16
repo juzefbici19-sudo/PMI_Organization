@@ -97,6 +97,8 @@ def connetti(percorso: str | Path | None = None) -> sqlite3.Connection:
     migra_magazzino(conn)
     from .cataloghi import migra as migra_cataloghi
     migra_cataloghi(conn)
+    from .catalogo_pdf import migra as migra_catalogo_pdf
+    migra_catalogo_pdf(conn)
     from .configuratore import migra as migra_configuratore
     migra_configuratore(conn)
     from .sincro import migra as migra_sincro

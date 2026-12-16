@@ -5,6 +5,7 @@ from datetime import datetime
 
 from flask import flash, jsonify, redirect, render_template, request, url_for
 
+from .. import catalogo_pdf as cp
 from .. import cataloghi as ct
 from .. import configuratore as cf
 from .. import storico as st
@@ -83,7 +84,9 @@ def registra(app, h):
             for sc in ct.schemi_di(c, se["id"], solo_attivi=True):
                 schemi.append({"id": sc["id"], "nome": sc["nome"], "serie_id": se["id"], "serie": se["nome"],
                                "ferramenta": sc["ferramenta"] or "", "n_ante": sc["n_ante"], "prodotto": sc["prodotto"],
-                               "verificato": sc["verificato"], "variabili": ct.variabili_schema(sc)})
+                               "verificato": sc["verificato"], "variabili": ct.variabili_schema(sc),
+                               "immagini": [url_for("catalogo_immagine", iid=i["id"])
+                                            for i in cp.immagini(c, schema_id=sc["id"])][:4]})
         fermavetri = {}
         for se in ct.serie_attive(c):
             fermavetri[se["id"]] = [{"id": v["articolo_id"], "codice": v["codice"],

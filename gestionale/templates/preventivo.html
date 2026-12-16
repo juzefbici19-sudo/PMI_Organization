@@ -143,6 +143,7 @@
     {% if verifica %}{% set mancano = verifica|selectattr('da_rifornire', 'gt', 0.000000001)|list %}
     {% if mancano %}<p class="msg avviso" style="margin-top:10px">Per {{ mancano|length }} {{ 'materiale' if mancano|length == 1 else 'materiali' }} il magazzino non basta o scende sotto la scorta minima: va rifornito.</p>
     {% else %}<p class="msg ok" style="margin-top:10px">Il magazzino copre tutto il materiale del preventivo, senza scendere sotto la scorta minima.</p>{% endif %}
+    <details {{ 'open' if request.args.get('magazzino') }}><summary class="muto" style="cursor:pointer;font-size:13px">Vedi i {{ verifica|length }} materiali{{ ' (' ~ mancano|length ~ ' da rifornire)' if mancano }}</summary>
     <table style="margin-top:8px"><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Serve</th><th class="n">Libero ora</th><th class="n">Scorta min.</th><th class="n">Da rifornire</th><th>UM</th></tr></thead><tbody>
     {% for r in verifica %}<tr><td><a href="{{ url_for('articolo', aid=r.articolo_id) }}">{{ r.codice }}</a></td><td>{{ r.descrizione or '' }}</td>
       <td class="n">{{ r.richiesto|num(3) }}</td>
@@ -151,6 +152,7 @@
       <td class="n">{% if r.da_rifornire > 1e-9 %}<b class="neg">{{ r.da_rifornire|num(3) }}</b>{% else %}<span class="pos">✓</span>{% endif %}</td><td>{{ r.um }}</td></tr>{% endfor %}
     </tbody></table>
     <p class="muto" style="font-size:12px;margin-top:6px">Libero ora = giacenza meno il materiale impegnato da commesse e altri preventivi. Da rifornire = quanto manca per coprire questo preventivo e restare alla scorta minima.</p>
+    </details>
     {% else %}<p class="muto" style="margin-top:8px">Nessuna voce di materiale collegata a un articolo di magazzino. Le voci aggiunte con il codice articolo (o dalla distinta) vengono controllate qui.</p>{% endif %}
   </div>
 

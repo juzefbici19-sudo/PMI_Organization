@@ -43,15 +43,14 @@
   <div class="card" data-mod="produzione">
     <h2>Serie e tipologia</h2>
     <div class="campi">
-      <label style="flex:1">Serie<select id="serie"><option value="">–</option>{% for se in SERIE %}<option value="{{ se.id }}">{{ se.nome }} · {{ se.fornitore or se.catalogo }}</option>{% endfor %}</select></label>
-      <label style="flex:1">Ferramenta<select id="ferramenta"></select></label>
+      <label style="flex:1">Serie<select id="serie"><option value="">–</option>{% for se in SERIE %}<option value="{{ se.id }}">{{ se.nome }} · {{ se.marca or se.catalogo }}</option>{% endfor %}</select></label>
+      <label style="flex:1">Ferramenta<select id="ferramenta" title="Sistema di ferramenta: decide i profili d'anta della tipologia e il kit"></select></label>
+      <input type="hidden" name="sistema_ferramenta" id="sistema_ferramenta" value="{{ d.sistema_ferramenta or '' }}">
       <label style="flex:2">Tipologia<select name="schema_id" id="schema_id"></select></label>
-    </div>
-    <div class="campi" style="margin-top:8px" id="riga-sistema">
-      <label style="flex:1">Sistema di ferramenta (kit e aste)<select name="sistema_ferramenta" id="sistema_ferramenta" data-valore="{{ d.sistema_ferramenta or '' }}"></select></label>
     </div>
     {% if not SERIE %}<p class="msg avviso" style="margin-top:10px">Nessuna serie attiva: carica un catalogo in <a href="{{ url_for('cataloghi') }}">Cataloghi</a>.</p>{% endif %}
     <p class="muto" id="tipologia-nota" style="font-size:13px;margin:6px 0 0"></p>
+    <div class="miniature" id="tipologia-immagini" style="margin-top:8px"></div>
   </div>
 
   <div class="card">
@@ -154,13 +153,28 @@
   var schemaIniziale = {{ d.schema_id|tojson }};
   function schema(id){ return SCHEMI.filter(function(s){ return String(s.id) === String(id); })[0]; }
   function opt(sel, valori, scelto){ sel.innerHTML = ''; valori.forEach(function(v){ var o = document.createElement('option'); o.value = v[0]; o.textContent = v[1]; if (String(v[0]) === String(scelto)) o.selected = true; sel.appendChild(o); }); }
-  function riempiFerramenta(scelta){
+  // una sola scelta "Ferramenta": il sistema (Giesse Futura 3D R, Roto NX...) porta con se' il tipo
+  // (camera europea / a nastro), che decide le tipologie, e il kit
+  var FERR_BREVE = {camera_europea: 'camera europea', nastro: 'a nastro'};
+  function tipoFer(){ return (selFer.value || '').split('|')[0]; }
+  function riempiFerramenta(fer, sis){
     var vals = [], visti = {};
-    SCHEMI.forEach(function(s){ if (String(s.serie_id) === selSerie.value && !visti[s.ferramenta]) { visti[s.ferramenta] = 1; vals.push([s.ferramenta, FERR[s.ferramenta] || 'qualsiasi']); } });
+    SCHEMI.forEach(function(s){
+      if (String(s.serie_id) !== selSerie.value || visti[s.ferramenta]) return;
+      visti[s.ferramenta] = 1;
+      var lista = SISTEMI[s.ferramenta] || [];
+      if (lista.length) lista.forEach(function(x){ vals.push([s.ferramenta + '|' + x, x + ' · ' + (FERR_BREVE[s.ferramenta] || s.ferramenta)]); });
+      else vals.push([s.ferramenta + '|', s.ferramenta ? (FERR_BREVE[s.ferramenta] || s.ferramenta) + ' · nessun kit caricato' : 'qualsiasi']);
+    });
+    function esiste(v){ return vals.some(function(x){ return x[0] === v; }); }
+    var scelta = fer == null ? null : fer + '|' + (sis || '');
+    if (scelta !== null && !esiste(scelta)) scelta = fer + '|' + (SIST_PRED[fer] || '');
+    if (scelta !== null && !esiste(scelta)) scelta = (vals.filter(function(x){ return x[0].split('|')[0] === fer; })[0] || [null])[0];
     opt(selFer, vals, scelta);
+    selSis.value = (selFer.value || '').split('|')[1] || '';
   }
   function riempiTipologie(scelta){
-    var vals = SCHEMI.filter(function(s){ return String(s.serie_id) === selSerie.value && s.ferramenta === selFer.value; })
+    var vals = SCHEMI.filter(function(s){ return String(s.serie_id) === selSerie.value && s.ferramenta === tipoFer(); })
       .map(function(s){ return [s.id, s.nome + (s.verificato ? '' : ' ⚠')]; });
     opt(selSc, vals, scelta);
   }
@@ -168,13 +182,6 @@
     var s = schema(selSc.value), scelto = selFv.dataset.valore;
     var vals = [['', 'dallo spessore del vetro']].concat(((s && FERMAVETRI[s.serie_id]) || []).map(function(v){ return [v.id, v.codice + (v.sp ? ' · vetro ' + v.sp : '')]; }));
     opt(selFv, vals, scelto);
-  }
-  function riempiSistemi(){
-    var s = schema(selSc.value), fer = s ? s.ferramenta : '', lista = SISTEMI[fer] || [], scelto = selSis.dataset.valore;
-    var vals = [['', lista.length ? 'predefinito' + (SIST_PRED[fer] ? ' (' + SIST_PRED[fer] + ')' : '') : 'nessun kit caricato']]
-      .concat(lista.map(function(x){ return [x, x]; }));
-    opt(selSis, vals, scelto);
-    document.getElementById('riga-sistema').classList.toggle('nascosto', !lista.length);
   }
   function ante(n, aperture){
     var box = document.getElementById('ante'); box.innerHTML = '';
@@ -208,8 +215,9 @@
     leggiAnte();
     var s = schema(selSc.value);
     document.getElementById('tipologia-nota').textContent = s ? (s.verificato ? '' : '⚠ Tipologia non ancora confermata sul catalogo: controlla la distinta.') : '';
+    document.getElementById('tipologia-immagini').innerHTML = ((s && s.immagini) || []).map(function(u){ return '<a href="' + u + '" target="_blank"><img src="' + u + '" alt=""></a>'; }).join('');
     if (s && mod.value === 'produzione') { if (ANTE.length !== s.n_ante) ANTE = ANTE.slice(0, s.n_ante); ante(s.n_ante); }
-    variabili(); riempiFermavetri(); riempiSistemi();
+    variabili(); riempiFermavetri();
   }
   function modalita(){
     var m = mod.value;
@@ -217,16 +225,15 @@
     if (m === 'rivendita') { selSc.disabled = true; ante(parseInt(document.getElementById('n_ante_riv').value || '0')); }
     else { selSc.disabled = false; cambiaTipologia(); }
   }
-  selSerie.addEventListener('change', function(){ riempiFerramenta(); riempiTipologie(); cambiaTipologia(); });
-  selFer.addEventListener('change', function(){ riempiTipologie(); cambiaTipologia(); });
+  selSerie.addEventListener('change', function(){ var x = (selFer.value || '').split('|'); riempiFerramenta(x[0], x[1]); riempiTipologie(); cambiaTipologia(); });
+  selFer.addEventListener('change', function(){ selSis.value = (selFer.value || '').split('|')[1] || ''; riempiTipologie(); cambiaTipologia(); });
   selSc.addEventListener('change', function(){ ANTE = []; VAR = {}; cambiaTipologia(); });
   selFv.addEventListener('change', function(){ selFv.dataset.valore = selFv.value; });
-  selSis.addEventListener('change', function(){ selSis.dataset.valore = selSis.value; });
   document.getElementById('n_ante_riv').addEventListener('change', function(){ ante(parseInt(this.value || '0')); });
   mod.addEventListener('change', modalita);
   // stato iniziale
   var s0 = schema(schemaIniziale) || SCHEMI[0];
-  if (s0) { selSerie.value = s0.serie_id; riempiFerramenta(s0.ferramenta); riempiTipologie(s0.id); }
+  if (s0) { selSerie.value = s0.serie_id; riempiFerramenta(s0.ferramenta, selSis.value); riempiTipologie(s0.id); }
   modalita();
 
   // anteprima al volo
@@ -269,12 +276,17 @@
       if (x.errore) { statoSalv.className = 'neg'; statoSalv.textContent = 'Non salvato: ' + x.errore; return; }
       statoSalv.className = 'muto'; statoSalv.textContent = 'Salvato alle ' + x.ora + '.';
       if (ancora || dopoVolo) return;                 // ne arriva uno piu' nuovo
-      if (sotto.contains(document.activeElement)) sottoAttesa = x.sotto; else { sotto.innerHTML = x.sotto; sottoAttesa = null; }
+      if (sotto.contains(document.activeElement)) sottoAttesa = x.sotto; else { rimetti(x.sotto); sottoAttesa = null; }
       if (x.annulla) { bAnn.hidden = false; bAnn.querySelector('span').textContent = x.annulla; }
     }).catch(function(){ statoSalv.className = 'neg'; statoSalv.textContent = 'Non salvato: il gestionale non risponde.'; })
     .finally(function(){ inVolo = false; if (dopoVolo) { dopoVolo(); return; } if (ancora) { ancora = false; autosalva(); } });
   }
-  sotto.addEventListener('focusout', function(e){ if (sottoAttesa && !sotto.contains(e.relatedTarget)) { sotto.innerHTML = sottoAttesa; sottoAttesa = null; } });
+  function rimetti(html){      // ridisegna distinta e costi lasciando "Dettagli tecnici" aperto o chiuso com'era
+    var d = document.getElementById('dettagli'), aperto = d && d.open;
+    sotto.innerHTML = html;
+    d = document.getElementById('dettagli'); if (d && aperto) d.open = true;
+  }
+  sotto.addEventListener('focusout', function(e){ if (sottoAttesa && !sotto.contains(e.relatedTarget)) { rimetti(sottoAttesa); sottoAttesa = null; } });
   f.addEventListener('input', programma);
   f.addEventListener('change', programma);
   f.addEventListener('submit', function(){ clearTimeout(tAuto); tAuto = null; inviando = true; });

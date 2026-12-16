@@ -64,6 +64,13 @@ Stato aggiornato al 16/12/2026.
   - **Più serramenti insieme**: si selezionano nella tabella e si cambiano vetro, colori, sistema di ferramenta, posa e ricarico; tutto o niente.
   - **Salvataggio automatico** di serramento e dati del preventivo (1,5 s dopo l'ultima modifica) e **Annulla** dell'ultima operazione del preventivo, anche più volte di seguito; se nel frattempo le stesse righe sono cambiate per altre vie l'annulla non tocca niente e lo dice.
   - **Invio su WhatsApp**: PDF del preventivo fatto da Edge sul PC (senza programmi in più), messaggio pronto, chat aperta sul numero del cliente (app o WhatsApp Web), il numero si può salvare nella scheda del cliente; il preventivo passa a "inviato".
+- **Cataloghi: punto unico, PDF e fornitori** (16/12/2026, stesso ramo):
+  - **Catalogo del produttore, fornitori molti a molti**: il catalogo ha la marca (PR Building System, Giesse, Roto Frank); chi lo vende sta in `cataloghi_fornitori`, più fornitori per catalogo e più cataloghi per fornitore. I database di prima si aggiornano da soli (il vecchio fornitore unico diventa collegamento e marca, la colonna sparisce).
+  - **Un solo "Aggiungi un catalogo"** (pagina Cataloghi e scheda del fornitore): PDF, modello Excel o catalogo già convertito. Tolti "Nuovo catalogo vuoto" e "Cataloghi già preparati". Niente si salva prima della conferma.
+  - **PDF**: lettori per produttore in `gestionale/lettori_cataloghi/` (Roto dal codice CTL e versione, Giesse dal codice della scheda e revisione; il PE75 dai codici articolo). Edizione conosciuta: anteprima dei dati e conferma. Edizione nuova o formato sconosciuto: il programma prova lo stesso (pagine, codici con descrizione proposta, codici spariti rispetto all'edizione che hai) e poi scegli "Prosegui" (allega il PDF, poi scegli i codici da aggiungere) o "Fermati e giralo a Claude".
+  - **Pagina del catalogo a schede**: PDF del catalogo, Serie e tipologie, Kit, Vetri (solo se servono), Articoli (usati dal catalogo con il prezzo, codici trovati nel PDF da aggiungere), Fornitori e prezzi, Dati. Visore del PDF con ricerca, ritaglio di un riquadro e collegamento a serie, tipologia, kit o articolo; le immagini compaiono nella tipologia, nell'articolo (con le pagine in cui compare il codice) e nel serramento.
+  - **Scheda del fornitore**: selettore Prodotti e prezzi | Cataloghi.
+  - **Semplificazioni**: nel serramento una sola scelta "Ferramenta" (il sistema porta con sé il tipo e il kit); distinta, barre e costi chiusi in "Dettagli tecnici" con il numero di righe da guardare; fermavetri come tabella spessore → fermavetro e asta della ferramenta nei parametri della serie; "Materiale e magazzino" del preventivo chiuso in riepilogo.
 
 ## Da valutare
 
@@ -97,7 +104,7 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
    - **Dati da completare nel catalogo PE75TT HI** (lasciati vuoti apposta): codice del fermavetro per il vetro da 23 mm, regola di taglio dell'asta sulle ante a battente, codici e prezzi dei pezzi Giesse (dal listino), prezzi Roto, prezzi di vetri e accessori, peso al metro del PR75102.
    - **Ferramenta da verificare**: Roto NX, braccio e cerniera angolare 12/20-9, supporto e sostegno P 6/130, chiusure centrali e incontri lato telaio (dipendono dal profilo); mancano i kit Roto a battente e a ribalta.
    - **Righe da verificare sul catalogo (⚠)**: vetri della 3 ante, tappi della 3 ante, vetro inferiore e guarnizioni della portafinestra, cerniere di 3 ante e portafinestra, accessori della pista 16.
-   - **Fase 2**: fissi, montanti e traversi intermedi, scorrevoli, porte; lettura dei cataloghi PDF; tipologie personalizzate salvate dall'editor.
+   - **Fase 2**: fissi, montanti e traversi intermedi, scorrevoli, porte; tipologie personalizzate salvate dall'editor; colori per serie (oggi per catalogo); lettore del PDF originale del PE75 (la conversione è venuta da un testo esportato).
    - **Dopo**: consuntivo della commessa dal preventivo, DoP e etichetta CE dai dati del serramento, versioni del preventivo, rilievo da telefono, etichette con QR.
 8. **Materiali dei lavori e distinta materiali** (richiesto il 15/12/2026)
    - Gestione dei materiali per lavoro/commessa (previsti, usati, scaricati dal magazzino).

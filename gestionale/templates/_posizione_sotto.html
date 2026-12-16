@@ -1,7 +1,15 @@
 {# Distinta, costi e pulsanti del serramento: si ridisegna dopo il salvataggio automatico. #}
 {% set d = dati %}
+  {% if calc %}
+  {% set ns = namespace(n=0) %}{% for r in calc.righe if r.avvisi or r.da_verificare or (r.articolo_id and not r.prezzo) %}{% set ns.n = ns.n + 1 %}{% endfor %}
+  {% set n_prob = ns.n %}
+  <details class="card" id="dettagli" style="padding-top:12px">
+  <summary style="cursor:pointer"><b style="font-size:16px">Dettagli tecnici</b>
+    <span class="muto">{% if calc.modalita == 'produzione' %}distinta ({{ calc.righe|length }} righe){{ ', barre' if calc.barre }} e {% endif %}costi interni</span>
+    {% if n_prob %}<span class="etichetta" style="background:#fff4d6;color:#8a6100;margin-left:6px">⚠ {{ n_prob }} righe da guardare (da verificare o senza prezzo)</span>{% endif %}</summary>
+  {% endif %}
   {% if calc and calc.modalita == 'produzione' %}
-  <div class="card" id="distinta">
+  <div id="distinta" style="margin-top:12px">
     <h2>Distinta</h2>
     <p class="muto" style="font-size:13px">Dall'ultimo salvataggio. Puoi correggere pezzi e misure: la riga resta segnata in azzurro come "modificata a mano" finché non la ripristini. Nella colonna "prezzo a mano" scrivi un costo che vince su fatture e listini (solo in questa posizione).</p>
     <table class="dist-pos"><thead><tr><th>Riga</th><th>Codice</th><th class="n">Pezzi</th><th class="n">Misura</th><th class="n">Quantità</th><th class="n">Costo</th><th>Prezzo da</th><th>Prezzo a mano</th><th></th></tr></thead><tbody>
@@ -32,7 +40,7 @@
   {% endif %}
 
   {% if calc %}
-  <div class="card">
+  <div style="margin-top:16px">
     <h2>Costi per un pezzo <span class="muto" style="font-weight:400;font-size:13px">(interni, non stampati)</span></h2>
     <table class="riep" style="max-width:460px"><tbody>
       {% for k, v in calc.costi.items() if v %}<tr><td>{{ {'profili':'Profili','colore':'Sovrapprezzo colore','vetri':'Vetri','guarnizioni':'Guarnizioni','accessori':'Accessori e ferramenta','extra':'Voci in più','acquisto':'Acquisto dal fornitore'}.get(k, k) }}</td><td class="n">{{ v|euro }}</td></tr>{% endfor %}
@@ -43,6 +51,7 @@
       <tr class="g"><td>Costo pieno</td><td class="n">{{ calc.costo.pieno|euro }}</td></tr>
     </tbody></table>
   </div>
+  </details>
   {% endif %}
 
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px">

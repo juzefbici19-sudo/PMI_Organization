@@ -707,7 +707,7 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
     lavorazione = ore * imp["conf_costo_orario_produzione"]
     out = {"modalita": "produzione", "L": L, "H": H, "esterno_l": est_l, "esterno_h": est_h,
            "tipo_misura": pos.get("tipo_misura") or "luce", "variabili": var, "ante": ante,
-           "serie": se["nome"], "serie_id": se["id"], "materiale": se["materiale"], "fornitore": se["fornitore"],
+           "serie": se["nome"], "serie_id": se["id"], "materiale": se["materiale"], "marca": se["marca"],
            "schema": sc["nome"], "schema_id": sc["id"], "prodotto": sc["prodotto"], "ferramenta": sc["ferramenta"],
            "sistema_ferramenta": sistema if kit_usati or sistema else None,
            "kit": sorted({k["nome"] for k in kit_usati}),

@@ -9,23 +9,53 @@
 <p><a href="{{ url_for('cataloghi') }}">← Cataloghi</a></p>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
   <h1 style="margin-bottom:4px">{{ cat.nome }} <span class="muto">{{ cat.versione or cat.anno or '' }}</span>{% if not cat.attivo %} <span class="etichetta">disattivato</span>{% endif %}</h1>
-  <form method="post" style="display:flex;gap:8px">
-    <a class="bottone secondario" href="{{ url_for('catalogo_excel', cid=cat.id) }}">Scarica in Excel</a>
-    {% if cat.attivo %}<button name="azione" value="disattiva" class="secondario" data-conferma="Disattivare il catalogo? Non si userà nei preventivi nuovi; quelli fatti restano com'erano.">Disattiva</button>
-    {% else %}<button name="azione" value="riattiva">Riattiva</button>{% endif %}
-  </form>
 </div>
-<p class="muto" style="margin-top:0">{% if cat.fornitore_id %}Fornitore <a href="{{ url_for('fornitore', fid=cat.fornitore_id) }}">{{ cat.fornitore }}</a> · {% endif %}{{ TIPI.get(cat.tipo, cat.tipo) }}{% if cat.file_nome %} · caricato da {{ cat.file_nome }}{% endif %}</p>
+<p class="muto" style="margin-top:0">{{ TIPI.get(cat.tipo, cat.tipo) }}{% if cat.marca %} di <b>{{ cat.marca }}</b>{% endif %} · venduto da
+  {% for fo in forn_cat %}<a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}">{{ fo.nome }}</a>{{ ', ' if not loop.last }}{% else %}<a href="{{ url_for('catalogo', cid=cat.id, scheda='fornitori') }}">nessun fornitore: aggiungilo</a>{% endfor %}</p>
 {% if cat.note %}<p class="msg avviso">{{ cat.note }}</p>{% endif %}
 
+<div class="sottonav">{% for k, n in schede.items() %}<a href="{{ url_for('catalogo', cid=cat.id, scheda=k) }}" class="{{ 'attivo' if k == scheda }}">{{ n }}{% if k == 'documento' and documenti %} ({{ documenti|length }}){% endif %}</a>{% endfor %}</div>
+
+{# ------------------------------------------------------------------ PDF #}
+{% if scheda == 'documento' %}
+<div class="card">
+  <h2>PDF del catalogo</h2>
+  {% if documenti %}
+  <table class="tab-cat"><thead><tr><th>File</th><th>Edizione</th><th class="n">Pagine</th><th class="n">Immagini collegate</th><th>Caricato il</th><th></th></tr></thead><tbody>
+  {% for d in documenti %}<tr><td><a href="{{ url_for('catalogo_pdf', did=d.id) }}"><b>{{ d.nome_file }}</b></a></td><td>{{ d.edizione or '–' }}</td>
+    <td class="n">{{ d.pagine }}</td><td class="n">{{ d.n_collegate }}</td><td>{{ d.caricato_il|data }}</td>
+    <td style="white-space:nowrap"><a href="{{ url_for('catalogo_pdf', did=d.id) }}">Sfoglia e collega</a> · <a href="{{ url_for('catalogo_pdf_file', did=d.id) }}" target="_blank">Apri il PDF</a> ·
+      <form method="post" style="display:inline"><input type="hidden" name="documento_id" value="{{ d.id }}"><input type="hidden" name="scheda" value="documento"><button name="azione" value="pdf_togli" class="link neg" data-conferma="Togliere il PDF dal catalogo? Si tolgono anche le {{ d.n_collegate }} immagini collegate.">togli</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  <form class="riga" method="get" style="margin-top:12px"><input type="hidden" name="scheda" value="documento">
+    <label style="flex:1">Cerca nel PDF (parola o codice)<input name="q" value="{{ request.args.get('q', '') }}" placeholder="es. cremonese, PR50553"></label><button class="secondario">Cerca</button></form>
+  {% if request.args.get('q') %}<ul style="margin-top:8px">{% for t in trovate %}<li><a href="{{ url_for('catalogo_pdf', did=t.documento_id, p=t.numero, q=request.args.get('q')) }}">pagina {{ t.numero }}</a> <span class="muto">… {{ t.estratto }} …</span></li>{% else %}<li class="muto">Non trovato.</li>{% endfor %}</ul>{% endif %}
+  {% else %}<p class="muto">Nessun PDF allegato. Allegando il PDF del fornitore lo sfogli da qui, ritrovi le pagine di ogni codice e colleghi sezioni e foto alle tipologie.</p>{% endif %}
+  <form class="riga" method="post" enctype="multipart/form-data" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
+    <input type="hidden" name="scheda" value="documento">
+    <label style="flex:1">{{ 'Aggiungi un altro PDF (edizione nuova o altra parte del catalogo)' if documenti else 'Allega il PDF del catalogo' }}<input type="file" name="file" accept=".pdf" required></label>
+    <button name="azione" value="pdf" class="secondario">Allega</button>
+  </form>
+</div>
+{% if immagini_cat %}
+<div class="card">
+  <h2>Immagini collegate</h2>
+  <div class="miniature">{% for i in immagini_cat %}<a href="{{ url_for('catalogo_pdf', did=i.documento_id, p=i.pagina) }}"><img src="{{ url_for('catalogo_immagine', iid=i.id) }}" loading="lazy" alt="">{{ i.tipologia or i.kit or i.articolo or ('Serie ' ~ i.serie) }}{% if i.descrizione %}<br><span class="muto">{{ i.descrizione }}</span>{% endif %}</a>{% endfor %}</div>
+</div>
+{% endif %}
+{% endif %}
+
+{# ------------------------------------------------------------------ serie #}
+{% if scheda == 'serie' %}
 {% for x in serie %}{% set se = x.s %}
 <div class="card" id="serie-{{ se.id }}">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
     <h2 style="margin:0">Serie {{ se.nome }} <span class="muto">{{ MATERIALI.get(se.materiale, se.materiale) }}</span>{% if not se.attiva %} <span class="etichetta">disattivata</span>{% endif %}</h2>
-    <form method="post"><input type="hidden" name="serie_id" value="{{ se.id }}">
+    <form method="post"><input type="hidden" name="serie_id" value="{{ se.id }}"><input type="hidden" name="scheda" value="serie">
       {% if se.attiva %}<button name="azione" value="serie_disattiva" class="link">disattiva la serie</button>{% else %}<button name="azione" value="serie_riattiva" class="link">riattiva la serie</button>{% endif %}</form>
   </div>
   {% if se.note %}<p class="muto" style="font-size:13px">{{ se.note }}</p>{% endif %}
+  {% if x.immagini %}<div class="miniature" style="margin:8px 0">{% for i in x.immagini %}<a href="{{ url_for('catalogo_pdf', did=i.documento_id, p=i.pagina) }}"><img src="{{ url_for('catalogo_immagine', iid=i.id) }}" loading="lazy" alt="">{{ i.descrizione or ('pagina ' ~ i.pagina) }}</a>{% endfor %}</div>{% endif %}
 
   <h3>Tipologie (distinte di taglio)</h3>
   <table class="tab-cat"><thead><tr><th>Tipologia</th><th>Prodotto</th><th class="n">Ante</th><th>Ferramenta</th><th>Pagine</th><th>Stato</th><th></th></tr></thead><tbody>
@@ -33,17 +63,18 @@
     <td><a href="{{ url_for('catalogo_tipologia', sid=sc.id) }}"><b>{{ sc.nome }}</b></a></td><td>{{ PRODOTTI.get(sc.prodotto, sc.prodotto) }}</td>
     <td class="n">{{ sc.n_ante }}</td><td>{{ FERRAMENTE.get(sc.ferramenta, '–') if sc.ferramenta else '–' }}</td><td>{{ sc.pagina or '' }}</td>
     <td>{% if sc.verificato %}<span class="pos">✓ confermata</span>{% elif sc.da_verificare %}<span class="etichetta avviso-v">⚠ {{ sc.da_verificare }} righe da verificare</span>{% else %}<span class="muto">da confermare</span>{% endif %}</td>
-    <td><form method="post"><input type="hidden" name="id" value="{{ sc.id }}"><input type="hidden" name="ancora" value="serie-{{ se.id }}">
+    <td><form method="post"><input type="hidden" name="id" value="{{ sc.id }}"><input type="hidden" name="scheda" value="serie"><input type="hidden" name="ancora" value="serie-{{ se.id }}">
       {% if sc.attivo %}<button name="azione" value="tipologia_disattiva" class="link">disattiva</button>{% else %}<button name="azione" value="tipologia_riattiva" class="link">riattiva</button>{% endif %}</form></td>
-  </tr>{% else %}<tr><td colspan="7" class="muto">Nessuna tipologia: caricale con il modello Excel.</td></tr>{% endfor %}
+  </tr>{% else %}<tr><td colspan="7" class="muto">Nessuna tipologia: arrivano con la conversione del catalogo (o dal modello Excel).</td></tr>{% endfor %}
   </tbody></table>
 
-  <details style="margin-top:14px"><summary><b>Parametri della serie</b> <span class="muto">(aletta, tolleranze, Uf, limiti delle ante, ore)</span></summary>
+  <details style="margin-top:14px"><summary><b>Parametri della serie</b> <span class="muto">(aletta, tolleranze, Uf, limiti delle ante, asta della ferramenta, ore)</span></summary>
   <form method="post" style="margin-top:10px">
-    <input type="hidden" name="serie_id" value="{{ se.id }}"><input type="hidden" name="ancora" value="serie-{{ se.id }}">
+    <input type="hidden" name="serie_id" value="{{ se.id }}"><input type="hidden" name="scheda" value="serie"><input type="hidden" name="ancora" value="serie-{{ se.id }}">
     <div class="param">
       <label>Materiale<select name="materiale">{% for k, n in MATERIALI.items() %}<option value="{{ k }}" {{ 'selected' if k == se.materiale }}>{{ n }}</option>{% endfor %}</select></label>
       {% for k, etichetta, aiuto in PARAMETRI %}<label>{{ etichetta }}<input name="{{ k }}" value="{{ se[k]|num(3) if se[k] is not none else '' }}" inputmode="decimal">{% if aiuto %}<small class="muto">{{ aiuto }}</small>{% endif %}</label>{% endfor %}
+      <label>Asta di collegamento della ferramenta<input name="asta_codice" value="{{ x.asta.codice if x.asta else '' }}" list="elenco-profili" placeholder="codice, es. PR50550"><small class="muto">{{ x.asta.descrizione if x.asta else 'si taglia a misura nei kit anta-ribalta' }}</small></label>
       <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="angoli_stampati" value="1" style="width:auto" {{ 'checked' if se.angoli_stampati }}> Fermavetri a 90° con angoli stampati</label>
     </div>
     <label style="margin-top:10px">Note<textarea name="note" rows="2">{{ se.note or '' }}</textarea></label>
@@ -51,38 +82,72 @@
   </form>
   </details>
 
-  <details style="margin-top:10px" {{ 'open' if not x.varianti|selectattr('sp_min')|list }}><summary><b>Fermavetri e guarnizione del vetro</b> <span class="muto">(scelti dallo spessore del vetro)</span></summary>
+  <details style="margin-top:10px" {{ 'open' if x.fermavetri and not x.fermavetri|selectattr('sp_min')|list }}><summary><b>Spessore del vetro → fermavetro</b> <span class="muto">({{ x.fermavetri|length }} fermavetri{% if x.guarnizioni %}, {{ x.guarnizioni|length }} guarnizioni{% endif %}; il programma sceglie dallo spessore del vetro)</span></summary>
   <form method="post" style="margin-top:10px">
-    <input type="hidden" name="serie_id" value="{{ se.id }}"><input type="hidden" name="ancora" value="serie-{{ se.id }}">
-    <p class="muto" style="font-size:13px">Indica per ogni codice lo spessore del vetro (da–a, in mm). Senza spessori il codice si può solo scegliere a mano nella posizione. Spessore predefinito della serie: {{ se.spessore_vetro_mm|num(1) if se.spessore_vetro_mm else 'non indicato' }} mm.</p>
-    <table class="tab-cat"><thead><tr><th>Tipo</th><th>Codice</th><th>Vetro da (mm)</th><th>a (mm)</th><th>Nota</th><th></th></tr></thead><tbody>
-    {% for v in x.varianti %}<tr><td><input type="hidden" name="v_id" value="{{ v.id }}"><select name="v_tipo_{{ v.id }}">{% for k, n in VARIANTI.items() %}<option value="{{ k }}" {{ 'selected' if k == v.tipo }}>{{ n }}</option>{% endfor %}</select></td>
-      <td><input name="v_codice_{{ v.id }}" value="{{ v.codice }}" list="elenco-profili" style="width:110px"> <span class="muto" style="font-size:12px">{{ v.articolo_descrizione or '' }}</span></td>
-      <td><input name="v_min_{{ v.id }}" value="{{ v.sp_min|num(1) if v.sp_min is not none else '' }}" style="width:70px"></td>
-      <td><input name="v_max_{{ v.id }}" value="{{ v.sp_max|num(1) if v.sp_max is not none else '' }}" style="width:70px"></td>
+    <input type="hidden" name="serie_id" value="{{ se.id }}"><input type="hidden" name="scheda" value="serie"><input type="hidden" name="ancora" value="serie-{{ se.id }}">
+    <p class="muto" style="font-size:13px">Per ogni codice scrivi da quale a quale spessore del vetro si usa (mm). Senza spessori il codice si sceglie solo a mano nel serramento. Spessore predefinito della serie: {{ se.spessore_vetro_mm|num(1) if se.spessore_vetro_mm else 'non indicato' }} mm.</p>
+    {% for titolo, righe in [('Fermavetri', x.fermavetri), ('Guarnizione interna del vetro', x.guarnizioni)] if righe %}
+    <h3 style="margin:10px 0 4px;font-size:14px">{{ titolo }}</h3>
+    <table class="tab-cat"><thead><tr><th>Codice</th><th>Vetro da (mm)</th><th>a (mm)</th><th>Nota</th><th></th></tr></thead><tbody>
+    {% for v in righe %}<tr><td><input type="hidden" name="v_id" value="{{ v.id }}"><input type="hidden" name="v_tipo_{{ v.id }}" value="{{ v.tipo }}"><input type="hidden" name="v_codice_{{ v.id }}" value="{{ v.codice }}"><b>{{ v.codice }}</b> <span class="muto" style="font-size:12px">{{ v.articolo_descrizione or '' }}</span></td>
+      <td><input name="v_min_{{ v.id }}" value="{{ v.sp_min|num(1) if v.sp_min is not none else '' }}" style="width:70px" inputmode="decimal"></td>
+      <td><input name="v_max_{{ v.id }}" value="{{ v.sp_max|num(1) if v.sp_max is not none else '' }}" style="width:70px" inputmode="decimal"></td>
       <td><input name="v_nota_{{ v.id }}" value="{{ v.nota or '' }}"></td>
       <td><label style="flex-direction:row;gap:4px;font-size:12px"><input type="checkbox" name="v_del_{{ v.id }}" value="1" style="width:auto">togli</label></td></tr>{% endfor %}
-    <tr style="background:#f4f8fd"><td><select name="vn_tipo">{% for k, n in VARIANTI.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></td>
-      <td><input name="vn_codice" list="elenco-profili" placeholder="codice" style="width:110px"></td>
-      <td><input name="vn_min" style="width:70px"></td><td><input name="vn_max" style="width:70px"></td><td><input name="vn_nota"></td><td></td></tr>
-    </tbody></table>
+    </tbody></table>{% endfor %}
+    <div class="riga" style="margin-top:8px;background:#f4f8fd;padding:8px;border-radius:6px">
+      <label>Aggiungi<select name="vn_tipo"><option value="fermavetro">Fermavetro</option><option value="guarnizione_vetro">Guarnizione del vetro</option></select></label>
+      <label>Codice<input name="vn_codice" list="elenco-profili" style="width:110px"></label>
+      <label>Vetro da<input name="vn_min" style="width:70px" inputmode="decimal"></label><label>a<input name="vn_max" style="width:70px" inputmode="decimal"></label>
+      <label style="flex:1">Nota<input name="vn_nota"></label>
+    </div>
     <button name="azione" value="varianti" style="margin-top:8px">Salva</button>
   </form>
   </details>
-
-  <details style="margin-top:10px"><summary><b>Prezzo dell'alluminio al kg</b> <span class="muto">(per tutti i profili della serie)</span></summary>
-  <form class="riga" method="post" style="margin-top:10px">
-    <input type="hidden" name="serie_id" value="{{ se.id }}"><input type="hidden" name="ancora" value="serie-{{ se.id }}">
-    <label>€/kg<input name="prezzo_kg" inputmode="decimal" required style="width:90px"></label>
-    <label>Valido dal<input type="date" name="valido_dal"></label>
-    <button name="azione" value="prezzo_kg" class="secondario">Registra il prezzo</button>
-    <span class="muto" style="font-size:13px">Vale come listino: se c'è un prezzo da fattura più recente, vince quello.</span>
-  </form>
-  </details>
 </div>
-{% endfor %}
+{% else %}<div class="card"><p class="muto">Nessuna serie: arrivano con la conversione del catalogo (PDF riconosciuto o modello Excel).</p></div>{% endfor %}
 <datalist id="elenco-profili">{% for a in profili %}<option value="{{ a.codice }}">{{ a.descrizione }}</option>{% endfor %}</datalist>
 
+<div class="card" id="colori">
+  <h2>Colori del sistema</h2>
+  {% if colori %}<table class="tab-cat"><thead><tr><th>Codice</th><th>Nome</th><th>Sovrapprezzo</th><th></th></tr></thead><tbody>
+  {% for co in colori %}<tr class="{{ 'muto' if not co.attivo }}"><td>{{ co.codice }}</td><td>{{ co.nome }}</td>
+    <td>{{ co.valore|num(2) }} {{ SOVRAPPREZZI.get(co.sovrapprezzo_tipo, '') }}</td>
+    <td><form method="post"><input type="hidden" name="id" value="{{ co.id }}"><input type="hidden" name="scheda" value="serie"><input type="hidden" name="ancora" value="colori">{% if co.attivo %}<button name="azione" value="colore_disattiva" class="link">disattiva</button>{% else %}<button name="azione" value="colore_riattiva" class="link">riattiva</button>{% endif %}</form></td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="muto">Nessun colore.</p>{% endif %}
+  <form class="riga" method="post" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
+    <input type="hidden" name="scheda" value="serie"><input type="hidden" name="ancora" value="colori">
+    <label>Codice<input name="codice" required style="width:100px" placeholder="RAL9010"></label>
+    <label>Nome<input name="nome" required placeholder="Bianco RAL 9010"></label>
+    <label>Sovrapprezzo<input name="valore" style="width:80px" placeholder="0"></label>
+    <label>in<select name="sovrapprezzo_tipo">{% for k, n in SOVRAPPREZZI.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+    <button name="azione" value="colore" class="secondario">Aggiungi</button>
+  </form>
+  <p class="muto" style="font-size:13px">Bicolore: media dei due sovrapprezzi più l'extra indicato nelle <a href="{{ url_for('strumenti', sezione='configuratore') }}">impostazioni del configuratore</a>.</p>
+</div>
+{% endif %}
+
+{# ------------------------------------------------------------------ kit #}
+{% if scheda == 'kit' %}
+<div class="card" id="kit">
+  <h2>Kit di ferramenta</h2>
+  {% for k, righe, imm in kit %}
+    <div style="border-top:1px solid var(--bordo);padding-top:8px;margin-top:8px">
+    <p style="margin:0 0 2px"><b>{{ k.nome }}</b> <span class="muto">{{ k.sistema or '' }} · {{ APERTURE.get(k.apertura, k.apertura) }}{% if k.ferramenta %} · {{ FERRAMENTE.get(k.ferramenta) }}{% endif %}
+      {% if k.h_min or k.h_max %} · anta alta {{ k.h_min|num(0) if k.h_min else '…' }}–{{ k.h_max|num(0) if k.h_max else '…' }} mm{% endif %}
+      {% if k.l_min or k.l_max %} · larga {{ k.l_min|num(0) if k.l_min else '…' }}–{{ k.l_max|num(0) if k.l_max else '…' }} mm{% endif %}{% if k.peso_max %} · fino a {{ k.peso_max|num(0) }} kg{% endif %}</span>
+      {% if not k.attivo %}<span class="etichetta">disattivato</span>{% endif %}
+      <form method="post" style="display:inline"><input type="hidden" name="id" value="{{ k.id }}"><input type="hidden" name="scheda" value="kit">{% if k.attivo %}<button name="azione" value="kit_disattiva" class="link">disattiva</button>{% else %}<button name="azione" value="kit_riattiva" class="link">riattiva</button>{% endif %}</form></p>
+    {% if imm %}<div class="miniature" style="margin:6px 0">{% for i in imm %}<a href="{{ url_for('catalogo_pdf', did=i.documento_id, p=i.pagina) }}"><img src="{{ url_for('catalogo_immagine', iid=i.id) }}" loading="lazy" alt="">{{ i.descrizione or ('pagina ' ~ i.pagina) }}</a>{% endfor %}</div>{% endif %}
+    <details><summary class="muto" style="font-size:13px">{{ righe|length }} pezzi{{ ' · ⚠ ' ~ (righe|selectattr('da_verificare')|list|length) ~ ' da verificare' if righe|selectattr('da_verificare')|list }}</summary>
+    <ul style="margin:4px 0 6px">{% for r in righe %}<li>{{ r.quantita|num(2) }} × {{ r.codice or '' }} {{ r.descrizione or r.articolo_descrizione or '' }}{% if r.misura %} <span class="muto">(taglio {{ r.misura }})</span>{% endif %}{% if r.da_verificare %} ⚠{% endif %}</li>{% endfor %}</ul></details>
+    </div>
+  {% else %}<p class="muto">Nessun kit: arrivano con la conversione del catalogo della ferramenta.</p>{% endfor %}
+</div>
+{% endif %}
+
+{# ------------------------------------------------------------------ vetri #}
+{% if scheda == 'vetri' %}
 <div class="card" id="vetri">
   <h2>Vetri</h2>
   {% if vetri %}<table class="tab-cat"><thead><tr><th>Codice</th><th>Composizione</th><th class="n">Spessore</th><th class="n">Ug</th><th class="n">Rw</th><th class="n">kg/m²</th><th class="n">Ψ</th><th class="n">Minimo m²</th><th></th></tr></thead><tbody>
@@ -90,10 +155,10 @@
     <td class="n">{{ v.spessore_mm|num(1) if v.spessore_mm else '–' }}</td><td class="n">{{ v.ug|num(2) if v.ug is not none else '–' }}</td>
     <td class="n">{{ v.rw|num(0) if v.rw is not none else '–' }}</td><td class="n">{{ v.kg_m2|num(1) if v.kg_m2 is not none else '–' }}</td>
     <td class="n">{{ v.psi|num(3) if v.psi is not none else '–' }}</td><td class="n">{{ v.minimo_m2|num(2) }}</td>
-    <td><form method="post"><input type="hidden" name="id" value="{{ v.id }}"><input type="hidden" name="ancora" value="vetri">{% if v.attivo %}<button name="azione" value="vetro_disattiva" class="link">disattiva</button>{% else %}<button name="azione" value="vetro_riattiva" class="link">riattiva</button>{% endif %}</form></td></tr>{% endfor %}
+    <td><form method="post"><input type="hidden" name="id" value="{{ v.id }}"><input type="hidden" name="scheda" value="vetri">{% if v.attivo %}<button name="azione" value="vetro_disattiva" class="link">disattiva</button>{% else %}<button name="azione" value="vetro_riattiva" class="link">riattiva</button>{% endif %}</form></td></tr>{% endfor %}
   </tbody></table>{% else %}<p class="muto">Nessun vetro in questo catalogo.</p>{% endif %}
   <form class="riga" method="post" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
-    <input type="hidden" name="ancora" value="vetri">
+    <input type="hidden" name="scheda" value="vetri">
     <label>Codice<input name="codice" required style="width:120px"></label>
     <label>Composizione<input name="composizione" placeholder="es. 33.1/16/4 BE Argon"></label>
     <label>Spessore mm<input name="spessore_mm" style="width:70px"></label>
@@ -104,46 +169,122 @@
   </form>
   <p class="muto" style="font-size:13px">Lo stesso codice aggiorna la scheda. Il prezzo del vetro (€/m²) si inserisce nell'articolo o arriva dalle fatture del vetraio.</p>
 </div>
+{% endif %}
 
-<div class="card" id="colori">
-  <h2>Colori</h2>
-  {% if colori %}<table class="tab-cat"><thead><tr><th>Codice</th><th>Nome</th><th>Sovrapprezzo</th><th></th></tr></thead><tbody>
-  {% for co in colori %}<tr class="{{ 'muto' if not co.attivo }}"><td>{{ co.codice }}</td><td>{{ co.nome }}</td>
-    <td>{{ co.valore|num(2) }} {{ SOVRAPPREZZI.get(co.sovrapprezzo_tipo, '') }}</td>
-    <td><form method="post"><input type="hidden" name="id" value="{{ co.id }}"><input type="hidden" name="ancora" value="colori">{% if co.attivo %}<button name="azione" value="colore_disattiva" class="link">disattiva</button>{% else %}<button name="azione" value="colore_riattiva" class="link">riattiva</button>{% endif %}</form></td></tr>{% endfor %}
-  </tbody></table>{% else %}<p class="muto">Nessun colore.</p>{% endif %}
-  <form class="riga" method="post" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
-    <input type="hidden" name="ancora" value="colori">
-    <label>Codice<input name="codice" required style="width:100px" placeholder="RAL9010"></label>
-    <label>Nome<input name="nome" required placeholder="Bianco RAL 9010"></label>
-    <label>Sovrapprezzo<input name="valore" style="width:80px" placeholder="0"></label>
-    <label>in<select name="sovrapprezzo_tipo">{% for k, n in SOVRAPPREZZI.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
-    <button name="azione" value="colore" class="secondario">Aggiungi</button>
+{# ------------------------------------------------------------------ articoli #}
+{% if scheda == 'articoli' %}
+<div class="card">
+  <h2>Articoli usati dal catalogo <span class="muto" style="font-weight:400;font-size:14px">({{ usati|length }}: distinte, fermavetri, kit, vetri)</span></h2>
+  {% set senza = usati|rejectattr('prezzo')|list %}
+  {% if senza %}<p class="msg avviso">{{ senza|length }} senza prezzo: nel preventivo il loro costo manca finché non arriva una fattura o un listino.</p>{% endif %}
+  {% if usati %}<details {{ 'open' if usati|length <= 30 }}><summary class="muto">Mostra l'elenco</summary>
+  <table class="tab-cat" style="margin-top:6px"><thead><tr><th>Codice</th><th>Descrizione</th><th>Tipo</th><th class="n">Ultimo prezzo</th></tr></thead><tbody>
+  {% for a in usati %}<tr><td><a href="{{ url_for('articolo', aid=a.id) }}">{{ a.codice }}</a></td><td>{{ a.descrizione or '' }}</td><td>{{ a.famiglia }}</td>
+    <td class="n">{% if a.prezzo is not none %}{{ a.prezzo|euro }}/{{ a.um_prezzo }} <span class="muto">dal {{ a.prezzo_dal|data }}</span>{% else %}<span class="neg">⚠ manca</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></details>{% else %}<p class="muto">Nessuno: il catalogo non ha ancora distinte o kit.</p>{% endif %}
+</div>
+
+<div class="card" id="codici">
+  <h2>Codici trovati nel PDF</h2>
+  {% if not documenti %}<p class="muto">Allega il PDF del catalogo (scheda PDF del catalogo) per trovare i codici articolo.</p>
+  {% else %}
+  {% if codici.noti %}<details><summary><b>{{ codici.noti|length }}</b> già in Articoli</summary>
+    <p style="font-size:13px">{% for x in codici.noti %}<a href="{{ url_for('articolo', aid=x.articolo.id) }}">{{ x.codice }}</a>{{ ', ' if not loop.last }}{% endfor %}</p></details>{% endif %}
+  {% if codici.nuovi %}
+  <p style="margin-top:10px"><b>{{ codici.nuovi|length }}</b> codici non ancora in Articoli. Spunta quelli che usi, correggi la descrizione proposta (presa dal titolo della sezione e dalla riga del PDF) e aggiungili: i prezzi arrivano poi da fatture o listini{% if forn_cat %} di {{ forn_cat[0].nome }}{% endif %}.</p>
+  <form method="post">
+    <input type="hidden" name="scheda" value="articoli"><input type="hidden" name="ancora" value="codici">
+    <div class="riga" style="margin-bottom:8px">
+      <label style="flex:1">Filtra<input id="filtro-codici" placeholder="codice o parola della descrizione"></label>
+      <button type="button" class="secondario" id="spunta-visibili">Spunta quelli visibili</button>
+      <button type="button" class="secondario" id="togli-spunte">Togli le spunte</button>
+      <label>Aggiungili come<select name="famiglia">{% for k, n in FAMIGLIE.items() %}<option value="{{ k }}" {{ 'selected' if (k == 'profilo' and cat.tipo == 'sistema') or (k == 'accessorio' and cat.tipo != 'sistema') }}>{{ n }}</option>{% endfor %}</select></label>
+      <button name="azione" value="codici">Aggiungi gli spuntati ad Articoli (<span id="n-spuntati">0</span>)</button>
+    </div>
+    <table class="tab-cat" id="tab-codici"><thead><tr><th></th><th>Codice</th><th>Descrizione proposta</th><th>Pagine</th></tr></thead><tbody>
+    {% for x in codici.nuovi %}<tr><td><input type="checkbox" name="codice" value="{{ x.codice }}" style="width:auto"></td><td><b>{{ x.codice }}</b></td>
+      <td><input name="descr_{{ x.codice }}" value="{{ x.descrizione }}" style="width:100%;min-width:320px" disabled></td>
+      <td style="white-space:nowrap">{% for n in x.pagine %}<a href="{{ url_for('catalogo_pdf', did=x.documento_id, p=n) }}" target="_blank">{{ n }}</a>{{ ' ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}
+    </tbody></table>
   </form>
-  <p class="muto" style="font-size:13px">Bicolore: media dei due sovrapprezzi più l'extra indicato nelle <a href="{{ url_for('strumenti', sezione='configuratore') }}">impostazioni del configuratore</a>.</p>
+  <script>
+  (function(){
+    var tab = document.getElementById('tab-codici'), filtro = document.getElementById('filtro-codici'), n = document.getElementById('n-spuntati');
+    var righe = Array.prototype.slice.call(tab.tBodies[0].rows);
+    function conta(){ n.textContent = tab.querySelectorAll('input[name=codice]:checked').length; }
+    function abilita(r){ var cb = r.cells[0].firstChild; r.cells[2].firstChild.disabled = !cb.checked; }
+    tab.addEventListener('change', function(e){ if (e.target.name === 'codice') { abilita(e.target.closest('tr')); conta(); } });
+    filtro.addEventListener('input', function(){
+      var q = filtro.value.trim().toLowerCase();
+      righe.forEach(function(r){ var t = (r.cells[1].textContent + ' ' + r.cells[2].firstChild.value).toLowerCase(); r.classList.toggle('nascosto', q && t.indexOf(q) < 0); });
+    });
+    document.getElementById('spunta-visibili').addEventListener('click', function(){ righe.forEach(function(r){ if (!r.classList.contains('nascosto')) { r.cells[0].firstChild.checked = true; abilita(r); } }); conta(); });
+    document.getElementById('togli-spunte').addEventListener('click', function(){ righe.forEach(function(r){ r.cells[0].firstChild.checked = false; abilita(r); }); conta(); });
+  })();
+  </script>
+  {% elif codici.noti %}<p class="pos" style="margin-top:8px">Tutti i codici del PDF sono già in Articoli.</p>
+  {% else %}<p class="muto">Nel PDF non ho trovato codici articolo.</p>{% endif %}
+  {% endif %}
 </div>
+{% endif %}
 
-<div class="card" id="kit">
-  <h2>Kit di ferramenta</h2>
-  {% for k, righe in kit %}
-    <p style="margin:8px 0 2px"><b>{{ k.nome }}</b> <span class="muto">{{ APERTURE.get(k.apertura, k.apertura) }}{% if k.ferramenta %} · {{ FERRAMENTE.get(k.ferramenta) }}{% endif %}
-      {% if k.h_min or k.h_max %} · anta alta {{ k.h_min|num(0) if k.h_min else '…' }}–{{ k.h_max|num(0) if k.h_max else '…' }} mm{% endif %}
-      {% if k.l_min or k.l_max %} · larga {{ k.l_min|num(0) if k.l_min else '…' }}–{{ k.l_max|num(0) if k.l_max else '…' }} mm{% endif %}</span>
-      {% if not k.attivo %}<span class="etichetta">disattivato</span>{% endif %}</p>
-    <ul style="margin:0 0 6px">{% for r in righe %}<li>{{ r.quantita|num(2) }} × {{ r.codice or '' }} {{ r.descrizione or r.articolo_descrizione or '' }}</li>{% endfor %}</ul>
-  {% else %}<p class="muto">Nessun kit. I kit (es. anta-ribalta per altezza dell'anta) si caricano dal foglio Kit del modello Excel.</p>{% endfor %}
+{# ------------------------------------------------------------------ fornitori #}
+{% if scheda == 'fornitori' %}
+<div class="card">
+  <h2>Chi vende questo catalogo</h2>
+  {% if forn_cat %}<table class="tab-cat" style="max-width:640px"><tbody>
+  {% for fo in forn_cat %}<tr><td><a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}"><b>{{ fo.nome }}</b></a>{% if not fo.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td>
+    <td><form method="post"><input type="hidden" name="fornitore_id" value="{{ fo.id }}"><input type="hidden" name="scheda" value="fornitori"><button name="azione" value="fornitore_scollega" class="link neg" data-conferma="Scollegare {{ fo.nome }} dal catalogo? I suoi prezzi restano negli articoli.">scollega</button></form></td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="muto">Nessun fornitore collegato.</p>{% endif %}
+  <form class="riga" method="post" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
+    <input type="hidden" name="scheda" value="fornitori">
+    <label>Aggiungi un fornitore<input name="fornitore_nome" list="elenco-fornitori" placeholder="scegli o scrivi il nome" required></label>
+    <datalist id="elenco-fornitori">{% for fo in fornitori %}<option value="{{ fo.nome }}">{% endfor %}</datalist>
+    <button name="azione" value="fornitore_collega" class="secondario">Collega</button>
+  </form>
+  <p class="muto" style="font-size:13px">Ogni fornitore ha i suoi prezzi sugli stessi articoli: nel preventivo vale il prezzo più recente (o quello del fornitore preferito dell'articolo).</p>
 </div>
+{% if serie %}
+<div class="card">
+  <h2>Prezzo dell'alluminio al kg</h2>
+  <form class="riga" method="post">
+    <input type="hidden" name="scheda" value="fornitori">
+    <label>Serie<select name="serie_id">{% for x in serie %}<option value="{{ x.s.id }}">{{ x.s.nome }}</option>{% endfor %}</select></label>
+    <label>Fornitore<select name="fornitore_id">{% for fo in forn_cat %}<option value="{{ fo.id }}">{{ fo.nome }}</option>{% else %}<option value="">–</option>{% endfor %}</select></label>
+    <label>€/kg<input name="prezzo_kg" inputmode="decimal" required style="width:90px"></label>
+    <label>Valido dal<input type="date" name="valido_dal"></label>
+    <button name="azione" value="prezzo_kg" class="secondario">Registra il prezzo</button>
+  </form>
+  <p class="muto" style="font-size:13px;margin-bottom:0">Vale per tutti i profili della serie, come listino: se c'è un prezzo da fattura più recente, vince quello.</p>
+</div>
+{% endif %}
+{% endif %}
 
+{# ------------------------------------------------------------------ dati #}
+{% if scheda == 'dati' %}
 <div class="card">
   <h2>Dati del catalogo</h2>
   <form class="riga" method="post">
+    <input type="hidden" name="scheda" value="dati">
     <label>Nome<input name="nome" value="{{ cat.nome }}" required></label>
-    <label>Fornitore<select name="fornitore_id"><option value="">–</option>{% for fo in fornitori %}<option value="{{ fo.id }}" {{ 'selected' if fo.id == cat.fornitore_id }}>{{ fo.nome }}</option>{% endfor %}</select></label>
+    <label>Produttore<input name="marca" value="{{ cat.marca or '' }}" placeholder="es. Roto Frank"></label>
     <label>Tipo<select name="tipo">{% for k, n in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if k == cat.tipo }}>{{ n }}</option>{% endfor %}</select></label>
     <label>Anno<input name="anno" value="{{ cat.anno or '' }}" style="width:80px"></label>
-    <label>Versione<input name="versione" value="{{ cat.versione or '' }}" style="width:100px"></label>
+    <label>Edizione<input name="versione" value="{{ cat.versione or '' }}" style="width:170px"></label>
     <label style="flex:1;min-width:240px">Note<input name="note" value="{{ cat.note or '' }}"></label>
     <button name="azione" value="dati" class="secondario">Salva</button>
   </form>
+  <p class="muto" style="font-size:13px">{% if cat.file_nome %}Dati caricati da {{ cat.file_nome }}. {% endif %}I fornitori si gestiscono nella scheda Fornitori e prezzi.</p>
 </div>
+<div class="card">
+  <h2>Excel e stato</h2>
+  <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <input type="hidden" name="scheda" value="dati">
+    <a class="bottone secondario" href="{{ url_for('catalogo_excel', cid=cat.id) }}">Scarica in Excel</a>
+    {% if cat.attivo %}<button name="azione" value="disattiva" class="secondario" data-conferma="Disattivare il catalogo? Non si userà nei preventivi nuovi; quelli fatti restano com'erano.">Disattiva il catalogo</button>
+    {% else %}<button name="azione" value="riattiva">Riattiva il catalogo</button>{% endif %}
+  </form>
+  <p class="muto" style="font-size:13px;margin-bottom:0">L'Excel contiene serie, distinte, kit, vetri e colori: si può correggere e ricaricare da "Aggiungi un catalogo".</p>
+</div>
+{% endif %}
 {% endblock %}

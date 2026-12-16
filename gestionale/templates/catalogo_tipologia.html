@@ -5,10 +5,11 @@
   .dist input.f { width:92px; font-family:ui-monospace, Consolas, monospace; } .dist input.c { width:96px; } .dist input.d { min-width:170px; }
   .dist tr.ver td { background:#fff8e1; } .dist tr.nuova td { background:#f4f8fd; }
 </style>
-<p><a href="{{ url_for('catalogo', cid=se.catalogo_id) }}#serie-{{ se.id }}">← {{ se.catalogo }} · serie {{ se.nome }}</a></p>
+<p><a href="{{ url_for('catalogo', cid=se.catalogo_id, scheda='serie') }}#serie-{{ se.id }}">← {{ se.catalogo }} · serie {{ se.nome }}</a></p>
 <h1 style="margin-bottom:4px">{{ sc.nome }} {% if sc.verificato %}<span class="etichetta" style="background:#e5f5ea;color:#1e6b35">✓ confermata</span>{% endif %}{% if not sc.attivo %} <span class="etichetta">disattivata</span>{% endif %}</h1>
 <p class="muto" style="margin-top:0">{{ sc.n_ante }} ant{{ 'a' if sc.n_ante == 1 else 'e' }} · apertura {{ sc.apertura }}{% if sc.ferramenta %} · {{ FERRAMENTE.get(sc.ferramenta) }}{% endif %}{% if sc.pagina %} · catalogo pagine {{ sc.pagina }}{% endif %}</p>
 {% if sc.note %}<p class="msg avviso">{{ sc.note }}</p>{% endif %}
+{% if immagini %}<div class="card"><h2 style="margin-bottom:8px">Dal PDF del catalogo</h2><div class="miniature">{% for i in immagini %}<a href="{{ url_for('catalogo_pdf', did=i.documento_id, p=i.pagina) }}"><img src="{{ url_for('catalogo_immagine', iid=i.id) }}" loading="lazy" alt="">{{ i.descrizione or ('pagina ' ~ i.pagina) }}{% if i.serie_id %} <span class="muto">(serie)</span>{% endif %}</a>{% endfor %}</div></div>{% endif %}
 {% if errori %}<div class="msg avviso">Da sistemare: <ul style="margin:4px 0 0">{% for e in errori %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
 
 <div class="card">

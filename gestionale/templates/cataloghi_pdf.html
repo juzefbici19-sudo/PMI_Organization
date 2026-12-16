@@ -1,0 +1,69 @@
+{% extends "base.html" %}{% block titolo %}PDF del catalogo{% endblock %}
+{% block corpo %}
+{% set info = esame.info %}
+<p><a href="{{ ritorno }}">← Indietro</a></p>
+<h1>PDF caricato: {{ file_nome }}</h1>
+<p class="muto" style="margin-top:-6px"><b>Non è ancora stato salvato niente.</b> Guarda cosa ho letto e decidi se proseguire.</p>
+
+{% if info %}
+<div class="msg avviso">Riconosciuto: <b>{{ info.nome }}</b>{% if info.marca %} di {{ info.marca }}{% endif %}{% if info.edizione %}, edizione <b>{{ info.edizione }}</b>{% endif %}. Questa edizione non è ancora convertita: distinte, kit e regole di taglio li legge solo un lettore aggiornato. Intanto il PDF si può allegare con pagine, codici e immagini.</div>
+{% else %}
+<div class="msg avviso">Formato non riconosciuto: nessun lettore conosce ancora questo catalogo. Ho comunque letto testo, pagine e codici articolo.</div>
+{% endif %}
+{% if esame.gia_allegato %}<p class="msg avviso">Questo stesso PDF è già allegato a {% for g in esame.gia_allegato %}<a href="{{ url_for('catalogo', cid=g.catalogo_id, scheda='documento') }}">{{ g.nome }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+
+<div class="card">
+  <h2>Cosa sono riuscito a leggere</h2>
+  <table style="max-width:640px"><tbody>
+    <tr><td>Pagine</td><td class="n">{{ esame.pagine }}</td><td class="muto">si sfogliano dal programma; pagine e riquadri si collegano a serie, tipologie, kit e articoli</td></tr>
+    <tr><td>Codici articolo</td><td class="n">{{ esame.codici_noti + esame.codici_nuovi }}</td><td class="muto">{{ esame.codici_noti }} già in Articoli, {{ esame.codici_nuovi }} nuovi</td></tr>
+  </tbody></table>
+  {% if esame.esempi %}
+  <h3 style="margin-top:14px">Esempi di codici nuovi <span class="muto" style="font-weight:400;font-size:13px">(la descrizione è una proposta presa dal testo della pagina)</span></h3>
+  <table><thead><tr><th>Codice</th><th>Descrizione proposta</th><th class="n">Pagina</th></tr></thead><tbody>
+  {% for x in esame.esempi %}<tr><td>{{ x.codice }}</td><td>{{ x.descrizione or '–' }}</td><td class="n">{{ x.pagina }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+  {% if esame.spariti %}
+  <p class="msg avviso" style="margin-top:12px">Rispetto a <b>{{ esame.candidati[0].nome }} {{ esame.candidati[0].versione or '' }}</b> che hai già: {{ esame.spariti|length }} codici usati in quel catalogo non sono in questo PDF ({{ esame.spariti[:15]|join(', ') }}{{ '…' if esame.spariti|length > 15 }}). Possono essere articoli tolti o rinominati nell'edizione nuova.</p>
+  {% endif %}
+</div>
+
+<div class="due">
+<div class="card" style="border-color:#1f4e79">
+  <h2>Prosegui con queste informazioni</h2>
+  <form method="post" action="{{ url_for('cataloghi') }}">
+    <input type="hidden" name="impronta" value="{{ esame.impronta }}"><input type="hidden" name="file_nome" value="{{ file_nome }}">
+    <input type="hidden" name="fornitore_id" value="{{ f.fornitore_id or '' }}"><input type="hidden" name="fornitore_nome" value="{{ f.fornitore_nome or '' }}">
+    <input type="hidden" name="ritorno" value="{{ ritorno }}">
+    <label>Allega il PDF a<select name="catalogo_id" id="dove">
+      <option value="">un catalogo nuovo</option>
+      {% for k in cataloghi %}<option value="{{ k.id }}" {{ 'selected' if esame.candidati and k.id == esame.candidati[0].id }}>{{ k.nome }} {{ k.versione or '' }}{% if k.marca %} · {{ k.marca }}{% endif %}</option>{% endfor %}
+    </select></label>
+    <div class="riga" id="nuovo-cat" style="margin-top:8px">
+      <label>Nome<input name="nome" value="{{ info.nome if info else '' }}" placeholder="es. PE75TT HI"></label>
+      <label>Produttore<input name="marca" value="{{ info.marca if info and info.marca else '' }}" placeholder="es. PR Building System"></label>
+      <label>Tipo<select name="tipo">{% for k, n in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if info and k == info.tipo }}>{{ n }}</option>{% endfor %}</select></label>
+      <label>Anno<input name="anno" value="{{ info.anno if info and info.anno else '' }}" inputmode="numeric" style="width:80px"></label>
+      <label>Edizione<input name="versione" value="{{ info.edizione if info and info.edizione else '' }}" style="width:170px"></label>
+    </div>
+    <button name="azione" value="allega" style="margin-top:10px">Prosegui: allega il PDF</button>
+  </form>
+  <p class="muto" style="font-size:13px;margin-bottom:0">Dopo ti porto alla scheda Articoli del catalogo: lì spunti i codici da aggiungere e correggi le descrizioni. Nient'altro si salva da solo.</p>
+</div>
+<div class="card">
+  <h2>Fermati e giralo a Claude</h2>
+  <p>Non salvo niente. Manda il PDF a Claude nella chat del progetto: prepara il lettore per questo formato (che servirà anche per le edizioni dopo) e poi lo ricarichi da qui.</p>
+  <form method="post" action="{{ url_for('cataloghi') }}">
+    <input type="hidden" name="impronta" value="{{ esame.impronta }}"><input type="hidden" name="ritorno" value="{{ ritorno }}">
+    <button name="azione" value="fermati" class="secondario">Fermati qui</button>
+  </form>
+</div>
+</div>
+<script>
+(function(){
+  var dove = document.getElementById('dove'), box = document.getElementById('nuovo-cat');
+  function agg(){ var nuovo = !dove.value; box.classList.toggle('nascosto', !nuovo); box.querySelector('[name=nome]').required = nuovo; }
+  dove.addEventListener('change', agg); agg();
+})();
+</script>
+{% endblock %}

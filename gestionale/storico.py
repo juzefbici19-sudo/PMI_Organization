@@ -36,6 +36,7 @@ TABELLE = {
     "aliquote_iva": ("Aliquota IVA", ["pct", "descrizione"]),
     "posizioni": ("Serramento del preventivo", ["nome", "larghezza_mm", "altezza_mm"]),
     "cataloghi": ("Catalogo", ["nome", "versione"]),
+    "cataloghi_fornitori": ("Fornitore del catalogo", ["catalogo_id", "fornitore_id"]),
     "serie": ("Serie del catalogo", ["nome"]),
     "schemi": ("Tipologia del catalogo", ["nome"]),
     "righe_schema": ("Riga di distinta del catalogo", ["descrizione", "misura"]),
@@ -45,6 +46,8 @@ TABELLE = {
     "righe_kit": ("Riga di kit", ["descrizione", "quantita"]),
     "colori": ("Colore", ["nome"]),
     "tipologie": ("Tipologia salvata", ["nome"]),
+    "documenti_catalogo": ("PDF del catalogo", ["nome_file", "pagine"]),
+    "immagini_catalogo": ("Immagine dal PDF del catalogo", ["pagina", "descrizione"]),
     "spezzoni": ("Spezzone di profilo", ["articolo_id", "lunghezza_mm"]),
 }
 # colonne calcolate che non si tengono nello storico (grandi e ricavabili)

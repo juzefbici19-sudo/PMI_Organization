@@ -29,7 +29,9 @@ FIGLIE = {
     "righe_distinta": ("distinte", "distinta_id"), "commesse_stati": ("commesse", "commessa_id"),
     "ubicazioni": ("magazzini", "magazzino_id"), "posizioni": ("preventivi", "preventivo_id"),
     "righe_schema": ("schemi", "schema_id"), "righe_kit": ("kit", "kit_id"),
-    "serie_varianti": ("serie", "serie_id"),
+    "serie_varianti": ("serie", "serie_id"), "cataloghi_fornitori": ("cataloghi", "catalogo_id"),
+    "documenti_catalogo": ("cataloghi", "catalogo_id"), "pagine_catalogo": ("documenti_catalogo", "documento_id"),
+    "immagini_catalogo": ("documenti_catalogo", "documento_id"),
 }
 # tabelle tecniche: si tengono solo se servono a una riga tenuta
 TECNICHE = {"caricamenti"}

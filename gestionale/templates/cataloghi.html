@@ -1,62 +1,27 @@
 {% extends "base.html" %}{% block titolo %}Cataloghi{% endblock %}
 {% block corpo %}
-<h1>Cataloghi dei fornitori</h1>
-<p class="muto" style="margin-top:-6px">Ogni fornitore può avere più cataloghi (sistemi di profili, ferramenta, vetri). Dal catalogo vengono le distinte di taglio del configuratore; gli articoli sono quelli di <a href="{{ url_for('articoli') }}">Articoli e prezzi</a>, collegati per codice e senza doppioni. Un catalogo non si cancella: si disattiva, e i preventivi già fatti restano com'erano.</p>
+<h1>Cataloghi</h1>
+<p class="muto" style="margin-top:-6px">Il catalogo è del produttore (es. PR Building System, Giesse, Roto); i fornitori sono chi te lo vende, ognuno con i suoi prezzi. Un catalogo può avere più fornitori e un fornitore più cataloghi. Gli articoli sono quelli di <a href="{{ url_for('articoli') }}">Articoli e prezzi</a>, collegati per codice e senza doppioni. Un catalogo non si cancella: si disattiva, e i preventivi già fatti restano com'erano.</p>
+
+{% include "_catalogo_aggiungi.html" %}
 
 <div class="card">
   <form class="riga" method="get" style="margin-bottom:10px">
+    <h2 style="margin:0 12px 0 0">Cataloghi caricati</h2>
     <label>Fornitore<select name="fornitore" onchange="this.form.submit()"><option value="">tutti</option>
       {% for fo in fornitori %}<option value="{{ fo.id }}" {{ 'selected' if fo.id == fornitore_sel }}>{{ fo.nome }}</option>{% endfor %}</select></label>
   </form>
   {% if cataloghi %}
-  <table><thead><tr><th>Catalogo</th><th>Fornitore</th><th>Tipo</th><th>Anno</th><th class="n">Serie</th><th class="n">Tipologie</th><th>Da verificare</th><th></th></tr></thead><tbody>
+  <table><thead><tr><th>Catalogo</th><th>Produttore</th><th>Fornitori</th><th>Tipo</th><th class="n">Contenuto</th><th>Da verificare</th></tr></thead><tbody>
   {% for r in cataloghi %}<tr class="{{ 'muto' if not r.attivo }}">
-    <td><a href="{{ url_for('catalogo', cid=r.id) }}"><b>{{ r.nome }}</b></a>{% if r.versione and r.versione != (r.anno|string) %} <span class="muto">{{ r.versione }}</span>{% endif %}{% if not r.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td>
-    <td>{% if r.fornitore_id %}<a href="{{ url_for('fornitore', fid=r.fornitore_id) }}">{{ r.fornitore }}</a>{% else %}<span class="muto">–</span>{% endif %}</td>
-    <td>{{ TIPI.get(r.tipo, r.tipo) }}</td><td>{{ r.anno or '' }}</td>
-    <td class="n">{{ r.n_serie }}</td><td class="n">{{ r.n_schemi }}</td>
-    <td>{% if r.da_verificare %}<span class="etichetta" style="background:#fff4d6;color:#8a6100">⚠ {{ r.da_verificare }} righe</span>{% else %}<span class="pos">✓</span>{% endif %}</td>
-    <td><a href="{{ url_for('catalogo_excel', cid=r.id) }}">Excel</a></td>
+    <td><a href="{{ url_for('catalogo', cid=r.id) }}"><b>{{ r.nome }}</b></a> <span class="muto">{{ r.versione or r.anno or '' }}</span>{% if not r.attivo %} <span class="etichetta">disattivato</span>{% endif %}</td>
+    <td>{{ r.marca or '–' }}</td>
+    <td>{% for fo in r.fornitori %}<a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}">{{ fo.nome }}</a>{{ ', ' if not loop.last }}{% else %}<span class="muto">nessuno</span>{% endfor %}</td>
+    <td>{{ TIPI.get(r.tipo, r.tipo) }}</td>
+    <td class="n">{% set parti = [] %}{% if r.n_schemi %}{% set _ = parti.append(r.n_schemi ~ ' tipologie') %}{% endif %}{% if r.n_kit %}{% set _ = parti.append(r.n_kit ~ ' kit') %}{% endif %}{% if r.n_pdf %}{% set _ = parti.append(r.n_pdf ~ ' PDF') %}{% endif %}{{ parti|join(' · ') or '–' }}</td>
+    <td>{% if r.da_verificare %}<span class="etichetta" style="background:#fff4d6;color:#8a6100">⚠ {{ r.da_verificare }} righe</span>{% elif r.n_schemi or r.n_kit %}<span class="pos">✓</span>{% endif %}</td>
   </tr>{% endfor %}
   </tbody></table>
-  {% else %}<p class="muto">Nessun catalogo{{ ' per questo fornitore' if fornitore_sel }}. Caricane uno qui sotto.</p>{% endif %}
-</div>
-
-<datalist id="elenco-fornitori">{% for fo in fornitori %}<option value="{{ fo.nome }}">{% endfor %}</datalist>
-{% if inclusi %}
-<div class="card">
-  <h2>Cataloghi già preparati</h2>
-  <p class="muto">Letti dai PDF dei fornitori e trascritti nel programma. Le righe dubbie sono segnate con ⚠: controllale sul catalogo prima di usarle.</p>
-  {% for x in inclusi %}
-  <form class="riga" method="post" style="border-top:1px solid var(--bordo);padding-top:10px;margin-top:10px">
-    <input type="hidden" name="file" value="{{ x.file }}">
-    <div style="flex:2;min-width:240px"><b>{{ x.nome }}</b> <span class="muto">{{ x.anno or '' }}</span><div class="muto" style="font-size:13px">{{ x.note or '' }}</div></div>
-    <label>Fornitore<input name="fornitore_nome" list="elenco-fornitori" placeholder="es. PR Building System" required></label>
-    <button name="azione" value="incluso">Carica</button>
-  </form>
-  {% endfor %}
-</div>
-{% endif %}
-
-<div class="card">
-  <h2>Carica un catalogo dal modello Excel</h2>
-  <p class="muto">Scarica il <a href="{{ url_for('cataloghi_modello') }}">modello vuoto</a> (o l'Excel di un catalogo esistente), compilalo e ricaricalo: prima vedi l'anteprima, poi confermi. Se il catalogo c'è già (stesso nome, versione e fornitore) viene aggiornato.</p>
-  <form class="riga" method="post" enctype="multipart/form-data">
-    <label>File Excel<input type="file" name="file" accept=".xlsx" required></label>
-    <label>Fornitore<input name="fornitore_nome" list="elenco-fornitori" required></label>
-    <button name="azione" value="anteprima">Vedi anteprima</button>
-  </form>
-</div>
-
-<div class="card">
-  <h2>Nuovo catalogo vuoto</h2>
-  <form class="riga" method="post">
-    <label>Nome<input name="nome" required placeholder="es. Giesse ferramenta"></label>
-    <label>Fornitore<input name="fornitore_nome" list="elenco-fornitori"></label>
-    <label>Tipo<select name="tipo">{% for k, n in TIPI.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
-    <label>Anno<input name="anno" inputmode="numeric" style="width:80px"></label>
-    <label>Versione<input name="versione" style="width:100px"></label>
-    <button name="azione" value="nuovo" class="secondario">Crea</button>
-  </form>
+  {% else %}<p class="muto">Nessun catalogo{{ ' per questo fornitore' if fornitore_sel }}. Aggiungilo qui sopra.</p>{% endif %}
 </div>
 {% endblock %}

@@ -1,0 +1,28 @@
+{# Unico punto per aggiungere un catalogo: PDF del fornitore, modello Excel o catalogo già convertito.
+   Variabili: fornitori, inclusi, fornitore_fisso (nella scheda del fornitore), ritorno. #}
+<div class="card" id="aggiungi-catalogo">
+  <h2>Aggiungi un catalogo</h2>
+  <form method="post" action="{{ url_for('cataloghi') }}" enctype="multipart/form-data">
+    <input type="hidden" name="azione" value="aggiungi">
+    <input type="hidden" name="ritorno" value="{{ ritorno or request.full_path }}">
+    <div class="riga">
+      {% if fornitore_fisso %}<input type="hidden" name="fornitore_id" value="{{ fornitore_fisso.id }}">
+      {% else %}<label>Fornitore <span class="muto">(chi te lo vende)</span><input name="fornitore_nome" list="elenco-fornitori-cat" placeholder="es. Cerbone S.p.A." required></label>
+      <datalist id="elenco-fornitori-cat">{% for fo in fornitori %}<option value="{{ fo.nome }}">{% endfor %}</datalist>{% endif %}
+      <label style="flex:1;min-width:260px">File del catalogo (PDF o Excel)<input type="file" name="file" accept=".pdf,.xlsx" id="file-catalogo"></label>
+      {% if inclusi %}<label>oppure uno già convertito<select name="incluso" id="incluso-catalogo"><option value="">–</option>{% for x in inclusi %}<option value="{{ x.file }}">{{ x.nome }} {{ x.versione or x.anno or '' }}</option>{% endfor %}</select></label>{% endif %}
+      <button>Avanti</button>
+    </div>
+  </form>
+  <p class="muto" style="font-size:13px;margin:8px 0 0"><b>PDF</b>: il programma prova a riconoscerlo e ti mostra cosa ha trovato (dati del catalogo, codici, pagine); non salva niente finché non confermi. Se il formato è nuovo puoi proseguire con quello che ha letto o fermarti e mandare il PDF a Claude per il lettore.
+    <b>Excel</b>: il <a href="{{ url_for('cataloghi_modello') }}">modello</a> compilato, o l'Excel di un catalogo esportato da qui.
+    {% if inclusi %}<b>Già convertiti</b>: cataloghi che Claude ha trascritto dai PDF e che non hai ancora caricato.{% endif %}</p>
+</div>
+<script>
+(function(){
+  var f = document.getElementById('file-catalogo'), s = document.getElementById('incluso-catalogo');
+  if (!f || !s) return;
+  f.addEventListener('change', function(){ if (f.value) s.value = ''; });
+  s.addEventListener('change', function(){ if (s.value) f.value = ''; });
+})();
+</script>

@@ -86,7 +86,8 @@ def test_catalogo_pe75_si_carica_senza_doppioni(tmp_path):
     c, fid = _db(tmp_path)
     cats = ct.elenco(c)
     pe = next(x for x in cats if x["nome"] == "PE75TT HI")
-    assert pe["fornitore"] == "PR Building" and pe["n_schemi"] == 5 and pe["da_verificare"] > 0
+    assert [f["nome"] for f in pe["fornitori"]] == ["PR Building"] and pe["marca"] == "PR Building System"
+    assert pe["n_schemi"] == 5 and pe["da_verificare"] > 0
     n_art = c.execute("SELECT COUNT(*) FROM articoli").fetchone()[0]
     # ricaricare lo stesso catalogo aggiorna, non duplica
     esito = ct.importa_dati(c, json.loads(PE75.read_text(encoding="utf-8")), fornitore_id=fid)

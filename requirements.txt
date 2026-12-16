@@ -1,4 +1,6 @@
 pdfplumber>=0.11
+pypdfium2>=4.20      # cataloghi PDF: testo e immagini delle pagine (arriva gia' con pdfplumber)
+pillow>=10           # ritagli delle pagine dei cataloghi (arriva gia' con pdfplumber)
 openpyxl>=3.1
 pytest>=8
 flask>=3.0

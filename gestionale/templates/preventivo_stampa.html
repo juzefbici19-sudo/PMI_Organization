@@ -50,7 +50,7 @@
         <tr><td>Tipologia</td><td>{{ PRODOTTI.get(calc.prodotto, calc.prodotto) }} {{ calc.ante|length }} ant{{ 'a' if calc.ante|length == 1 else 'e' }}: {% for a in calc.ante %}{{ APERTURE.get(a.apertura, a.apertura)|lower }}{{ ', ' if not loop.last }}{% endfor %}</td></tr>
         <tr><td>Misure</td><td>{{ calc.L|num(0) }} × {{ calc.H|num(0) }} mm di luce{% if calc.tipo_misura == 'punta_lunga' %} ({{ calc.esterno_l|num(0) }} × {{ calc.esterno_h|num(0) }} punta lunga){% endif %}</td></tr>
         <tr><td>Materiale</td><td>{{ MATERIALI.get(calc.materiale, calc.materiale) }}</td></tr>
-        <tr><td>Sistema</td><td>{{ calc.fornitore ~ ' · ' if calc.fornitore }}serie {{ calc.serie }}</td></tr>
+        <tr><td>Sistema</td><td>{% set marca = calc.marca or calc.fornitore %}{{ marca ~ ' · ' if marca }}serie {{ calc.serie }}</td></tr>
         {% if calc.vetro %}<tr><td>Vetro</td><td>{{ calc.vetro.composizione or calc.vetro.descrizione }}{% if calc.vetro.ug is not none %} · Ug {{ calc.vetro.ug|num(2) }} W/m²K{% endif %}</td></tr>{% endif %}
         {% if calc.colore_int or calc.colore_est %}<tr><td>Colori</td><td>interno {{ calc.colore_int or '–' }} · esterno {{ calc.colore_est or '–' }}</td></tr>{% endif %}
         <tr><td>Superficie · peso</td><td>{{ calc.superficie_m2|num(2) }} m² · {{ calc.peso|num(0) }} kg circa</td></tr>

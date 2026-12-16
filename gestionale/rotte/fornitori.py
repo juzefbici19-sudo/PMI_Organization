@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from flask import flash, redirect, render_template, request, url_for
+from .. import cataloghi as ct
 from .. import materiali as m
 
 
@@ -42,12 +43,21 @@ def registra(app, h):
         if fo is None:
             return redirect(url_for("fornitori"))
         f = request.values
+        vista = "cataloghi" if f.get("vista") == "cataloghi" else "prodotti"
         gruppo = f.get("gruppo") or ""
         prodotti = m.articoli_fornitore(c, fid, gruppo or None)
         anteprima = None
         if request.method == "POST":
             azione = f.get("azione")
             try:
+                if azione in ("catalogo_collega", "catalogo_scollega"):
+                    if azione == "catalogo_collega":
+                        ct.collega_fornitore(c, int(f["catalogo_id"]), fid)
+                        flash("Catalogo collegato: lo vende anche questo fornitore.", "ok")
+                    else:
+                        ct.scollega_fornitore(c, int(f["catalogo_id"]), fid)
+                        flash("Catalogo scollegato da questo fornitore: i prezzi restano nello storico.", "ok")
+                    return redirect(url_for("fornitore", fid=fid, vista="cataloghi"))
                 if azione == "elimina":
                     an = m.elimina_fornitore(c, fid)
                     parti = [f"Fornitore {fo['nome']} eliminato"]
@@ -87,9 +97,14 @@ def registra(app, h):
         aumenti = c.execute("SELECT * FROM caricamenti WHERE tipo = 'listino' AND note LIKE ? "
                             "ORDER BY id DESC LIMIT 20", (f"%listino {fo['nome']}",)).fetchall()
         gruppi_f = sorted({p["a"]["gruppo"] for p in m.articoli_fornitore(c, fid) if p["a"]["gruppo"]})
-        return render_template("fornitore.html", fo=fo, prodotti=prodotti, gruppo=gruppo, gruppi=gruppi_f,
+        cataloghi = ct.elenco(c, fornitore_id=fid)
+        miei = {k["id"] for k in cataloghi}
+        caricati = {(r["nome"], r["versione"] or "") for r in c.execute("SELECT nome, versione FROM cataloghi")}
+        return render_template("fornitore.html", fo=fo, prodotti=prodotti, gruppo=gruppo, gruppi=gruppi_f, vista=vista,
+                               cataloghi=cataloghi, TIPI=ct.TIPI_CATALOGO, fornitore_fisso=fo, fornitori=m.fornitori(c),
+                               altri_cataloghi=[k for k in ct.elenco(c, anche_disattivi=False) if k["id"] not in miei],
+                               inclusi=[x for x in ct.dati_inclusi() if (x["nome"], x["versione"] or "") not in caricati],
+                               ritorno=url_for("fornitore", fid=fid, vista="cataloghi"),
                                anche=_stessa_ditta(c, "clienti", fo), omonimi=m.fornitori_omonimi(c, fo["nome"], fid),
                                anteprima=anteprima, aumenti=aumenti,
-                               da_eliminare=m.anteprima_elimina_fornitore(c, fid),
-                               cataloghi=c.execute("SELECT id, nome, versione, anno, attivo FROM cataloghi "
-                                                   "WHERE fornitore_id = ? ORDER BY attivo DESC, nome", (fid,)).fetchall())
+                               da_eliminare=m.anteprima_elimina_fornitore(c, fid))

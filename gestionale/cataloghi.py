@@ -80,8 +80,8 @@ def migra(conn: sqlite3.Connection) -> None:
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS cataloghi (
         id             INTEGER PRIMARY KEY,
-        fornitore_id   INTEGER REFERENCES fornitori(id),
         nome           TEXT NOT NULL,
+        marca          TEXT,             -- il produttore (PR Building System, Giesse, Roto): chi lo vende e' in cataloghi_fornitori
         anno           INTEGER,
         versione       TEXT,
         tipo           TEXT NOT NULL DEFAULT 'sistema',
@@ -210,29 +210,99 @@ def migra(conn: sqlite3.Connection) -> None:
         _colonna(conn, "righe_kit", c, "REAL")
     _colonna(conn, "righe_kit", "da_verificare", "INTEGER NOT NULL DEFAULT 0")
     _colonna(conn, "righe_kit", "lato", "TEXT")        # sx / dx: solo per le ante con le cerniere da quel lato
+    # chi vende il catalogo: piu' fornitori per catalogo e piu' cataloghi per fornitore
+    conn.execute("""CREATE TABLE IF NOT EXISTS cataloghi_fornitori (
+        id           INTEGER PRIMARY KEY,
+        catalogo_id  INTEGER NOT NULL REFERENCES cataloghi(id) ON DELETE CASCADE,
+        fornitore_id INTEGER NOT NULL REFERENCES fornitori(id),
+        note         TEXT,
+        UNIQUE (catalogo_id, fornitore_id))""")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_cataloghi_fornitori_f ON cataloghi_fornitori(fornitore_id)")
+    _colonna(conn, "cataloghi", "marca", "TEXT")
     conn.commit()
+    _togli_fornitore_dal_catalogo(conn)
+
+
+def _togli_fornitore_dal_catalogo(conn) -> None:
+    """Database di prima: il catalogo aveva un solo fornitore (cataloghi.fornitore_id). Il fornitore passa in
+    cataloghi_fornitori, diventa la marca se manca, e la colonna si toglie (un solo posto per questo dato).
+    SQLite non toglie una colonna con un riferimento: si ricrea la tabella con le stesse righe e gli stessi id."""
+    colonne = [r[1] for r in conn.execute("PRAGMA table_info(cataloghi)")]
+    if "fornitore_id" not in colonne:
+        return
+    conn.execute("INSERT OR IGNORE INTO cataloghi_fornitori (catalogo_id, fornitore_id) "
+                 "SELECT id, fornitore_id FROM cataloghi WHERE fornitore_id IS NOT NULL")
+    conn.execute("UPDATE cataloghi SET marca = (SELECT nome FROM fornitori f WHERE f.id = cataloghi.fornitore_id) "
+                 "WHERE marca IS NULL AND fornitore_id IS NOT NULL")
+    conn.commit()
+    tenute = [c for c in colonne if c != "fornitore_id"]
+    base = {"id": "INTEGER PRIMARY KEY", "nome": "TEXT NOT NULL", "marca": "TEXT", "anno": "INTEGER",
+            "versione": "TEXT", "tipo": "TEXT NOT NULL DEFAULT 'sistema'", "file_nome": "TEXT",
+            "caricamento_id": "INTEGER REFERENCES caricamenti(id)", "note": "TEXT",
+            "attivo": "INTEGER NOT NULL DEFAULT 1",
+            "inserito_il": "TEXT NOT NULL DEFAULT (datetime('now','localtime'))"}
+    definizioni = ", ".join(f'"{c}" {base.get(c, "TEXT")}' for c in tenute)
+    elenco_col = ", ".join(f'"{c}"' for c in tenute)
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with conn:
+            conn.execute(f"CREATE TABLE cataloghi_nuova ({definizioni})")
+            conn.execute(f"INSERT INTO cataloghi_nuova ({elenco_col}) SELECT {elenco_col} FROM cataloghi")
+            conn.execute("DROP TABLE cataloghi")          # con la tabella vanno via anche i suoi trigger
+            conn.execute("ALTER TABLE cataloghi_nuova RENAME TO cataloghi")
+            if conn.execute("PRAGMA foreign_key_check").fetchone():
+                raise sqlite3.IntegrityError("riferimenti rotti dopo la modifica della tabella cataloghi")
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 # ------------------------------------------------------------------ lettura
 
 def elenco(conn, *, fornitore_id: int | None = None, anche_disattivi: bool = True) -> list[dict]:
-    sql = ("SELECT c.*, f.nome AS fornitore, (SELECT COUNT(*) FROM serie s WHERE s.catalogo_id = c.id) AS n_serie, "
+    sql = ("SELECT c.*, (SELECT COUNT(*) FROM serie s WHERE s.catalogo_id = c.id) AS n_serie, "
            "(SELECT COUNT(*) FROM schemi sc JOIN serie s ON s.id = sc.serie_id WHERE s.catalogo_id = c.id) AS n_schemi, "
            "(SELECT COUNT(*) FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id JOIN serie s ON s.id = sc.serie_id "
-           " WHERE s.catalogo_id = c.id AND r.da_verificare = 1) AS da_verificare "
-           "FROM cataloghi c LEFT JOIN fornitori f ON f.id = c.fornitore_id WHERE 1=1 ")
+           " WHERE s.catalogo_id = c.id AND r.da_verificare = 1) + (SELECT COUNT(*) FROM righe_kit rk "
+           " JOIN kit k ON k.id = rk.kit_id WHERE k.catalogo_id = c.id AND rk.da_verificare = 1) AS da_verificare, "
+           "(SELECT COUNT(*) FROM kit k WHERE k.catalogo_id = c.id) AS n_kit, "
+           "(SELECT COUNT(*) FROM documenti_catalogo d WHERE d.catalogo_id = c.id) AS n_pdf "
+           "FROM cataloghi c WHERE 1=1 ")
     par: list = []
     if fornitore_id:
-        sql += "AND c.fornitore_id = ? "
+        sql += "AND EXISTS (SELECT 1 FROM cataloghi_fornitori cf WHERE cf.catalogo_id = c.id AND cf.fornitore_id = ?) "
         par.append(fornitore_id)
     if not anche_disattivi:
         sql += "AND c.attivo = 1 "
-    return [dict(r) for r in conn.execute(sql + "ORDER BY c.attivo DESC, f.nome, c.nome, c.anno DESC", par)]
+    out = [dict(r) for r in conn.execute(sql + "ORDER BY c.attivo DESC, c.marca, c.nome, c.anno DESC", par)]
+    for r in out:
+        r["fornitori"] = fornitori_di(conn, r["id"])
+    return out
 
 
 def catalogo(conn, cid: int):
-    return conn.execute("SELECT c.*, f.nome AS fornitore FROM cataloghi c LEFT JOIN fornitori f ON f.id = c.fornitore_id "
-                        "WHERE c.id = ?", (cid,)).fetchone()
+    return conn.execute("SELECT * FROM cataloghi WHERE id = ?", (cid,)).fetchone()
+
+
+def fornitori_di(conn, catalogo_id: int) -> list[sqlite3.Row]:
+    """Chi vende il catalogo."""
+    return conn.execute("SELECT f.id, f.nome, f.attivo, cf.note FROM cataloghi_fornitori cf "
+                        "JOIN fornitori f ON f.id = cf.fornitore_id WHERE cf.catalogo_id = ? ORDER BY cf.id",
+                        (catalogo_id,)).fetchall()
+
+
+def collega_fornitore(conn, catalogo_id: int, fornitore_id: int) -> None:
+    if not conn.execute("SELECT 1 FROM fornitori WHERE id = ?", (fornitore_id,)).fetchone():
+        raise ValueError("Fornitore non trovato.")
+    with conn:
+        conn.execute("INSERT OR IGNORE INTO cataloghi_fornitori (catalogo_id, fornitore_id) VALUES (?, ?)",
+                     (catalogo_id, fornitore_id))
+
+
+def scollega_fornitore(conn, catalogo_id: int, fornitore_id: int) -> None:
+    """Il fornitore non vende piu' il catalogo: i suoi prezzi restano negli articoli (storico)."""
+    with conn:
+        conn.execute("DELETE FROM cataloghi_fornitori WHERE catalogo_id = ? AND fornitore_id = ?",
+                     (catalogo_id, fornitore_id))
 
 
 def serie_di(conn, catalogo_id: int) -> list[sqlite3.Row]:
@@ -240,14 +310,13 @@ def serie_di(conn, catalogo_id: int) -> list[sqlite3.Row]:
 
 
 def serie(conn, sid: int):
-    return conn.execute("SELECT s.*, c.nome AS catalogo, c.attivo AS catalogo_attivo, c.fornitore_id, "
-                        "f.nome AS fornitore FROM serie s JOIN cataloghi c ON c.id = s.catalogo_id "
-                        "LEFT JOIN fornitori f ON f.id = c.fornitore_id WHERE s.id = ?", (sid,)).fetchone()
+    return conn.execute("SELECT s.*, c.nome AS catalogo, c.attivo AS catalogo_attivo, c.marca "
+                        "FROM serie s JOIN cataloghi c ON c.id = s.catalogo_id WHERE s.id = ?", (sid,)).fetchone()
 
 
 def serie_attive(conn) -> list[sqlite3.Row]:
-    return conn.execute("SELECT s.*, c.nome AS catalogo, f.nome AS fornitore FROM serie s "
-                        "JOIN cataloghi c ON c.id = s.catalogo_id LEFT JOIN fornitori f ON f.id = c.fornitore_id "
+    return conn.execute("SELECT s.*, c.nome AS catalogo, c.marca FROM serie s "
+                        "JOIN cataloghi c ON c.id = s.catalogo_id "
                         "WHERE s.attiva = 1 AND c.attivo = 1 ORDER BY s.nome").fetchall()
 
 
@@ -379,15 +448,18 @@ def controlla_schema(conn, schema_id: int) -> list[str]:
 def salva_catalogo(conn, dati: dict, cid: int | None = None) -> int:
     if not (dati.get("nome") or "").strip():
         raise ValueError("Serve il nome del catalogo.")
-    vals = (dati.get("fornitore_id") or None, dati["nome"].strip(), dati.get("anno") or None,
+    vals = ((dati.get("marca") or "").strip() or None, dati["nome"].strip(), dati.get("anno") or None,
             (dati.get("versione") or "").strip() or None, dati.get("tipo") or "sistema",
             (dati.get("note") or "").strip() or None)
     if cid:
-        conn.execute("UPDATE cataloghi SET fornitore_id = ?, nome = ?, anno = ?, versione = ?, tipo = ?, note = ? "
+        conn.execute("UPDATE cataloghi SET marca = ?, nome = ?, anno = ?, versione = ?, tipo = ?, note = ? "
                      "WHERE id = ?", vals + (cid,))
     else:
-        cid = conn.execute("INSERT INTO cataloghi (fornitore_id, nome, anno, versione, tipo, note) "
+        cid = conn.execute("INSERT INTO cataloghi (marca, nome, anno, versione, tipo, note) "
                            "VALUES (?,?,?,?,?,?)", vals).lastrowid
+    if dati.get("fornitore_id"):
+        conn.execute("INSERT OR IGNORE INTO cataloghi_fornitori (catalogo_id, fornitore_id) VALUES (?, ?)",
+                     (cid, dati["fornitore_id"]))
     conn.commit()
     return cid
 
@@ -532,9 +604,14 @@ def articolo_per_codice(conn, codice: str | None):
     return conn.execute("SELECT * FROM articoli WHERE codice = ?", (codice.strip(),)).fetchone()
 
 
-def imposta_prezzo_serie(conn, sid: int, prezzo_kg: float, valido_dal: str | None = None) -> int:
-    """Prezzo dell'alluminio a kg per tutti i profili della serie (listino del fornitore del catalogo)."""
+def imposta_prezzo_serie(conn, sid: int, prezzo_kg: float, valido_dal: str | None = None,
+                         fornitore_id: int | None = None) -> int:
+    """Prezzo dell'alluminio a kg per tutti i profili della serie, del fornitore indicato
+    (se manca: il primo che vende il catalogo)."""
     se = serie(conn, sid)
+    if fornitore_id is None:
+        primo = fornitori_di(conn, se["catalogo_id"])
+        fornitore_id = primo[0]["id"] if primo else None
     ids = [r[0] for r in conn.execute(
         "SELECT DISTINCT a.id FROM articoli a WHERE a.famiglia = 'profilo' AND a.id IN ("
         "SELECT r.articolo_id FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id WHERE sc.serie_id = ? "
@@ -545,7 +622,7 @@ def imposta_prezzo_serie(conn, sid: int, prezzo_kg: float, valido_dal: str | Non
     car = s.registra_caricamento(conn, "listino", dal, note=f"€/kg serie {se['nome']}")
     for aid in ids:
         conn.execute("INSERT INTO prezzi (articolo_id, fornitore_id, prezzo, um_prezzo, valido_dal, caricamento_id) "
-                     "VALUES (?,?,?,?,?,?)", (aid, se["fornitore_id"], prezzo_kg, "kg", dal, car))
+                     "VALUES (?,?,?,?,?,?)", (aid, fornitore_id, prezzo_kg, "kg", dal, car))
     conn.commit()
     return len(ids)
 
@@ -640,9 +717,9 @@ def anteprima_dati(conn, dati: dict) -> dict:
                 if isinstance(pred, str) and fo.valida(pred, set(VARIABILI_BASE)):
                     errori.append(f"{sc['nome']}: valore predefinito di {nome} non valido")
     mancanti = sorted(c for c in usati if c not in codici and c not in esistenti)
-    stesso = conn.execute("SELECT id FROM cataloghi WHERE nome = ? AND COALESCE(versione, '') = ? "
-                          "AND COALESCE(fornitore_id, 0) = COALESCE(?, 0)",
-                          (dati.get("nome"), dati.get("versione") or "", dati.get("fornitore_id"))).fetchone()
+    # lo stesso catalogo (nome e versione) caricato da un altro fornitore si aggiorna e si collega anche a lui
+    stesso = conn.execute("SELECT id FROM cataloghi WHERE nome = ? AND COALESCE(versione, '') = ?",
+                          (dati.get("nome"), dati.get("versione") or "")).fetchone()
     return {"articoli": len(codici), "articoli_esistenti": len(codici & esistenti),
             "articoli_nuovi": len(codici - esistenti), "codici_mancanti": mancanti,
             "serie": [{"nome": se["nome"], "schemi": len(se.get("schemi", [])),
@@ -654,8 +731,8 @@ def anteprima_dati(conn, dati: dict) -> dict:
 
 def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome: str | None = None,
                  valido_dal: str | None = None) -> dict:
-    """Crea (o aggiorna, se c'e' gia' lo stesso nome e versione dello stesso fornitore) il catalogo.
-    Tutto in una transazione: se qualcosa non va, non cambia niente."""
+    """Crea (o aggiorna, se c'e' gia' lo stesso nome e versione) il catalogo e lo collega al fornitore da cui
+    arriva. Tutto in una transazione: se qualcosa non va, non cambia niente."""
     fornitore_id = fornitore_id or dati.get("fornitore_id")
     dati = {**dati, "fornitore_id": fornitore_id}
     prova = anteprima_dati(conn, dati)
@@ -674,13 +751,17 @@ def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome
         cid = prova["aggiorna_id"]
         if cid:
             conn.execute("UPDATE cataloghi SET anno = ?, tipo = ?, note = COALESCE(?, note), file_nome = ?, "
-                         "caricamento_id = ? WHERE id = ?", (dati.get("anno"), dati.get("tipo") or "sistema",
-                                                              dati.get("note"), file_nome, car, cid))
+                         "caricamento_id = ?, marca = COALESCE(marca, ?) WHERE id = ?",
+                         (dati.get("anno"), dati.get("tipo") or "sistema", dati.get("note"), file_nome, car,
+                          dati.get("marca"), cid))
         else:
-            cid = conn.execute("INSERT INTO cataloghi (fornitore_id, nome, anno, versione, tipo, file_nome, "
+            cid = conn.execute("INSERT INTO cataloghi (marca, nome, anno, versione, tipo, file_nome, "
                                "caricamento_id, note) VALUES (?,?,?,?,?,?,?,?)",
-                               (fornitore_id, dati["nome"], dati.get("anno"), dati.get("versione"),
+                               (dati.get("marca"), dati["nome"], dati.get("anno"), dati.get("versione"),
                                 dati.get("tipo") or "sistema", file_nome, car, dati.get("note"))).lastrowid
+        if fornitore_id:
+            conn.execute("INSERT OR IGNORE INTO cataloghi_fornitori (catalogo_id, fornitore_id) VALUES (?, ?)",
+                         (cid, fornitore_id))
         esito["catalogo_id"] = cid
         barra = next((se.get("barra_m") for se in dati.get("serie", []) if se.get("barra_m")), None)
         ids = {}
@@ -786,6 +867,66 @@ def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome
     return esito
 
 
+def articoli_usati(conn, catalogo_id: int) -> list[sqlite3.Row]:
+    """Articoli che il catalogo usa (distinte, fermavetri, kit, vetri), con l'ultimo prezzo registrato."""
+    return conn.execute("""
+        WITH usati(id) AS (
+            SELECT r.articolo_id FROM righe_schema r JOIN schemi sc ON sc.id = r.schema_id
+              JOIN serie s ON s.id = sc.serie_id WHERE s.catalogo_id = :c
+            UNION SELECT v.articolo_id FROM serie_varianti v JOIN serie s ON s.id = v.serie_id WHERE s.catalogo_id = :c
+            UNION SELECT rk.articolo_id FROM righe_kit rk JOIN kit k ON k.id = rk.kit_id WHERE k.catalogo_id = :c
+            UNION SELECT articolo_id FROM vetri WHERE catalogo_id = :c)
+        SELECT a.id, a.codice, a.descrizione, a.famiglia, a.um,
+               (SELECT p.prezzo FROM prezzi p WHERE p.articolo_id = a.id ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1) AS prezzo,
+               (SELECT p.um_prezzo FROM prezzi p WHERE p.articolo_id = a.id ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1) AS um_prezzo,
+               (SELECT p.valido_dal FROM prezzi p WHERE p.articolo_id = a.id ORDER BY p.valido_dal DESC, p.id DESC LIMIT 1) AS prezzo_dal
+        FROM articoli a JOIN usati u ON u.id = a.id ORDER BY a.famiglia, a.codice""", {"c": catalogo_id}).fetchall()
+
+
+def importa_codici(conn, catalogo_id: int, righe: list[dict]) -> dict:
+    """Aggiunge ad Articoli i codici scelti tra quelli trovati nel PDF del catalogo. I codici che ci sono
+    gia' restano come sono (si completano solo i campi vuoti), come per l'import del catalogo."""
+    cat = catalogo(conn, catalogo_id)
+    if cat is None:
+        raise ValueError("Catalogo non trovato.")
+    forn = fornitori_di(conn, catalogo_id)
+    esito = {"articoli_nuovi": 0, "articoli_collegati": 0, "prezzi": 0, "caricamento_id": None, "valido_dal": None}
+    with conn:
+        for r in righe:
+            codice = (r.get("codice") or "").strip()
+            if not codice:
+                continue
+            famiglia = r.get("famiglia") if r.get("famiglia") in FAMIGLIE_CODICI else "accessorio"
+            _assicura_articolo(conn, {"codice": codice, "descrizione": (r.get("descrizione") or "").strip(),
+                                      "famiglia": famiglia, "sistema": cat["nome"]},
+                               forn[0]["id"] if forn else None, None, esito)
+    return {"nuovi": esito["articoli_nuovi"], "gia_presenti": esito["articoli_collegati"]}
+
+
+FAMIGLIE_CODICI = {"accessorio": "Accessorio / ferramenta", "profilo": "Profilo", "guarnizione": "Guarnizione",
+                   "riempimento": "Vetro / pannello", "altro": "Altro"}
+
+
+def asta_serie(conn, serie_id: int):
+    """L'asta di collegamento della ferramenta della serie (si taglia a misura nei kit)."""
+    return conn.execute("SELECT v.*, a.codice, a.descrizione FROM serie_varianti v JOIN articoli a ON a.id = v.articolo_id "
+                        "WHERE v.serie_id = ? AND v.tipo = 'asta' ORDER BY v.id LIMIT 1", (serie_id,)).fetchone()
+
+
+def imposta_asta(conn, serie_id: int, codice: str | None) -> None:
+    """Una sola asta per serie: il codice vuoto la toglie."""
+    codice = (codice or "").strip()
+    aid = _id_articolo(conn, codice) if codice else None
+    with conn:
+        attuale = asta_serie(conn, serie_id)
+        if aid is None:
+            conn.execute("DELETE FROM serie_varianti WHERE serie_id = ? AND tipo = 'asta'", (serie_id,))
+        elif attuale is None:
+            conn.execute("INSERT INTO serie_varianti (serie_id, tipo, articolo_id) VALUES (?, 'asta', ?)", (serie_id, aid))
+        elif attuale["articolo_id"] != aid:
+            conn.execute("UPDATE serie_varianti SET articolo_id = ? WHERE id = ?", (aid, attuale["id"]))
+
+
 def dati_inclusi() -> list[dict]:
     """Cataloghi letti dai PDF e preparati con il programma (da verificare prima dell'uso)."""
     out = []
@@ -863,7 +1004,8 @@ def _leggi_variabili(testo) -> dict:
 def esporta_dati(conn, cid: int) -> dict:
     """Il catalogo nella stessa forma usata da importa_dati (per l'Excel e per i test)."""
     c = catalogo(conn, cid)
-    out = {"nome": c["nome"], "anno": c["anno"], "versione": c["versione"], "tipo": c["tipo"], "note": c["note"],
+    out = {"nome": c["nome"], "marca": c["marca"], "anno": c["anno"], "versione": c["versione"], "tipo": c["tipo"],
+           "note": c["note"],
            "articoli": [], "serie": [], "vetri": [], "kit": [], "colori": []}
     usati: dict[int, None] = {}
     for se in serie_di(conn, cid):
@@ -921,7 +1063,7 @@ def scrivi_excel(dati: dict | None, percorso) -> Path:
     ws.column_dimensions["A"].width = 120
     d = dati or {}
     fogli: dict[str, list[list]] = {nome: [] for nome in FOGLI}
-    fogli["Catalogo"] = [[k, d.get(k)] for k in ("nome", "anno", "versione", "tipo", "note")]
+    fogli["Catalogo"] = [[k, d.get(k)] for k in ("nome", "marca", "anno", "versione", "tipo", "note")]
     for a in d.get("articoli", []):
         fogli["Articoli"].append([a.get(k) for k in FOGLI["Articoli"]])
     for se in d.get("serie", []):
@@ -981,7 +1123,8 @@ def leggi_excel(sorgente) -> dict:
     cat = {str(r.get("campo") or "").strip().lower(): r.get("valore") for r in tabella("Catalogo")}
     if not cat.get("nome"):
         raise ValueError("Nel foglio Catalogo manca il nome.")
-    dati = {"nome": str(cat["nome"]).strip(), "anno": int(cat["anno"]) if cat.get("anno") else None,
+    dati = {"nome": str(cat["nome"]).strip(), "marca": str(cat["marca"]).strip() if cat.get("marca") else None,
+            "anno": int(cat["anno"]) if cat.get("anno") else None,
             "versione": str(cat["versione"]).strip() if cat.get("versione") else None,
             "tipo": cat.get("tipo") or "sistema", "note": cat.get("note"),
             "articoli": [], "serie": [], "vetri": [], "kit": [], "colori": []}
