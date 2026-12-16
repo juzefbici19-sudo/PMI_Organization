@@ -2,21 +2,20 @@
 {% block corpo %}
 <p><a href="{{ ritorno }}">← Indietro</a></p>
 <h1>Anteprima: {{ dati.nome }} <span class="muto">{{ dati.versione or dati.anno or '' }}</span></h1>
-<p class="muto">File {{ file_nome }} · fornitore {{ f.fornitore_nome or 'già scelto' }}. <b>Non è ancora stato salvato niente</b>: controlla e conferma.</p>
-{% if esame %}
-<div class="msg ok">Riconosciuto: <b>{{ esame.info.nome }}</b>{% if esame.info.marca %} di {{ esame.info.marca }}{% endif %}{% if esame.info.edizione %}, edizione {{ esame.info.edizione }}{% endif %}. Il PDF ({{ esame.pagine }} pagine) resta allegato al catalogo e si sfoglia dal programma.</div>
-{% if esame.info.avviso %}<p class="msg avviso">{{ esame.info.avviso }}</p>{% endif %}
-{% if esame.gia_allegato %}<p class="msg avviso">Questo stesso PDF è già allegato a {% for g in esame.gia_allegato %}{{ g.nome }}{{ ', ' if not loop.last }}{% endfor %}: confermando si aggiornano solo i dati.</p>{% endif %}
-{% endif %}
-{% if prova.aggiorna_id %}<p class="msg avviso">Questo catalogo c'è già: confermando si aggiornano serie, tipologie, vetri, kit e colori. Gli articoli già presenti in Articoli restano come sono (si completano solo i campi vuoti).</p>{% endif %}
+<p class="muto" style="margin-top:-6px">{{ file_nome }}. <b>Non è ancora stato salvato niente</b>: controlla e conferma.</p>
+{% if esame %}<p class="msg ok">Il PDF ({{ esame.pagine }} pagine) resta allegato al catalogo e si sfoglia dal programma.</p>{% endif %}
+
+{% include "_catalogo_riconosciuto.html" %}
+
 <div class="card">
-  <table><tbody>
+  <h2>Cosa carico</h2>
+  <table style="max-width:860px"><tbody>
     <tr><td>Articoli</td><td class="n">{{ prova.articoli }}</td><td class="muto">{{ prova.articoli_nuovi }} nuovi, {{ prova.articoli_esistenti }} già in Articoli</td></tr>
     {% for se in prova.serie %}<tr><td>Serie {{ se.nome }}</td><td class="n">{{ se.schemi }}</td><td class="muto">tipologie, {{ se.righe }} righe di distinta</td></tr>{% endfor %}
     {% if prova.kit %}<tr><td>Kit di ferramenta</td><td class="n">{{ prova.kit }}</td><td></td></tr>{% endif %}
     {% if prova.vetri %}<tr><td>Vetri</td><td class="n">{{ prova.vetri }}</td><td></td></tr>{% endif %}
     {% if prova.colori %}<tr><td>Colori</td><td class="n">{{ prova.colori }}</td><td></td></tr>{% endif %}
-    <tr><td>Righe da verificare (⚠)</td><td class="n">{{ prova.da_verificare }}</td><td class="muto">{{ 'da controllare sul catalogo prima di usarle' if prova.da_verificare }}</td></tr>
+    <tr><td>Righe da verificare</td><td class="n">{% if prova.da_verificare %}⚠ {% endif %}{{ prova.da_verificare }}</td><td class="muto">{{ 'da controllare sul catalogo prima di usarle' if prova.da_verificare }}</td></tr>
     {% if esame %}<tr><td>Codici trovati nel PDF</td><td class="n">{{ esame.codici_noti + esame.codici_nuovi }}</td><td class="muto">{{ esame.codici_nuovi }} non ancora in Articoli: dopo li trovi nella scheda Articoli del catalogo e scegli tu quali aggiungere</td></tr>{% endif %}
   </tbody></table>
 </div>
@@ -25,13 +24,13 @@
   <h2>Da correggere</h2>
   <ul>{% for e in prova.errori %}<li>{{ e }}</li>{% endfor %}
   {% if prova.codici_mancanti %}<li>Codici usati ma non presenti né nel foglio Articoli né in Articoli: {{ prova.codici_mancanti|join(', ') }}</li>{% endif %}</ul>
-  <p>{% if esame %}Il PDF è riconosciuto ma la conversione ha degli errori: mandalo a Claude.{% else %}<a href="{{ ritorno }}">Correggi il file e ricaricalo</a>{% endif %}</p>
+  <p>{% if esame or incluso %}La conversione ha degli errori: manda il PDF a Claude.{% else %}<a href="{{ ritorno }}">Correggi il file e ricaricalo</a>{% endif %}</p>
 </div>
 {% else %}
-<form method="post" action="{{ url_for('cataloghi') }}" style="display:flex;gap:10px;flex-wrap:wrap">
-  {% if esame %}<input type="hidden" name="impronta" value="{{ esame.impronta }}">{% else %}<textarea name="dati" hidden>{{ dati_json }}</textarea>{% endif %}
-  <input type="hidden" name="fornitore_id" value="{{ f.fornitore_id or '' }}">
-  <input type="hidden" name="fornitore_nome" value="{{ f.fornitore_nome or '' }}">
+<form method="post" action="{{ url_for('cataloghi') }}" id="f-conferma" style="display:flex;gap:10px;flex-wrap:wrap">
+  {% if esame %}<input type="hidden" name="impronta" value="{{ esame.impronta }}">
+  {% elif incluso %}<input type="hidden" name="incluso" value="{{ incluso }}">
+  {% else %}<textarea name="dati" hidden>{{ dati_json }}</textarea>{% endif %}
   <input type="hidden" name="file_nome" value="{{ file_nome }}">
   <input type="hidden" name="ritorno" value="{{ ritorno }}">
   <button name="azione" value="importa">Conferma e carica</button>

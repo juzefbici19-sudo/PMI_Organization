@@ -737,11 +737,14 @@ def anteprima_dati(conn, dati: dict) -> dict:
 
 
 def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome: str | None = None,
-                 valido_dal: str | None = None) -> dict:
+                 valido_dal: str | None = None, marca: str | None = None) -> dict:
     """Crea (o aggiorna, se c'e' gia' lo stesso nome e versione) il catalogo e lo collega al fornitore da cui
-    arriva. Tutto in una transazione: se qualcosa non va, non cambia niente."""
+    arriva. Tutto in una transazione: se qualcosa non va, non cambia niente. 'marca' e' il produttore corretto
+    a mano nell'anteprima: vince su quello dei dati."""
     fornitore_id = fornitore_id or dati.get("fornitore_id")
     dati = {**dati, "fornitore_id": fornitore_id}
+    if (marca or "").strip():
+        dati["marca"] = marca.strip()
     prova = anteprima_dati(conn, dati)
     if prova["errori"]:
         raise ValueError("Formule da correggere: " + "; ".join(prova["errori"][:5]))
@@ -758,7 +761,8 @@ def importa_dati(conn, dati: dict, *, fornitore_id: int | None = None, file_nome
         cid = prova["aggiorna_id"]
         if cid:
             conn.execute("UPDATE cataloghi SET anno = ?, tipo = ?, note = COALESCE(?, note), file_nome = ?, "
-                         "caricamento_id = ?, marca = COALESCE(marca, ?) WHERE id = ?",
+                         f"caricamento_id = ?, marca = {'?' if (marca or '').strip() else 'COALESCE(marca, ?)'} "
+                         "WHERE id = ?",
                          (dati.get("anno"), dati.get("tipo") or "sistema", dati.get("note"), file_nome, car,
                           dati.get("marca"), cid))
         else:
@@ -948,12 +952,17 @@ def dati_inclusi() -> list[dict]:
     return out
 
 
-def carica_incluso(conn, nome_file: str, fornitore_id: int | None) -> dict:
+def dati_incluso(nome_file: str) -> dict:
+    """I dati di un catalogo gia' convertito (solo dalla cartella dei dati inclusi)."""
     f = CARTELLA_DATI / Path(nome_file).name
     if not f.exists() or f.suffix != ".json":
         raise ValueError("Catalogo non trovato.")
-    return importa_dati(conn, json.loads(f.read_text(encoding="utf-8")), fornitore_id=fornitore_id,
-                        file_nome=f.name)
+    return json.loads(f.read_text(encoding="utf-8"))
+
+
+def carica_incluso(conn, nome_file: str, fornitore_id: int | None, marca: str | None = None) -> dict:
+    return importa_dati(conn, dati_incluso(nome_file), fornitore_id=fornitore_id,
+                        file_nome=Path(nome_file).name, marca=marca)
 
 
 # ---------------------------------------------- articoli e prezzi dei fornitori, copie doppie, eliminazione
@@ -1342,6 +1351,7 @@ def unisci_cataloghi(conn, archivio: Path | None, tieni: int, togli: int) -> dic
                      "file_nome = COALESCE(file_nome, ?), note = COALESCE(note, ?), attivo = MAX(attivo, ?) WHERE id = ?",
                      (b["marca"], b["anno"], b["file_nome"], b["note"], b["attivo"], tieni))
         conn.execute("DELETE FROM cataloghi WHERE id = ?", (togli,))
+        _produttore_dai_dati(conn, tieni)
     if archivio is not None:
         _sposta_file(conn, archivio, togli, tieni)
     return m
@@ -1385,8 +1395,17 @@ def correggi_produttore(conn) -> None:
     Si fa una volta sola: dopo, il produttore lo decidi tu nei dati del catalogo."""
     if conn.execute("SELECT 1 FROM impostazioni WHERE chiave = 'cataloghi_produttore_corretto'").fetchone():
         return
-    for cid, file_nome in conn.execute("SELECT id, file_nome FROM cataloghi WHERE file_nome IS NOT NULL "
-                                       "AND marca IN (SELECT nome FROM fornitori)").fetchall():
+    _produttore_dai_dati(conn)
+    conn.execute("INSERT OR IGNORE INTO impostazioni (chiave, valore) VALUES ('cataloghi_produttore_corretto', '1')")
+    conn.commit()
+
+
+def _produttore_dai_dati(conn, catalogo_id: int | None = None) -> None:
+    """Il produttore che e' il nome di un fornitore torna quello scritto nei dati convertiti del catalogo."""
+    sql = ("SELECT id, file_nome FROM cataloghi WHERE file_nome IS NOT NULL "
+           "AND marca IN (SELECT nome FROM fornitori)")
+    for cid, file_nome in conn.execute(sql + (" AND id = ?" if catalogo_id else ""),
+                                       (catalogo_id,) if catalogo_id else ()).fetchall():
         f = CARTELLA_DATI / Path(file_nome).name
         if f.suffix != ".json" or not f.exists():
             continue
@@ -1396,8 +1415,6 @@ def correggi_produttore(conn) -> None:
             continue
         if marca:
             conn.execute("UPDATE cataloghi SET marca = ? WHERE id = ?", (marca, cid))
-    conn.execute("INSERT OR IGNORE INTO impostazioni (chiave, valore) VALUES ('cataloghi_produttore_corretto', '1')")
-    conn.commit()
 
 
 # ------------------------------------------------------------ modello Excel (andata e ritorno)

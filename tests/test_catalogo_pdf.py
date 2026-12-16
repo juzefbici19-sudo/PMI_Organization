@@ -58,10 +58,10 @@ def _testo(r):
     return r.get_data(as_text=True)
 
 
-def _aggiungi(client, dati: bytes, nome="catalogo.pdf", fornitore="Cerbone S.p.A."):
+def _aggiungi(client, dati: bytes, nome="catalogo.pdf", fornitore=None):
+    """Si carica solo il file (il fornitore lo propone il programma nell'anteprima)."""
     import io
-    return _testo(client.post("/cataloghi", data={"azione": "aggiungi", "fornitore_nome": fornitore,
-                                                  "file": (io.BytesIO(dati), nome)},
+    return _testo(client.post("/cataloghi", data={"azione": "aggiungi", "file": (io.BytesIO(dati), nome)},
                               content_type="multipart/form-data", follow_redirects=True))
 
 
@@ -170,7 +170,42 @@ def test_edizione_nuova_mostra_le_differenze(app):
     t = _aggiungi(client, ROTO_NUOVO)
     assert "non è ancora convertita" in t and "CTL_107_IT v1 03/2026" in t
     assert "non sono in questo PDF" in t            # codici del catalogo che hai e che mancano nel PDF nuovo
-    assert 'selected>Roto NX pista 16' in t         # proposto il catalogo che c'e' gia'
+    # edizione nuova: va in un catalogo a parte (consigliato), il fornitore e' quello che vende la vecchia
+    assert "Nuovo catalogo (consigliato)" in t and "questa è nuova e va in un catalogo a parte" in t
+    assert 'selected>Consigliato: Roto (vende già Roto NX pista 16' in t
+
+
+def test_riconosce_il_fornitore_senza_sceglierlo_prima(app):
+    """Si carica solo il file: il fornitore lo propone il programma (qui: ha gia' un prezzo su un codice del PDF)."""
+    client = app.test_client()
+    c = connetti(app.config["DB"])
+    fid = c.execute("INSERT INTO fornitori (nome) VALUES ('PRIMA FERRAMENTA S.R.L.')").lastrowid
+    c.execute("INSERT INTO fornitori (nome) VALUES ('Cerbone S.p.A.')")
+    aid = c.execute("INSERT INTO articoli (codice, descrizione, um) VALUES ('742199', 'Roto Sil', 'pz')").lastrowid
+    c.execute("INSERT INTO prezzi (articolo_id, fornitore_id, prezzo, um_prezzo, valido_dal) VALUES (?, ?, 3.5, 'pz', '2026-01-01')",
+              (aid, fid))
+    c.commit()
+    c.close()
+    t = _aggiungi(client, ROTO, fornitore="")
+    assert "Cosa ho riconosciuto" in t and "Roto Frank" in t
+    assert 'selected>Consigliato: PRIMA FERRAMENTA S.R.L. (1 codice del catalogo ha già un suo prezzo)' in t
+    assert "Proposta debole" not in t.split("Consigliato:")[0]
+    # senza fornitore si puo' caricare lo stesso: si collega dopo
+    impronta = t.split('name="impronta" value="')[1].split('"')[0]
+    t = _testo(client.post("/cataloghi", data={"azione": "importa", "impronta": impronta, "file_nome": "roto.pdf",
+                                               "fornitore_id": "", "marca": "Roto Frank AG"}, follow_redirects=True))
+    assert "Nessun fornitore collegato" in t
+    assert _conta(app, "SELECT COUNT(*) FROM cataloghi_fornitori") == 0
+    assert _conta(app, "SELECT COUNT(*) FROM cataloghi WHERE marca = 'Roto Frank AG'") == 1
+    # un catalogo gia' convertito passa anche lui dall'anteprima
+    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "giesse_futura_3d.json"}))
+    assert "Conferma e carica" in t and "conversione già pronta" in t
+    assert _conta(app, "SELECT COUNT(*) FROM cataloghi WHERE nome = 'Giesse Futura 3D'") == 0
+    t = _testo(client.post("/cataloghi", data={"azione": "importa", "incluso": "giesse_futura_3d.json",
+                                               "fornitore_id": str(fid)}, follow_redirects=True))
+    assert "Catalogo caricato" in t
+    assert _conta(app, "SELECT COUNT(*) FROM cataloghi c JOIN cataloghi_fornitori cf ON cf.catalogo_id = c.id "
+                       "WHERE c.nome = 'Giesse Futura 3D'") == 1
 
 
 def test_fornitore_cataloghi_molti_a_molti(app):

@@ -69,6 +69,7 @@ def test_copie_doppie_si_uniscono(tmp_path):
     tieni, togli = g[0]["tieni"], ({a, b} - {g[0]["tieni"]}).pop()
     ct.unisci_cataloghi(c, None, tieni, togli)
     assert c.execute("SELECT COUNT(*) FROM cataloghi").fetchone()[0] == 1
+    assert ct.catalogo(c, tieni)["marca"] == "PR Building System"      # non il nome di un fornitore
     assert {f["nome"] for f in ct.fornitori_di(c, tieni)} == {"Cerbone S.p.A.", "PRIMA FERRAMENTA S.R.L."}
     n = c.execute("SELECT COUNT(*) FROM schemi sc JOIN serie s ON s.id = sc.serie_id WHERE s.catalogo_id = ?",
                   (tieni,)).fetchone()[0]

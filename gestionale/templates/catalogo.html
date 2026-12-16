@@ -55,7 +55,7 @@
     {% if de.fornitori %}<p><b>Fornitori</b>: {{ de.fornitori|map(attribute='nome')|join(', ') }} restano, perdono solo il collegamento a questo catalogo.</p>{% endif %}
     {% set n_art = de.eliminati|length + de.disattivati|length + de.restano|length %}
     {% if n_art %}
-    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:12px 0 6px;padding:8px 10px;border:1px solid var(--bordo);border-radius:8px">
+    <label style="display:flex;flex-direction:row;gap:8px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--testo);margin:12px 0 6px;padding:8px 10px;border:1px solid var(--bordo);border-radius:8px">
       <input type="checkbox" name="anche_articoli" value="1" id="anche_articoli" style="width:auto;margin-top:3px" onchange="document.getElementById('art_elimina').hidden = !this.checked; document.getElementById('art_restano').hidden = this.checked">
       <span><b>Elimina anche gli articoli del catalogo</b> ({{ n_art }})<br><span class="muto" style="font-size:13px">Se non spunti, restano tutti in Articoli con i loro prezzi.</span></span></label>
     <p class="muto" id="art_restano" style="font-size:13px">I {{ n_art }} articoli restano in Articoli con i loro prezzi, senza riferimenti a questo catalogo.</p>

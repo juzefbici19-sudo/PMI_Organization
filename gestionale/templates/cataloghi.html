@@ -30,7 +30,7 @@
       <div class="corpo">
         <p style="margin-top:0">Quale copia tieni? Le altre si uniscono a questa.</p>
         {% for x in g.copie %}<input type="hidden" name="copia" value="{{ x.cat.id }}">
-        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:6px 0">
+        <label style="display:flex;flex-direction:row;gap:8px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--testo);margin:6px 0">
           <input type="radio" name="tieni" value="{{ x.cat.id }}" {{ 'checked' if x.cat.id == g.tieni }} style="width:auto;margin-top:3px">
           <span>Copia di {% for fo in x.fornitori %}<b>{{ fo.nome }}</b>{{ ', ' if not loop.last }}{% else %}<i>nessun fornitore</i>{% endfor %}
             <span class="muto">· caricata il {{ x.cat.inserito_il|data }} · {{ x.tipologie }} tipologie{% if x.kit %} · {{ x.kit }} kit{% endif %}

@@ -5,12 +5,13 @@
 <h1>PDF caricato: {{ file_nome }}</h1>
 <p class="muto" style="margin-top:-6px"><b>Non è ancora stato salvato niente.</b> Guarda cosa ho letto e decidi se proseguire.</p>
 
-{% if info %}
-<div class="msg avviso">Riconosciuto: <b>{{ info.nome }}</b>{% if info.marca %} di {{ info.marca }}{% endif %}{% if info.edizione %}, edizione <b>{{ info.edizione }}</b>{% endif %}. Questa edizione non è ancora convertita: distinte, kit e regole di taglio li legge solo un lettore aggiornato. Intanto il PDF si può allegare con pagine, codici e immagini.</div>
-{% else %}
+{% if info and not info.conosciuta %}
+<div class="msg avviso">Questa edizione di <b>{{ info.nome }}</b> non è ancora convertita: distinte, kit e regole di taglio li legge solo un lettore aggiornato. Intanto il PDF si può allegare con pagine, codici e immagini.</div>
+{% elif not info %}
 <div class="msg avviso">Formato non riconosciuto: nessun lettore conosce ancora questo catalogo. Ho comunque letto testo, pagine e codici articolo.</div>
 {% endif %}
-{% if esame.gia_allegato %}<p class="msg avviso">Questo stesso PDF è già allegato a {% for g in esame.gia_allegato %}<a href="{{ url_for('catalogo', cid=g.catalogo_id, scheda='documento') }}">{{ g.nome }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+
+{% include "_catalogo_riconosciuto.html" %}
 
 <div class="card">
   <h2>Cosa sono riuscito a leggere</h2>
@@ -31,22 +32,11 @@
 <div class="due">
 <div class="card" style="border-color:#1f4e79">
   <h2>Prosegui con queste informazioni</h2>
-  <form method="post" action="{{ url_for('cataloghi') }}">
+  <form method="post" action="{{ url_for('cataloghi') }}" id="f-conferma">
     <input type="hidden" name="impronta" value="{{ esame.impronta }}"><input type="hidden" name="file_nome" value="{{ file_nome }}">
-    <input type="hidden" name="fornitore_id" value="{{ f.fornitore_id or '' }}"><input type="hidden" name="fornitore_nome" value="{{ f.fornitore_nome or '' }}">
     <input type="hidden" name="ritorno" value="{{ ritorno }}">
-    <label>Allega il PDF a<select name="catalogo_id" id="dove">
-      <option value="">un catalogo nuovo</option>
-      {% for k in cataloghi %}<option value="{{ k.id }}" {{ 'selected' if esame.candidati and k.id == esame.candidati[0].id }}>{{ k.nome }} {{ k.versione or '' }}{% if k.marca %} · {{ k.marca }}{% endif %}</option>{% endfor %}
-    </select></label>
-    <div class="riga" id="nuovo-cat" style="margin-top:8px">
-      <label>Nome<input name="nome" value="{{ info.nome if info else '' }}" placeholder="es. PE75TT HI"></label>
-      <label>Produttore<input name="marca" value="{{ info.marca if info and info.marca else '' }}" placeholder="es. PR Building System"></label>
-      <label>Tipo<select name="tipo">{% for k, n in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if info and k == info.tipo }}>{{ n }}</option>{% endfor %}</select></label>
-      <label>Anno<input name="anno" value="{{ info.anno if info and info.anno else '' }}" inputmode="numeric" style="width:80px"></label>
-      <label>Edizione<input name="versione" value="{{ info.edizione if info and info.edizione else '' }}" style="width:170px"></label>
-    </div>
-    <button name="azione" value="allega" style="margin-top:10px">Prosegui: allega il PDF</button>
+    <p style="margin-top:0">Allego il PDF al catalogo scelto sopra, con pagine e codici, e collego il fornitore scelto.</p>
+    <button name="azione" value="allega">Prosegui: allega il PDF</button>
   </form>
   <p class="muto" style="font-size:13px;margin-bottom:0">Dopo ti porto alla scheda Articoli del catalogo: lì spunti i codici da aggiungere e correggi le descrizioni. Nient'altro si salva da solo.</p>
 </div>
@@ -59,11 +49,4 @@
   </form>
 </div>
 </div>
-<script>
-(function(){
-  var dove = document.getElementById('dove'), box = document.getElementById('nuovo-cat');
-  function agg(){ var nuovo = !dove.value; box.classList.toggle('nascosto', !nuovo); box.querySelector('[name=nome]').required = nuovo; }
-  dove.addEventListener('change', agg); agg();
-})();
-</script>
 {% endblock %}

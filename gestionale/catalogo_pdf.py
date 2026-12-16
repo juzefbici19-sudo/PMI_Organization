@@ -302,7 +302,9 @@ def esamina(conn, archivio: Path, impronta: str) -> dict:
     return {"impronta": impronta, "pagine": len(t), "info": info, "dati": dati,
             "prova": ct.anteprima_dati(conn, dati) if dati else None,
             "codici_noti": len(set(trovati) & noti), "codici_nuovi": len(nuovi), "esempi": nuovi[:12],
-            "candidati": candidati, "spariti": spariti, "gia_allegato": gia}
+            "candidati": candidati, "spariti": spariti, "gia_allegato": gia,
+            # per riconoscere chi lo vende: i codici trovati e le pagine dove di solito c'e' il rivenditore
+            "codici": sorted(trovati), "testi_inizio": t[:3] + t[-2:]}
 
 
 # ------------------------------------------------------------------ immagini

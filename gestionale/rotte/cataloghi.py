@@ -6,6 +6,7 @@ import json
 from flask import abort, flash, redirect, render_template, request, send_file, url_for
 
 from .. import catalogo_pdf as cp
+from .. import catalogo_riconosci as cr
 from .. import cataloghi as ct
 from .. import configuratore as cf
 from .. import materiali as m
@@ -16,11 +17,21 @@ def registra(app, h):
     db = h.db
 
     def _fornitore(c, f) -> int | None:
-        """Fornitore scelto dall'elenco o scritto (se non c'e' si crea)."""
-        if f.get("fornitore_id"):
-            return int(f["fornitore_id"])
+        """Fornitore scritto (se non c'e' si crea) o scelto dall'elenco; nessuno = si collega dopo."""
         nome = (f.get("fornitore_nome") or "").strip()
-        return s.assicura_fornitore(c, nome) if nome else None
+        if nome:
+            return s.assicura_fornitore(c, nome)
+        v = (f.get("fornitore_id") or "").strip()
+        return int(v) if v.isdigit() else None
+
+    def _anteprima(c, *, dati, file_nome, ritorno, f, origine, esame=None, incluso=None, dati_json=None):
+        """Pagina di controllo prima dell'import: cosa ho riconosciuto (con il fornitore proposto) e cosa carico."""
+        fisso = int(f["fornitore_id"]) if (f.get("fornitore_id") or "").isdigit() else None
+        prova = esame["prova"] if esame else ct.anteprima_dati(c, dati)
+        ric = cr.riconoscimento(c, dati=dati, prova=prova, esame=esame, origine=origine, fornitore_fisso=fisso)
+        return render_template("cataloghi_anteprima.html", dati=dati, prova=prova, esame=esame, ric=ric,
+                               incluso=incluso, dati_json=dati_json, file_nome=file_nome, ritorno=ritorno,
+                               fornitori=m.fornitori(c), TIPI=ct.TIPI_CATALOGO)
 
     def _ritorno(f) -> str:
         """Dove tornare dopo l'aggiunta (pagina dei cataloghi o scheda del fornitore): solo indirizzi interni."""
@@ -41,43 +52,39 @@ def registra(app, h):
             azione = f.get("azione")
             ritorno = _ritorno(f)
             try:
-                if azione == "aggiungi":
+                if azione == "aggiungi":         # si carica solo il file: chi e' lo riconosce il programma
                     file = request.files.get("file")
                     nome_file = (file.filename or "") if file else ""
                     if not nome_file and f.get("incluso"):
-                        fid = _fornitore(c, f)
-                        if not fid:
-                            raise ValueError("Scegli o scrivi il fornitore che ti vende il catalogo.")
-                        esito = ct.carica_incluso(c, f["incluso"], fid)
-                        flash(f"Catalogo {'aggiornato' if esito['aggiornato'] else 'caricato'}: {esito['schemi']} "
-                              f"tipologie, {esito['kit']} kit, {esito['articoli_nuovi']} articoli nuovi, "
-                              f"{esito['articoli_collegati']} già presenti.", "ok")
-                        return redirect(url_for("catalogo", cid=esito["catalogo_id"]))
+                        return _anteprima(c, dati=ct.dati_incluso(f["incluso"]), file_nome=f["incluso"],
+                                          ritorno=ritorno, f=f, origine="incluso", incluso=f["incluso"])
                     if not nome_file:
                         raise ValueError("Scegli il file del catalogo (PDF o Excel).")
-                    if not (f.get("fornitore_id") or (f.get("fornitore_nome") or "").strip()):
-                        raise ValueError("Scrivi il fornitore che ti vende il catalogo.")
                     est = nome_file.lower().rsplit(".", 1)[-1]
                     if est == "xlsx":
                         dati = ct.leggi_excel(file.stream)
-                        prova = ct.anteprima_dati(c, dati)
-                        return render_template("cataloghi_anteprima.html", dati=dati, prova=prova, esame=None,
-                                               file_nome=nome_file, f=f, ritorno=ritorno,
-                                               dati_json=json.dumps(dati, ensure_ascii=False))
+                        return _anteprima(c, dati=dati, file_nome=nome_file, ritorno=ritorno, f=f, origine="excel",
+                                          dati_json=json.dumps(dati, ensure_ascii=False))
                     if est != "pdf":
                         raise ValueError("Il catalogo va caricato in PDF o nel modello Excel (.xlsx).")
                     impronta = cp.metti_in_arrivo(h.archivio, file.read())
                     esame = cp.esamina(c, h.archivio, impronta)
                     if esame["dati"]:
-                        return render_template("cataloghi_anteprima.html", dati=esame["dati"], prova=esame["prova"],
-                                               esame=esame, file_nome=nome_file, f=f, ritorno=ritorno)
-                    return render_template("cataloghi_pdf.html", esame=esame, file_nome=nome_file, f=f,
-                                           ritorno=ritorno, TIPI=ct.TIPI_CATALOGO,
-                                           cataloghi=c.execute("SELECT id, nome, versione, marca FROM cataloghi "
-                                                               "ORDER BY attivo DESC, marca, nome").fetchall())
-                if azione == "importa":          # conferma dell'anteprima (Excel o PDF riconosciuto)
+                        return _anteprima(c, dati=esame["dati"], file_nome=nome_file, ritorno=ritorno, f=f,
+                                          origine="pdf", esame=esame)
+                    fisso = int(f["fornitore_id"]) if (f.get("fornitore_id") or "").isdigit() else None
+                    ric = cr.riconoscimento(c, esame=esame, origine="pdf", fornitore_fisso=fisso)
+                    return render_template("cataloghi_pdf.html", esame=esame, ric=ric, file_nome=nome_file,
+                                           ritorno=ritorno, TIPI=ct.TIPI_CATALOGO, fornitori=m.fornitori(c),
+                                           scelta_catalogo={"candidato": ric["catalogo_esistente"], "cataloghi": c.execute(
+                                               "SELECT id, nome, versione, marca FROM cataloghi "
+                                               "ORDER BY attivo DESC, nome").fetchall()})
+                if azione == "importa":          # conferma dell'anteprima (PDF riconosciuto, Excel o convertito)
                     fid = _fornitore(c, f)
-                    if f.get("impronta"):
+                    marca = (f.get("marca") or "").strip() or None
+                    if f.get("incluso"):
+                        esito = ct.carica_incluso(c, f["incluso"], fid, marca=marca)
+                    elif f.get("impronta"):
                         pdf = cp.file_in_arrivo(h.archivio, f["impronta"])
                         from .. import lettori_cataloghi as lc
                         testi = cp.testi(pdf)
@@ -85,14 +92,16 @@ def registra(app, h):
                         dati = lc.leggi(info, testi)
                         if not dati:
                             raise ValueError("il PDF non è più riconosciuto: ricaricalo.")
-                        esito = ct.importa_dati(c, dati, fornitore_id=fid, file_nome=f.get("file_nome"))
+                        esito = ct.importa_dati(c, dati, fornitore_id=fid, file_nome=f.get("file_nome"), marca=marca)
                         _allega(c, esito["catalogo_id"], pdf, f.get("file_nome"), info)
                     else:
                         esito = ct.importa_dati(c, json.loads(f["dati"]), fornitore_id=fid,
-                                                file_nome=f.get("file_nome"))
+                                                file_nome=f.get("file_nome"), marca=marca)
                     flash(f"Catalogo {'aggiornato' if esito['aggiornato'] else 'caricato'}: {esito['schemi']} tipologie, "
                           f"{esito['righe']} righe di distinta, {esito['kit']} kit, {esito['articoli_nuovi']} articoli "
-                          f"nuovi, {esito['prezzi']} prezzi.", "ok")
+                          f"nuovi, {esito['prezzi']} prezzi."
+                          + ("" if ct.fornitori_di(c, esito["catalogo_id"]) else
+                             " Nessun fornitore collegato: aggiungilo con + fornitore, sotto il nome."), "ok")
                     return redirect(url_for("catalogo", cid=esito["catalogo_id"]))
                 if azione == "allega":           # PDF non riconosciuto (o edizione nuova): prosegui
                     pdf = cp.file_in_arrivo(h.archivio, f["impronta"])
@@ -157,6 +166,8 @@ def registra(app, h):
         from pathlib import Path
         c = db()
         cat = ct.catalogo(c, cid)
+        if cat is None:
+            abort(404)
         nome = "".join(ch if ch.isalnum() else "_" for ch in f"{cat['nome']}_{cat['versione'] or ''}").strip("_")
         f = ct.scrivi_excel(ct.esporta_dati(c, cid), Path(tempfile.mkdtemp()) / f"{nome}.xlsx")
         return h._scarica(f.read_bytes(), f.name)

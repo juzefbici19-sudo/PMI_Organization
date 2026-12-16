@@ -20,7 +20,9 @@ def _testo(r):
 
 def test_cataloghi_e_serramenti_dalle_pagine(client):
     assert "Nessun catalogo" in _testo(client.get("/cataloghi"))
-    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "pe75tt_hi_2025.json",
+    t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "pe75tt_hi_2025.json"}))
+    assert "Cosa ho riconosciuto" in t and "PR Building System" in t and "Conferma e carica" in t
+    t = _testo(client.post("/cataloghi", data={"azione": "importa", "incluso": "pe75tt_hi_2025.json",
                                                "fornitore_nome": "PR Building"}, follow_redirects=True))
     assert "Catalogo caricato" in t and "Finestra 2 ante pista 16" in t
     assert "PE75TT HI" in _testo(client.get("/fornitori/1?vista=cataloghi"))
@@ -95,14 +97,15 @@ def test_cataloghi_e_serramenti_dalle_pagine(client):
 
 
 def test_catalogo_excel_anteprima_e_import(client):
-    client.post("/cataloghi", data={"azione": "aggiungi", "incluso": "pe75tt_hi_2025.json", "fornitore_nome": "PR"})
+    client.post("/cataloghi", data={"azione": "importa", "incluso": "pe75tt_hi_2025.json", "fornitore_nome": "PR"})
     r = client.get("/cataloghi/1/excel")
     assert r.status_code == 200 and r.data[:2] == b"PK"
     assert client.get("/cataloghi/modello.xlsx").status_code == 200
     t = _testo(client.post("/cataloghi", data={"azione": "aggiungi", "fornitore_nome": "PR",
                                                "file": (io.BytesIO(r.data), "pe75.xlsx")},
                            content_type="multipart/form-data"))
-    assert "Questo catalogo c'è già" in t and "Conferma e carica" in t
+    import html
+    assert "Questo catalogo c'è già" in html.unescape(t) and "Conferma e carica" in t
     dati = t.split('<textarea name="dati" hidden>')[1].split("</textarea>")[0]
     import html
     dati = html.unescape(dati)
@@ -123,7 +126,7 @@ def test_catalogo_excel_anteprima_e_import(client):
 
 def test_predefiniti_salvataggio_automatico_annulla_e_whatsapp(client, monkeypatch):
     for nome, forn in (("pe75tt_hi_2025.json", "PR Building"), ("giesse_futura_3d.json", "Giesse")):
-        _testo(client.post("/cataloghi", data={"azione": "aggiungi", "incluso": nome, "fornitore_nome": forn},
+        _testo(client.post("/cataloghi", data={"azione": "importa", "incluso": nome, "fornitore_nome": forn},
                            follow_redirects=True))
     assert "Valori predefiniti" in _testo(client.get("/impostazioni/configuratore"))
     t = _testo(client.post("/impostazioni/configuratore/predefiniti", data={
