@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block titolo %}Cerca{% endblock %}
+{% block corpo %}
+<h1>Cerca</h1>
+<form method="get" action="{{ url_for('cerca') }}" class="card" style="display:flex;gap:10px;align-items:center">
+  <input type="search" name="q" value="{{ q }}" placeholder="Codice, descrizione, cliente, fornitore, P.IVA, numero fattura…" style="flex:1" autofocus>
+  <button>Cerca</button>
+</form>
+{% if q and not gruppi %}<div class="card muto">Nessun risultato per «{{ q }}». Prova con meno parole o solo una parte del codice.</div>{% endif %}
+{% for g in gruppi %}
+<div class="card">
+  <h3 style="margin-top:0">{{ g.etichetta }} <span class="muto" style="font-weight:normal">{{ g.totale }}</span></h3>
+  <table>
+    {% for r in g.risultati %}<tr{% if not r.attivo %} class="muto"{% endif %}><td style="width:30%"><a href="{{ r.url }}">{{ r.titolo }}</a></td><td>{{ r.sotto }}{% if not r.attivo %} <span class="etichetta">non attivo</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% if g.totale > g.risultati|length %}<p class="muto">Mostrati i primi {{ g.risultati|length }} di {{ g.totale }}: aggiungi una parola per restringere.</p>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

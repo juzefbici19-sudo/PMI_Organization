@@ -467,3 +467,29 @@ def test_richieste_da_altri_siti_bloccate(client):
     assert r.status_code == 302                                     # stessa origine: passa
     r = client.post("/magazzino/nuovo", data={"codice": "OK2"}, headers={"Referer": "http://localhost/magazzino"})
     assert r.status_code == 302
+
+
+def test_ricerca_globale(tmp_path):
+    from gestionale import materiali as m
+    app = crea_app(tmp_path / "t.db")
+    app.config["TESTING"] = True
+    cl = app.test_client()
+    c = connetti(tmp_path / "t.db")
+    m.nuovo_articolo(c, codice="ZX-100", descrizione="Maniglia cremonese bianca")
+    m.nuovo_articolo(c, codice="ZX-200", descrizione="Cerniera anta ribalta")
+    c.execute("INSERT INTO fornitori (nome, piva) VALUES ('Ferramenta Rossi', '01234567890')")
+    c.execute("INSERT INTO clienti (nome, cf) VALUES ('Mario Bianchi', 'BNCMRA80A01H501Z')")
+    c.commit()
+    d = cl.get("/cerca.json?q=bianc").get_json()
+    gruppi = {g["gruppo"]: g for g in d["gruppi"]}
+    assert set(gruppi) == {"articoli", "clienti"}
+    assert gruppi["articoli"]["risultati"][0]["url"].startswith("/articoli/")
+    # piu' parole in qualsiasi ordine; P.IVA
+    assert cl.get("/cerca.json?q=ribalta zx").get_json()["gruppi"][0]["risultati"][0]["titolo"] == "ZX-200"
+    assert cl.get("/cerca.json?q=0123456").get_json()["gruppi"][0]["gruppo"] == "fornitori"
+    # testo troppo corto o caratteri speciali: nessun errore
+    assert cl.get("/cerca.json?q=a").get_json()["gruppi"] == []
+    assert cl.get("/cerca.json?q=%25_'").status_code == 200
+    r = cl.get("/cerca?q=rossi").get_data(as_text=True)
+    assert "Ferramenta Rossi" in r and "Fornitori" in r
+    assert "Ctrl K" in cl.get("/").get_data(as_text=True)

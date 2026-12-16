@@ -26,6 +26,7 @@ from . import gestione as ge
 from . import materiali as m
 from . import magazzino as mg
 from . import storico as st
+from . import ricerca as rc
 from . import panoramica as pn
 from . import report as rp
 from . import avvisi as av
@@ -2177,6 +2178,23 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         """La stessa ditta nell'altra anagrafica (fornitore che e' anche cliente), riconosciuta dalla P.IVA o dal C.F."""
         return fa.trova_soggetto(c, tabella, {"piva": sog["piva"], "cf": sog["cf"], "nome": None}) \
             if (sog["piva"] or sog["cf"]) else None
+
+    def _risultati_ricerca(c, q, per_gruppo):
+        gruppi = rc.cerca(c, q, per_gruppo)
+        for g_ in gruppi:
+            for r in g_["risultati"]:
+                r["url"] = url_for(r["endpoint"], **{r["param"]: r["id"]})
+        return gruppi
+
+    @app.route("/cerca")
+    def cerca():
+        q = (request.args.get("q") or "").strip()
+        return render_template("cerca.html", q=q, gruppi=_risultati_ricerca(db(), q, 50) if q else [])
+
+    @app.route("/cerca.json")
+    def cerca_json():
+        q = (request.args.get("q") or "").strip()[:80]
+        return {"q": q, "gruppi": _risultati_ricerca(db(), q, 5)}
 
     @app.route("/clienti/<int:cid>")
     def cliente(cid):
