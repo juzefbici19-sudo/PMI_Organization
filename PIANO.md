@@ -1,6 +1,6 @@
 # Piano del gestionale
 
-Stato aggiornato al 15/12/2026.
+Stato aggiornato al 16/12/2026.
 
 ## Fatto
 
@@ -35,6 +35,17 @@ Stato aggiornato al 15/12/2026.
 - **Elimina fornitore con i suoi prodotti**: riepilogo prima di confermare (articoli che ha solo lui eliminati, o disattivati se usati altrove; gli altri perdono solo i suoi prezzi e il preferito passa a un altro fornitore). Con fatture o movimenti si può solo disattivare.
 - **Accesso da telefono e altri PC** (Impostazioni › Cartelle, copie e assistenza): spento di base; acceso mostra link e QR code della rete locale (porta 8766) e un PIN a 6 cifre chiesto una volta per dispositivo (30 giorni, max 5 tentativi sbagliati in 5 minuti, "cambia PIN" scollega tutti; "togli il PIN" per lo sviluppo: **da rimettere prima di consegnare ai clienti**). Pagine adattate al telefono (menu su seconda riga che scorre).
 - **Carica preventivi da file** (Preventivi › Carica da file): legge i PDF fatti con Word (tabella DETTAGLI/IMPORTO): voci con prezzo e quantità ("cad N"), titoli come "Riparazioni", condizioni; cliente e oggetto dal nome del file, data dal PDF. Anteprima modificabile e conferma; avviso se esiste già un preventivo per lo stesso cliente e data.
+- **Revisione del 16/12/2026** (lavoro notturno, branch `claude/revisione-generale-2026-12-16`):
+  - **Server Waitress** al posto di quello di sviluppo (più richieste insieme, upload grandi); si torna al vecchio con `set GESTIONALE_SERVER=flask` nel .bat.
+  - **Storico con "chi"**: nome del PC, o tipo e IP del dispositivo in rete; campo utente pronto per i profili; filtro Chi.
+  - **Panoramica fissa a sinistra** in Articoli e Magazzino, separata dagli avvisi: grafici e barre cliccabili che filtrano l'elenco.
+  - **Articoli**: pannello laterale cliccando il codice; **modifica di gruppo** (solo i campi toccati, riepilogo, una sola transazione); filtri senza prezzo, prezzo vecchio, senza ricarico.
+  - **Ricerca globale** (pulsante Cerca, Ctrl+K o /): articoli, fatture, clienti, fornitori (anche per P.IVA), commesse, preventivi, dipendenti.
+  - **Controllo date fatture**: avviso se la data è nel futuro o se una scadenza non pagata è prima della fattura.
+  - **Calcoli**: arrotondamento al centesimo per riga (5 per eccesso), margine dei preventivi "costi mancanti" invece di 100% quando nessuna voce ha un costo.
+  - **Prestazioni**: elenchi lunghi a pagine, prezzi dell'elenco in una sola query (Articoli da 416 a 99 ms con 3.000 articoli).
+  - **Sicurezza**: blocco delle richieste che arrivano da altri siti (CSRF).
+  - **Interfaccia**: Impostazioni divise in Azienda / Contabilità / Dati / Sistema; nessuna pagina più larga dello schermo; "Carica esempio" solo a tabella vuota; codice morto tolto.
 - **Fatture PDF con colonna SC/MG** (es. Prima Ferramenta): righe con sconto %, codici con spazi e dati tecnici esclusi dalla descrizione.
 
 ## Da valutare
@@ -50,10 +61,11 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 | V6 | **Account e personalizzazione per cliente**: il master (tu) crea i clienti; ogni cliente è moderatore e crea gli utenti per i suoi operai; logo e colori presi dal sito del cliente quando viene aggiunto | 14/12/2026 | Va fatto insieme a V3 e V4 (password, più aziende, database online). I colori dal sito li proporrei in automatico, ma con anteprima e conferma, perché non tutti i colori di un sito sono leggibili su un gestionale. Ruoli: master > moderatore (cliente) > utente (operaio), con permessi per sezione (per esempio l'operaio vede commesse e ore, non il bilancio). | più avanti |
 | V7 | **Impegno anche dai preventivi** | 15/12/2026 | Fatto con l'interruttore per preventivo, come chiesto. | fatto |
 | V8 | **Ordini ai fornitori** dal "da ordinare" | 15/12/2026 | Proposta mia. Oggi c'è l'Excel per fornitore. Il passo dopo è l'ordine registrato (materiale "in arrivo"), che si chiude da solo quando arriva la fattura. | da decidere |
-| V5 | **Storico delle modifiche** (chi ha cambiato cosa e quando) | 14/12/2026 | Fatto nella fase 6. "Chi" arriva con le password (V4). | fatto |
+| V5 | **Storico delle modifiche** (chi ha cambiato cosa e quando) | 14/12/2026 | Fatto nella fase 6. "Chi" oggi è il nome del PC o il dispositivo in rete; con le password (V4) si aggiunge il nome utente. | fatto 16/12/2026 |
 | V9 | **Ripristina dallo storico** un dato eliminato o modificato per sbaglio | 15/12/2026 | Proposta mia. I valori di prima ci sono già. Va fatto con anteprima e conferma e solo per le righe semplici (commessa, voce del Bilancio, articolo). Per una fattura conviene restare sull'Annulla dell'import. | da decidere |
 | V10 | **Costi straordinari** separati da quelli ordinari (es. un guasto, una multa, un acquisto una tantum) | 15/12/2026 | Ha senso. Oggi si mettono in una categoria (es. "Altre uscite" o una nuova) ma il Riepilogo li somma agli altri. Proposta: spunta "Straordinaria" sulla voce del Bilancio e sulla fattura, e nel Riepilogo il risultato "ordinario" (senza straordinari) accanto a quello totale, più un filtro. Niente categorie doppie. | in attesa del tuo ok |
 | V11 | **Preventivi collegati ad articoli e magazzino** anche quando sono caricati da file | 15/12/2026 | Da vedere con calma, come hai detto. Idea: nell'anteprima del caricamento propongo l'articolo più simile per ogni voce (si può lasciare libera); le voci collegate contano per l'impegno di magazzino e per il margine. | da decidere |
+| V13 | **Dividere web.py in moduli** (tecnico, proposta mia) | 16/12/2026 | Il file ha circa 2.700 righe: va diviso per area (fatture, bilancio, magazzino…) senza cambiare nulla per l'utente. Non l'ho fatto stanotte per non rischiare regressioni senza di te: va fatto in un passaggio dedicato, coi test. | da fare |
 | V12 | **Valore del magazzino a costo medio ponderato** (trovato nel controllo dei calcoli) | 15/12/2026 | Oggi il magazzino e i costi si valorizzano all'ultimo prezzo d'acquisto (del fornitore preferito). Va bene per i preventivi, ma per il bilancio la legge (art. 2426 c.c.) chiede il costo medio ponderato, FIFO o LIFO. Proposta: scelta del metodo in Impostazioni › Contabilità, con il medio ponderato per l'inventario di fine anno e l'ultimo prezzo per preventivi e commesse. | in attesa del tuo ok |
 
 ## Da fare
@@ -72,7 +84,7 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
 8. **Materiali dei lavori e distinta materiali** (richiesto il 15/12/2026)
    - Gestione dei materiali per lavoro/commessa (previsti, usati, scaricati dal magazzino).
    - Distinta materiali generata dal prodotto o dal lavoro, quando serve.
-9. **Server di produzione** (richiesto il 15/12/2026): passaggio a Waitress, con ritorno semplice al server attuale.
+9. ~~Server di produzione~~: fatto il 16/12/2026 (Waitress).
 
 ## Ricerca di mercato: cosa usano i serramentisti (16/12/2026)
 
