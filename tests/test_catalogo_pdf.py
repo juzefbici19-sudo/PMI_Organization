@@ -113,6 +113,22 @@ def test_pdf_riconosciuto_anteprima_poi_conferma(app):
     assert "Chiusura" in _testo(client.get("/cataloghi/1?scheda=kit"))
     t = _testo(client.get("/cataloghi/1?scheda=documento&q=Sicurezza"))
     assert "pagina 2" in t
+    # il PDF originale resta salvato: si vede accanto ai dati (pannello come per le fatture) e si scarica uguale
+    t = _testo(client.get("/cataloghi/1"))
+    assert "Vedi il PDF" in t and "data-apri-doc" in t and "Scarica" in t
+    r = client.get("/cataloghi/pdf/1/file?scarica=1")
+    assert r.data == ROTO and "attachment" in r.headers["Content-Disposition"]
+    assert "inline" in client.get("/cataloghi/pdf/1/file").headers.get("Content-Disposition", "inline")
+    # nel file da condividere c'e' il PDF ma non le immagini delle pagine (si rifanno da sole)
+    import zipfile
+    from pathlib import Path
+    from gestionale import archivio_db as adb
+    c = connetti(app.config["DB"])
+    z = adb.esporta(c, Path(app.config["DB"]).parent, con_file=Path(app.config["DB"]).parent / "archivio_file")
+    c.close()
+    nomi = zipfile.ZipFile(z).namelist()
+    assert any(n.endswith(".pdf") for n in nomi) and not any("/pagine_" in n for n in nomi)
+    assert any("/ritagli/" in n for n in nomi)
 
 
 def test_pdf_ignoto_prova_poi_prosegui_o_fermati(app):

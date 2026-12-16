@@ -12,7 +12,9 @@
 </style>
 <p><a href="{{ url_for('catalogo', cid=cat.id, scheda='documento') }}">← {{ cat.nome }}</a></p>
 <h1 style="margin-bottom:4px">{{ doc.nome_file }}</h1>
-<p class="muto" style="margin-top:0">{{ doc.edizione or 'edizione non riconosciuta' }} · {{ doc.pagine }} pagine · <a href="{{ url_for('catalogo_pdf_file', did=doc.id) }}#page={{ n }}" target="_blank">apri il PDF originale</a>{% if altri|length > 1 %} · altri PDF del catalogo: {% for d in altri if d.id != doc.id %}<a href="{{ url_for('catalogo_pdf', did=d.id) }}">{{ d.nome_file }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+<p style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px"><a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=doc.id, scarica=1) }}">Scarica</a>
+  <a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=doc.id) }}#page={{ n }}" target="_blank" rel="noopener" data-apri-doc data-titolo="{{ doc.nome_file }}" data-scarica="{{ url_for('catalogo_pdf_file', did=doc.id, scarica=1) }}">Vedi il PDF</a></p>
+<p class="muto" style="margin-top:0">{{ doc.edizione or 'edizione non riconosciuta' }} · {{ doc.pagine }} pagine{% if altri|length > 1 %} · altri PDF del catalogo: {% for d in altri if d.id != doc.id %}<a href="{{ url_for('catalogo_pdf', did=d.id) }}">{{ d.nome_file }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
 
 <div class="nav-pdf">
   {% if n > 1 %}<a class="bottone secondario" href="{{ url_for('catalogo_pdf', did=doc.id, p=n-1, q=q or None) }}">← Pagina {{ n - 1 }}</a>{% endif %}

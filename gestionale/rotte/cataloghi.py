@@ -351,9 +351,11 @@ def registra(app, h):
         doc = _doc(c, did)
         try:
             f = cp._file_pdf(h.archivio, doc)
-        except cp.ErrorePdf:
-            abort(404)
-        return send_file(f, mimetype="application/pdf", download_name=doc["nome_file"], as_attachment=False)
+        except cp.ErrorePdf as e:
+            flash(f"PDF non disponibile: {e}", "avviso")
+            return redirect(url_for("catalogo", cid=doc["catalogo_id"], scheda="documento"))
+        return send_file(f, mimetype="application/pdf", download_name=doc["nome_file"],
+                         as_attachment=bool(request.args.get("scarica")))
 
     @app.route("/cataloghi/immagine/<int:iid>.png")
     def catalogo_immagine(iid):

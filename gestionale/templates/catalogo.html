@@ -9,6 +9,13 @@
 <p><a href="{{ url_for('cataloghi') }}">← Cataloghi</a></p>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
   <h1 style="margin-bottom:4px">{{ cat.nome }} <span class="muto">{{ cat.versione or cat.anno or '' }}</span>{% if not cat.attivo %} <span class="etichetta">disattivato</span>{% endif %}</h1>
+  {% set d0 = documenti|last if documenti else none %}
+  <span style="display:flex;gap:8px;flex-wrap:wrap">{% if d0 %}
+    <a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=d0.id, scarica=1) }}" title="Salva il file originale ({{ d0.nome_file }})">Scarica</a>
+    <a class="bottone secondario" href="{{ url_for('catalogo_pdf_file', did=d0.id) }}" target="_blank" rel="noopener" data-apri-doc data-titolo="{{ d0.nome_file }}"
+       data-scarica="{{ url_for('catalogo_pdf_file', did=d0.id, scarica=1) }}">Vedi il PDF</a>
+    <a class="bottone secondario" href="{{ url_for('catalogo_pdf', did=d0.id) }}">Sfoglia e collega</a>
+  {% else %}<a class="bottone secondario" href="{{ url_for('catalogo', cid=cat.id, scheda='documento') }}#allega-pdf">Allega il PDF originale</a>{% endif %}</span>
 </div>
 <p class="muto" style="margin-top:0">{{ TIPI.get(cat.tipo, cat.tipo) }}{% if cat.marca %} di <b>{{ cat.marca }}</b>{% endif %} · venduto da
   {% for fo in forn_cat %}<a href="{{ url_for('fornitore', fid=fo.id, vista='cataloghi') }}">{{ fo.nome }}</a>{{ ', ' if not loop.last }}{% else %}<a href="{{ url_for('catalogo', cid=cat.id, scheda='fornitori') }}">nessun fornitore: aggiungilo</a>{% endfor %}</p>
@@ -24,14 +31,14 @@
   <table class="tab-cat"><thead><tr><th>File</th><th>Edizione</th><th class="n">Pagine</th><th class="n">Immagini collegate</th><th>Caricato il</th><th></th></tr></thead><tbody>
   {% for d in documenti %}<tr><td><a href="{{ url_for('catalogo_pdf', did=d.id) }}"><b>{{ d.nome_file }}</b></a></td><td>{{ d.edizione or '–' }}</td>
     <td class="n">{{ d.pagine }}</td><td class="n">{{ d.n_collegate }}</td><td>{{ d.caricato_il|data }}</td>
-    <td style="white-space:nowrap"><a href="{{ url_for('catalogo_pdf', did=d.id) }}">Sfoglia e collega</a> · <a href="{{ url_for('catalogo_pdf_file', did=d.id) }}" target="_blank">Apri il PDF</a> ·
+    <td style="white-space:nowrap"><a href="{{ url_for('catalogo_pdf_file', did=d.id) }}" target="_blank" rel="noopener" data-apri-doc data-titolo="{{ d.nome_file }}" data-scarica="{{ url_for('catalogo_pdf_file', did=d.id, scarica=1) }}">Vedi</a> · <a href="{{ url_for('catalogo_pdf_file', did=d.id, scarica=1) }}">Scarica</a> · <a href="{{ url_for('catalogo_pdf', did=d.id) }}">Sfoglia e collega</a> ·
       <form method="post" style="display:inline"><input type="hidden" name="documento_id" value="{{ d.id }}"><input type="hidden" name="scheda" value="documento"><button name="azione" value="pdf_togli" class="link neg" data-conferma="Togliere il PDF dal catalogo? Si tolgono anche le {{ d.n_collegate }} immagini collegate.">togli</button></form></td></tr>{% endfor %}
   </tbody></table>
   <form class="riga" method="get" style="margin-top:12px"><input type="hidden" name="scheda" value="documento">
     <label style="flex:1">Cerca nel PDF (parola o codice)<input name="q" value="{{ request.args.get('q', '') }}" placeholder="es. cremonese, PR50553"></label><button class="secondario">Cerca</button></form>
   {% if request.args.get('q') %}<ul style="margin-top:8px">{% for t in trovate %}<li><a href="{{ url_for('catalogo_pdf', did=t.documento_id, p=t.numero, q=request.args.get('q')) }}">pagina {{ t.numero }}</a> <span class="muto">… {{ t.estratto }} …</span></li>{% else %}<li class="muto">Non trovato.</li>{% endfor %}</ul>{% endif %}
-  {% else %}<p class="muto">Nessun PDF allegato. Allegando il PDF del fornitore lo sfogli da qui, ritrovi le pagine di ogni codice e colleghi sezioni e foto alle tipologie.</p>{% endif %}
-  <form class="riga" method="post" enctype="multipart/form-data" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
+  {% else %}<p class="msg avviso">Nessun PDF allegato{% if cat.file_nome %}: i dati vengono da {{ cat.file_nome }}{% endif %}. Allega qui il PDF originale del fornitore: resta salvato nel programma (cartella dati, compresa nelle copie di sicurezza), si vede accanto ai dati, si scarica, e ritrovi le pagine di ogni codice.</p>{% endif %}
+  <form class="riga" method="post" enctype="multipart/form-data" id="allega-pdf" style="margin-top:12px;border-top:1px solid var(--bordo);padding-top:10px">
     <input type="hidden" name="scheda" value="documento">
     <label style="flex:1">{{ 'Aggiungi un altro PDF (edizione nuova o altra parte del catalogo)' if documenti else 'Allega il PDF del catalogo' }}<input type="file" name="file" accept=".pdf" required></label>
     <button name="azione" value="pdf" class="secondario">Allega</button>

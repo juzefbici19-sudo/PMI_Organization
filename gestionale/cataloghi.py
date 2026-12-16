@@ -265,7 +265,8 @@ def elenco(conn, *, fornitore_id: int | None = None, anche_disattivi: bool = Tru
            " WHERE s.catalogo_id = c.id AND r.da_verificare = 1) + (SELECT COUNT(*) FROM righe_kit rk "
            " JOIN kit k ON k.id = rk.kit_id WHERE k.catalogo_id = c.id AND rk.da_verificare = 1) AS da_verificare, "
            "(SELECT COUNT(*) FROM kit k WHERE k.catalogo_id = c.id) AS n_kit, "
-           "(SELECT COUNT(*) FROM documenti_catalogo d WHERE d.catalogo_id = c.id) AS n_pdf "
+           "(SELECT COUNT(*) FROM documenti_catalogo d WHERE d.catalogo_id = c.id) AS n_pdf, "
+           "(SELECT MAX(d.id) FROM documenti_catalogo d WHERE d.catalogo_id = c.id) AS pdf_id "
            "FROM cataloghi c WHERE 1=1 ")
     par: list = []
     if fornitore_id:
