@@ -408,7 +408,7 @@ def test_articoli_pannello_laterale_e_senza_prezzo(client):
         a2 = m.nuovo_articolo(c, codice="CER1", descrizione="Cerniera")
         c.close()
     h = client.get("/articoli").get_data(as_text=True)
-    assert f'data-pannello="{a1}"' in h and "1 articoli senza prezzo" in h
+    assert f'data-pannello="{a1}"' in h and "Senza prezzo" in h
     h = client.get("/articoli?prezzo=manca").get_data(as_text=True)
     assert "CER1" in h and "MAN1" not in h
     p = client.get(f"/articoli/{a1}/pannello?torna=/articoli?pannello={a1}").get_data(as_text=True)

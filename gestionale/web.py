@@ -26,6 +26,7 @@ from . import gestione as ge
 from . import materiali as m
 from . import magazzino as mg
 from . import storico as st
+from . import panoramica as pn
 from . import report as rp
 from . import avvisi as av
 from . import servizi as s
@@ -418,13 +419,16 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         forn = int(f.get("fornitore") or 0) or None
         righe = m.elenco(c, q=f.get("q", "").strip(), famiglia=f.get("famiglia", ""),
                          gruppo=f.get("gruppo", ""), fornitore_id=forn, disattivati=bool(f.get("disattivati")),
-                         senza_prezzo=f.get("prezzo") == "manca")
+                         senza_prezzo=f.get("prezzo") == "manca", prezzo_vecchio=f.get("prezzo") == "vecchio",
+                         senza_ricarico=f.get("ricarico") == "manca")
         n_esempi = c.execute("SELECT COUNT(*) FROM articoli WHERE descrizione LIKE ?",
                              (m.ESEMPIO + "%",)).fetchone()[0]
         return render_template("articoli.html", righe=righe, q=f.get("q", ""), famiglia=f.get("famiglia", ""),
                                gruppo=f.get("gruppo", ""), fornitore=forn or 0, gruppi=m.gruppi(c),
                                fornitori=m.fornitori(c), TIPI=m.TIPI_RICARICO, n_esempi=n_esempi,
                                disattivati=bool(f.get("disattivati")), solo_senza_prezzo=f.get("prezzo") == "manca",
+                               f_prezzo=f.get("prezzo", ""), f_ricarico=f.get("ricarico", ""),
+                               pan=pn.articoli(c),
                                n_senza_prezzo=c.execute(
                                    "SELECT COUNT(*) FROM articoli a WHERE a.attivo = 1 AND NOT EXISTS "
                                    "(SELECT 1 FROM prezzi p WHERE p.articolo_id = a.id)").fetchone()[0],
@@ -784,6 +788,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                        n_sotto_scorta=sum(1 for r in tutte if r["sotto_scorta"]),
                        n_impegnati=sum(1 for r in tutte if r["impegnato"] > 1e-9),
                        n_da_ordinare=sum(1 for r in tutte if r["da_ordinare"] > 1e-9))
+        ctx["pan"] = pn.magazzino(c)
         return render_template("magazzino.html", **ctx)
 
     @app.route("/magazzino/movimento", methods=["POST"])

@@ -1,4 +1,23 @@
 {% extends "base.html" %}{% block titolo %}Magazzino{% endblock %}
+{% import "_panoramica.html" as pg %}
+{% block panoramica %}
+<section><div class="pan-kpi"><div class="muto">Valore<b>{{ pan.valore|euro }}</b></div><div class="muto">In giacenza<b>{{ pan.articoli_in_giacenza }}</b></div></div>
+  <div class="pan-nota">All'ultimo prezzo d'acquisto{% if pan.senza_valore %}; {{ pan.senza_valore }} articoli senza prezzo non sono contati{% endif %}.</div></section>
+<section><h4>Valore per famiglia</h4>
+  {{ pg.anello(pan.fette, (pan.valore / 1000)|round|int ~ 'k' if pan.valore >= 10000 else pan.valore|round|int, 'euro', 'magazzino', 'famiglia', famiglia if vista == 'disponibilita' else '') }}</section>
+<section><h4>Scorte</h4>
+  {% set tot = [pan.articoli_in_giacenza, pan.stato.da_ordinare, pan.stato.sotto_scorta, pan.stato.impegnati, 1]|max %}
+  {{ pg.barra('Da ordinare', pan.stato.da_ordinare, tot, url_for('magazzino', solo='da_ordinare') if pan.stato.da_ordinare else none, 'rosso', solo == 'da_ordinare', "Servono per gli impegni o per tornare alla scorta minima") }}
+  {{ pg.barra('Sotto la scorta minima', pan.stato.sotto_scorta, tot, url_for('magazzino', solo='sotto_scorta') if pan.stato.sotto_scorta else none, 'avviso', solo == 'sotto_scorta') }}
+  {{ pg.barra('Impegnati da preventivi e commesse', pan.stato.impegnati, tot, url_for('magazzino', solo='impegnati') if pan.stato.impegnati else none, '', solo == 'impegnati') }}
+  {% if pan.stato.negativo %}{{ pg.barra('Giacenza sotto zero', pan.stato.negativo, tot, none, 'rosso', false, "Scarichi senza carico: controlla i movimenti o fai un inventario") }}{% endif %}
+</section>
+<section><h4>Movimenti, ultime 8 settimane</h4>
+  <div class="pan-sett">{% for w in pan.settimane %}<a href="{{ url_for('magazzino', vista='movimenti', dal=w.dal, al=w.al) }}" title="Settimana dal {{ w.dal|data }}: {{ w.carichi }} carichi, {{ w.scarichi }} scarichi">
+    <i class="car" style="height:{{ (w.carichi / pan.massimo * 100)|round(1) }}%"></i><i class="sca" style="height:{{ (w.scarichi / pan.massimo * 100)|round(1) }}%"></i></a>{% endfor %}</div>
+  <div class="pan-nota"><span class="pan-pall" style="display:inline-block;background:#00b894"></span> carichi · <span class="pan-pall" style="display:inline-block;background:#f47230"></span> scarichi · clic su una settimana per vederla</div>
+</section>
+{% endblock %}
 {% block corpo %}
 <h1>Magazzino</h1>
 <div class="sottonav" style="align-items:center;flex-wrap:wrap">

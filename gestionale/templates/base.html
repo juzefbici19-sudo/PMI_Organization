@@ -124,9 +124,14 @@
   header .badge-scaduti { margin-left:auto; } header .badge-scaduti + .ingranaggio { margin-left:0; }
 
   /* pannello "Da tenere d'occhio" a sinistra */
-  .pannello-sx { position:fixed; left:14px; top:72px; width:236px; max-height:calc(100vh - 150px); overflow:auto; z-index:20;
-    background:#fff; border:1px solid var(--bordo); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:13px; }
+  .colonna-sx { position:fixed; left:14px; top:72px; width:236px; max-height:calc(100vh - 90px); overflow:auto; z-index:20;
+    display:flex; flex-direction:column; gap:12px; padding-bottom:4px; scrollbar-width:thin; }
+  .pannello-sx { background:#fff; border:1px solid var(--bordo); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:13px; flex-shrink:0; }
+  .pannello-avvisi { max-height:calc(100vh - 150px); overflow:auto; }
+  body.con-panoramica .pannello-avvisi { max-height:45vh; }
   .pannello-sx .ps-testa { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-bottom:1px solid var(--bordo); font-weight:600; position:sticky; top:0; background:#fff; }
+  .ps-conta { background:#c0392b; color:#fff; border-radius:9px; padding:0 6px; font-size:11px; margin-left:6px; }
+  body.ps-chiuso .ps-apri { transform:rotate(180deg); }
   .pannello-sx .ps-testa button { background:none; color:var(--muto); border:0; padding:0 4px; font-size:16px; line-height:1; }
   .pannello-sx section { padding:9px 12px; border-bottom:1px solid #eef1f4; } .pannello-sx section:last-child { border-bottom:0; }
   .pannello-sx h4 { margin:0 0 4px; font-size:11.5px; text-transform:uppercase; letter-spacing:.4px; color:var(--muto); font-weight:600; }
@@ -136,10 +141,37 @@
   .ps-linguetta { position:fixed; left:0; top:84px; z-index:20; background:var(--blu); color:#fff; border:0; border-radius:0 8px 8px 0; padding:10px 7px; font-size:12px;
     writing-mode:vertical-rl; transform:rotate(180deg); cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.15); }
   .ps-linguetta b { display:inline-block; background:#c0392b; border-radius:9px; padding:3px 1px; margin-top:6px; font-size:11px; }
-  body.ps-chiuso .pannello-sx, body:not(.ps-chiuso) .ps-linguetta { display:none; }
-  @media (min-width:1300px) { body:not(.ps-chiuso) main { margin-left:max(264px, calc((100vw - 1200px) / 2)); } }
-  @media (max-width:1299px) { body:not(.ps-chiuso) .pannello-sx { box-shadow:0 8px 30px rgba(0,0,0,.25); } }
-  @media print { .pannello-sx, .ps-linguetta { display:none !important; } }
+  body.ps-chiuso .pannello-avvisi, body:not(.ps-chiuso) .ps-linguetta { display:none; }
+  @media (min-width:1300px) { body:not(.ps-chiuso) main, body.con-panoramica main { margin-left:max(264px, calc((100vw - 1200px) / 2)); } }
+  @media (max-width:1299px) { body:not(.ps-chiuso) .pannello-avvisi { box-shadow:0 8px 30px rgba(0,0,0,.25); } }
+  @media print { .colonna-sx, .ps-linguetta, .pan-inline { display:none !important; } }
+  /* Panoramica della pagina (Articoli, Magazzino): pannello fisso sotto gli avvisi; sugli schermi stretti va in cima alla pagina */
+  .pannello-pan .ps-testa { cursor:pointer; }
+  body.pan-chiusa .pannello-pan section, body.pan-chiusa .pan-inline .pan-corpo { display:none; }
+  .pan-freccia { transition:transform .15s; display:inline-block; } body.pan-chiusa .pan-freccia { transform:rotate(-90deg); }
+  .pan-inline { display:none; }
+  @media (min-width:1300px) { body.con-panoramica.ps-chiuso .ps-linguetta { display:none; }
+    body.con-panoramica.ps-chiuso .pannello-avvisi { display:block; } body.con-panoramica.ps-chiuso .pannello-avvisi section { display:none; } }
+  @media (max-width:1299px) { .pannello-pan { display:none; } .pan-inline { display:block; } body.ps-chiuso .colonna-sx { pointer-events:none; } body.ps-chiuso .colonna-sx > * { pointer-events:auto; } }
+  .pan-inline { background:#fff; border:1px solid var(--bordo); border-radius:10px; margin-bottom:14px; font-size:13px; }
+  .pan-inline .ps-testa { display:flex; justify-content:space-between; padding:9px 14px; font-weight:600; cursor:pointer; border-bottom:1px solid var(--bordo); }
+  .pan-inline .pan-corpo { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+  .pan-inline section { padding:9px 14px; }
+  .pan-inline h4 { margin:0 0 4px; font-size:11.5px; text-transform:uppercase; letter-spacing:.4px; color:var(--muto); font-weight:600; }
+  .pan-inline a, .pannello-pan a { text-decoration:none; } .pan-inline a:hover, .pannello-pan a:hover { text-decoration:underline; }
+  .pan-kpi { display:flex; gap:10px; } .pan-kpi div { flex:1; } .pan-kpi b { display:block; font-size:18px; color:var(--testo); }
+  .pan-anello { display:flex; gap:10px; align-items:center; } .pan-anello svg { width:92px; height:92px; flex-shrink:0; }
+  .pan-anello svg a circle { transition:stroke-width .1s; cursor:pointer; } .pan-anello svg a:hover circle { stroke-width:7.5; }
+  .pan-leg { flex:1; min-width:0; } .pan-leg a { display:flex; gap:6px; align-items:center; padding:1px 0; color:var(--testo); }
+  .pan-leg a span:nth-child(2) { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .pan-leg .attivo { font-weight:700; }
+  .pan-pall { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .pan-barra { display:block; color:var(--testo); padding:3px 0; } .pan-barra .t { display:flex; justify-content:space-between; gap:6px; }
+  .pan-barra .b { display:block; height:6px; border-radius:3px; background:#eef1f4; margin-top:2px; overflow:hidden; } .pan-barra .b i { display:block; height:100%; border-radius:3px; background:var(--blu); }
+  .pan-barra.avviso .b i { background:#e0a100; } .pan-barra.rosso .b i { background:#c0392b; } .pan-barra.attivo { font-weight:700; }
+  .pan-sett { display:flex; align-items:flex-end; gap:4px; height:56px; margin-top:4px; }
+  .pan-sett a { flex:1; display:flex; flex-direction:column-reverse; height:100%; border-radius:3px; } .pan-sett a:hover { background:#f2f5f8; }
+  .pan-sett i { display:block; width:100%; } .pan-sett .car { background:#00b894; } .pan-sett .sca { background:#f47230; border-radius:3px 3px 0 0; }
+  .pan-nota { color:var(--muto); font-size:11.5px; margin-top:4px; }
   /* telefono: menu su una seconda riga che scorre, pannello a scomparsa più discreto */
   @media (max-width:700px) {
     header { flex-wrap:wrap; height:auto; padding:8px 12px 0; gap:10px; }
@@ -151,7 +183,7 @@
     h1 { font-size:21px; }
     .card { overflow-x:auto; padding:14px; }
     .ps-linguetta { top:auto; bottom:84px; padding:8px 5px; font-size:11px; opacity:.92; }
-    .pannello-sx { left:8px; right:8px; width:auto; top:110px; }
+    .colonna-sx { left:8px; right:8px; width:auto; top:110px; }
     dialog.popup { width:96vw; }
   }
 </style>
@@ -178,8 +210,11 @@
     <span>Impostazioni</span></a>
 </header>
 {% set A = AVVISI() %}
-<aside class="pannello-sx" aria-label="Da tenere d'occhio">
-  <div class="ps-testa">Da tenere d'occhio <button type="button" onclick="pannelloSx(false)" title="Chiudi il pannello">«</button></div>
+{% set PANORAMICA %}{% block panoramica %}{% endblock %}{% endset %}
+{% if PANORAMICA|trim %}<script>document.body.classList.add('con-panoramica'); var pz = localStorage.getItem('panoramica'); if (pz === 'chiusa' || (pz === null && window.innerWidth < 700)) document.body.classList.add('pan-chiusa');</script>{% endif %}
+<div class="colonna-sx">
+<aside class="pannello-sx pannello-avvisi" aria-label="Da tenere d'occhio">
+  <div class="ps-testa">Da tenere d'occhio{% if A.totale %} <span class="ps-conta">{{ A.totale }}</span>{% endif %} <button type="button" onclick="pannelloSx(document.body.classList.contains('ps-chiuso'))" title="Apri o chiudi gli avvisi" class="ps-apri">«</button></div>
   <section><h4>Pagamenti</h4>
     {% if A.n_scaduti %}<a href="#" data-apri="scaduti" class="ps-riga"><span class="rosso">{{ A.n_scaduti }} scadut{{ 'o' if A.n_scaduti == 1 else 'i' }}</span><span class="rosso">{{ (A.scaduti_uscite + A.scaduti_entrate)|euro }}</span></a>{% endif %}
     {% if A.n_prossime %}<a href="{{ url_for('bilancio_scadenze') }}" class="ps-riga"><span>Prossimi {{ 7 }} giorni: {{ A.n_prossime }}</span><span></span></a>
@@ -201,10 +236,17 @@
     {% else %}<div class="tutto-ok">Nessun preventivo inviato in scadenza.</div>{% endfor %}
   </section>
 </aside>
+{% if PANORAMICA|trim %}<aside class="pannello-sx pannello-pan" aria-label="Panoramica della pagina">
+  <div class="ps-testa" onclick="panoramica()" title="Apri o chiudi la panoramica">Panoramica <span class="pan-freccia">▾</span></div>
+  {{ PANORAMICA }}
+</aside>{% endif %}
+</div>
 <button type="button" class="ps-linguetta" onclick="pannelloSx(true)" title="Apri il pannello Da tenere d'occhio">Da tenere d'occhio{% if A.totale %} <b>{{ A.totale }}</b>{% endif %}</button>
-<script>function pannelloSx(apri){ document.body.classList.toggle('ps-chiuso', !apri); localStorage.setItem('pannello_sx', apri ? 'aperto' : 'chiuso'); }</script>
+<script>function pannelloSx(apri){ document.body.classList.toggle('ps-chiuso', !apri); localStorage.setItem('pannello_sx', apri ? 'aperto' : 'chiuso'); }
+function panoramica(){ var c = !document.body.classList.contains('pan-chiusa'); document.body.classList.toggle('pan-chiusa', c); localStorage.setItem('panoramica', c ? 'chiusa' : 'aperta'); }</script>
 <main>
   {% for cat, m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}
+  {% if PANORAMICA|trim %}<div class="pan-inline" aria-label="Panoramica della pagina"><div class="ps-testa" onclick="panoramica()">Panoramica <span class="pan-freccia">▾</span></div><div class="pan-corpo">{{ PANORAMICA }}</div></div>{% endif %}
   {% block corpo %}{% endblock %}
 </main>
 <div class="drawer-velo" data-chiudi></div>
