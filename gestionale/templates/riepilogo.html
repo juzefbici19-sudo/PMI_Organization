@@ -28,12 +28,25 @@
   .scad { display:grid; grid-template-columns:90px 1fr auto; gap:8px; padding:7px 0; border-bottom:1px solid #eef0f2; font-size:14px; }
   .scad .data.scaduta { color:var(--rosso); font-weight:600; }
   details.tabella summary { cursor:pointer; color:var(--blu); font-size:13px; margin-top:8px; }
+  .passi { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; margin-top:10px; }
+  @media (max-width:1000px){ .passi { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  .passi a { display:block; border:1px solid var(--bordo); border-radius:8px; padding:10px 12px; text-decoration:none; color:var(--testo); font-size:13px; }
+  .passi a:hover { border-color:var(--blu); }
+  .passi a b { display:block; font-size:14px; margin-bottom:3px; } .passi a b i { font-style:normal; color:var(--blu); margin-right:4px; }
+  .passi a.fatto { background:#f3f8f3; border-color:#cfe3cf; } .passi a.fatto b i { color:#2e7d32; } .passi a.fatto span { color:#6b7a8c; }
 </style>
 <div class="viz">
 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><h1>Riepilogo</h1>
   <span data-zona="periodo" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muto">{{ dal|data }} – {{ al|data }}{% if n_filtri %} · {{ n_filtri }} filtr{{ 'o' if n_filtri == 1 else 'i' }} attiv{{ 'o' if n_filtri == 1 else 'i' }}{% endif %}</span>
     <a class="bottone secondario" style="padding:5px 12px;font-size:13px" href="{{ url_for('riepilogo_report', **args_filtri) }}" target="_blank">Report PDF</a>
     <a class="bottone secondario" style="padding:5px 12px;font-size:13px" href="{{ url_for('riepilogo_report', excel=1, **args_filtri) }}">Excel</a></span></div>
+{% if passi %}<div class="card" id="primi-passi">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0">Per iniziare</h2>
+    <span class="muto" style="font-size:13px">{{ passi|selectattr('fatto')|list|length }} di {{ passi|length }} fatti · <a href="#" onclick="localStorage.setItem('primi_passi','nascosti');document.getElementById('primi-passi').remove();return false">nascondi</a></span></div>
+  <div class="passi">{% for p in passi %}<a href="{{ url_for(p.endpoint, **p.args) }}" class="{{ 'fatto' if p.fatto }}"><b><i>{{ '✓' if p.fatto else loop.index }}</i>{{ p.titolo }}</b><span>{{ p.testo }}</span></a>{% endfor %}</div>
+</div>
+<script>if (localStorage.getItem('primi_passi') === 'nascosti') document.getElementById('primi-passi').remove();</script>{% endif %}
+
 {% include "_filtri.html" %}
 
 <div data-zona="risultati">

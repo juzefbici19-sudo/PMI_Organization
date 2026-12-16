@@ -42,3 +42,30 @@ def avvisi(conn) -> dict:
     out["totale"] = (out["n_scaduti"] + out["n_prossime"] + out["da_ordinare"] + out["n_consegne"]
                      + out["n_preventivi"])
     return out
+
+
+def primi_passi(conn) -> list[dict]:
+    """I passi per partire con un gestionale nuovo, con quelli gia' fatti segnati. Vuoto quando sono tutti fatti."""
+    from . import fatture as fa
+
+    def conta(sql: str) -> int:
+        return conn.execute(sql).fetchone()[0]
+
+    passi = [
+        {"fatto": bool(fa.impostazione(conn, "ditta_nome") and fa.impostazione(conn, "ditta_piva")),
+         "titolo": "Dati della tua azienda", "testo": "Ragione sociale e P.IVA: servono per controllare le fatture.",
+         "endpoint": "strumenti", "args": {"sezione": "ditta"}},
+        {"fatto": conta("SELECT COUNT(*) FROM fatture") > 0,
+         "titolo": "Carica le fatture", "testo": "XML, PDF o ZIP: fornitori, prezzi e scadenze si creano da soli.",
+         "endpoint": "fatture", "args": {}},
+        {"fatto": conta("SELECT COUNT(*) FROM voci_ricorrenti") > 0,
+         "titolo": "Spese che si ripetono", "testo": "Affitto, utenze, rate: si mettono una volta e tornano ogni mese.",
+         "endpoint": "bilancio_fisse", "args": {}},
+        {"fatto": conta("SELECT COUNT(*) FROM articoli") > 0,
+         "titolo": "Articoli e prezzi", "testo": "Dal listino Excel, dalla distinta PDF o dalle fatture d'acquisto.",
+         "endpoint": "articoli", "args": {}},
+        {"fatto": conta("SELECT (SELECT COUNT(*) FROM preventivi) + (SELECT COUNT(*) FROM commesse)") > 0,
+         "titolo": "Il primo preventivo", "testo": "Accettato diventa una commessa con costi e margine previsti.",
+         "endpoint": "preventivi", "args": {}},
+    ]
+    return [] if all(p["fatto"] for p in passi) else passi

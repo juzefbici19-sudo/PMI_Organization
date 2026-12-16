@@ -493,3 +493,9 @@ def test_ricerca_globale(tmp_path):
     r = cl.get("/cerca?q=rossi").get_data(as_text=True)
     assert "Ferramenta Rossi" in r and "Fornitori" in r
     assert "Ctrl K" in cl.get("/").get_data(as_text=True)
+
+
+def test_per_iniziare_e_un_solo_periodo_attivo(client):
+    h = client.get("/").get_data(as_text=True)
+    assert "Per iniziare" in h and "0 di 5 fatti" in h
+    assert h.count('class="chip attivo"') == 1        # anno corrente e Tutto coincidono: se ne evidenzia uno

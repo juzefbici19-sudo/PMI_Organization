@@ -4,7 +4,7 @@
   <div class="filtri-periodo">
     <label>Dal<input type="date" name="dal" value="{{ dal }}"></label>
     <label>Al<input type="date" name="al" value="{{ al }}"></label>
-    <div class="chips" data-zona="chips">{% for nome, d1, d2 in preset %}<a class="chip {{ 'attivo' if d1 == dal and d2 == al }}" href="{{ url_for(request.endpoint, **(args_filtri | combine_args(dal=d1, al=d2, voce=voce))) }}">{{ nome }}</a>{% endfor %}</div>
+    <div class="chips" data-zona="chips">{% set uno = namespace(fatto=false) %}{% for nome, d1, d2 in preset %}{% set att = d1 == dal and d2 == al and not uno.fatto %}{% if att %}{% set uno.fatto = true %}{% endif %}<a class="chip {{ 'attivo' if att }}" href="{{ url_for(request.endpoint, **(args_filtri | combine_args(dal=d1, al=d2, voce=voce))) }}">{{ nome }}</a>{% endfor %}</div>
   </div>
   <div class="filtri-campi">
     <label>Gruppo di lavoro{% with gsel=flt.gruppo_id or 0, nome_campo='gruppo', vuoto='Tutti', con_da_assegnare=true %}{% include "_select_gruppo.html" %}{% endwith %}</label>

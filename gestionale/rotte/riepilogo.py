@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from flask import render_template, request
 from .. import bilancio as b
 from .. import commesse as cm
+from .. import avvisi as av
 from .. import gestione as ge
 from .. import report as rp
 from .. import servizi as s
@@ -82,7 +83,8 @@ def registra(app, h):
         mx = max([max(m["ricavi"], m["costi"]) for m in rie["mesi"]] + [1])
         return render_template("riepilogo.html", conteggi=conteggi, caricamenti=caricamenti, rie=rie, k=rie["kpi"],
                                valore=sum(r["valore"] or 0 for r in inv), margini=margini, max_mese=mx,
-                               scadenze=scadenze, oggi_s=oggi_s, MESI=MESI, **_contesto_filtri(c, dal, al, filtri))
+                               scadenze=scadenze, oggi_s=oggi_s, MESI=MESI, passi=av.primi_passi(c),
+                               **_contesto_filtri(c, dal, al, filtri))
 
     @app.route("/riepilogo/report")
     def riepilogo_report():
