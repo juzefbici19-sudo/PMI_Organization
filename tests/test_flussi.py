@@ -138,3 +138,22 @@ def test_magazzino_carico_scarico_e_disponibilita(app_db):
     assert "PRF-70" in h
     assert cl.get("/magazzino/excel").data[:2] == b"PK"
     assert cl.get("/magazzino?solo=da_ordinare").status_code == 200
+
+
+def test_bozze_ordine_per_fornitore(app_db):
+    cl, c = app_db
+    assert "Niente da ordinare" in cl.get("/magazzino/ordini").get_data(as_text=True)
+    fid = c.execute("INSERT INTO fornitori (nome, email) VALUES ('Ferramenta Bianchi', 'ordini@example.com')").lastrowid
+    a1 = m.nuovo_articolo(c, codice="MAN-1", descrizione="Maniglia", um="pz")
+    m.nuovo_articolo(c, codice="GUA-1", descrizione="Guarnizione", um="m")
+    c.execute("UPDATE articoli SET fornitore_id = ?, scorta_minima = 3.2 WHERE id = ?", (fid, a1))
+    c.execute("UPDATE articoli SET scorta_minima = 12.5 WHERE codice = 'GUA-1'")
+    c.commit()
+    prima = c.execute("SELECT COUNT(*) FROM movimenti").fetchone()[0]
+    from gestionale import magazzino as mg
+    bozze = mg.bozze_ordine(c)
+    assert bozze[0]["fornitore"]["nome"] == "Ferramenta Bianchi" and bozze[0]["righe"][0]["quantita"] == 4
+    assert bozze[1]["fornitore"] is None and bozze[1]["righe"][0]["quantita"] == 12.5
+    h = cl.get("/magazzino/ordini").get_data(as_text=True)
+    assert "Richiesta d'ordine" in h and "ordini@example.com" in h and "senza fornitore preferito" in h
+    assert c.execute("SELECT COUNT(*) FROM movimenti").fetchone()[0] == prima     # solo una bozza

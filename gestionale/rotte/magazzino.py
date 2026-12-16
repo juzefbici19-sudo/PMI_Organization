@@ -13,7 +13,7 @@ from ..web import FAMIGLIE
 
 def registra(app, h):
     """Rotte registrate direttamente sull'app: i nomi delle pagine (url_for) restano quelli di sempre."""
-    _excel = h._excel; _float = h._float; _impagina = h._impagina; _scarica = h._scarica; db = h.db
+    _ditta = h._ditta; _excel = h._excel; _float = h._float; _impagina = h._impagina; _scarica = h._scarica; db = h.db
 
     # ------------------------------------------------------------- magazzino
     @app.route("/magazzino")
@@ -83,6 +83,11 @@ def registra(app, h):
     @app.route("/magazzino/tutto")
     def magazzino_tutto():
         return _scarica(rp.excel([("Magazzino", mg.esporta_tutto(db()))]), f"magazzino_completo_{date.today()}.xlsx")
+
+    @app.route("/magazzino/ordini")
+    def magazzino_ordini():
+        c = db()
+        return render_template("magazzino_ordini.html", bozze=mg.bozze_ordine(c), DITTA=_ditta(c), oggi=date.today())
 
     @app.route("/magazzino/da-ordinare")
     def magazzino_da_ordinare():

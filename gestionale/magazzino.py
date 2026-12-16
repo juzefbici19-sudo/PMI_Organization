@@ -245,6 +245,26 @@ def da_ordinare_excel(conn) -> list[dict]:
             for r in sorted(righe, key=lambda r: (r["fornitore"] or "~", r["codice"]))]
 
 
+def bozze_ordine(conn) -> list[dict]:
+    """Il "da ordinare" diviso per fornitore preferito, pronto da stampare o mandare per email.
+    Non registra nulla: e' solo una bozza da controllare (quantita' a pezzi arrotondate per eccesso)."""
+    import math
+    per: dict = {}
+    for r in disponibilita(conn, solo="da_ordinare"):
+        fo = conn.execute("SELECT f.* FROM articoli a JOIN fornitori f ON f.id = a.fornitore_id WHERE a.id = ?",
+                          (r["articolo_id"],)).fetchone()
+        chiave = fo["id"] if fo else 0
+        if chiave not in per:
+            per[chiave] = {"fornitore": dict(fo) if fo else None, "righe": []}
+        q = r["da_ordinare"]
+        q = math.ceil(q - EPS) if (r["um"] or "pz") == "pz" else round(q, 3)
+        per[chiave]["righe"].append({"codice": r["codice"], "descrizione": r["descrizione"], "quantita": q,
+                                     "um": r["um"] or "pz", "giacenza": r["giacenza"], "impegnato": r["impegnato"],
+                                     "per": ", ".join(("prev. " if c["tipo"] == "preventivo" else "") + c["numero"]
+                                                      for c in r["commesse"])})
+    return sorted(per.values(), key=lambda b: (b["fornitore"] is None, (b["fornitore"] or {}).get("nome", "")))
+
+
 # ------------------------------------------------------------------ prelievo
 
 def anteprima_prelievo(conn, cid: int, magazzino: str) -> list[dict]:
