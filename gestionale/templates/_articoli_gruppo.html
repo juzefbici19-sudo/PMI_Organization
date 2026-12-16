@@ -1,0 +1,37 @@
+{% macro opz_diversi(k) %}{% if v[k] is sameas DIVERSI %}<option value="__diversi__" selected>(valori diversi)</option>{% endif %}{% endmacro %}
+{% macro ph(k) %}{{ '(valori diversi)' if v[k] is sameas DIVERSI else '–' }}{% endmacro %}
+{% macro val(k) %}{{ '' if v[k] is sameas DIVERSI or v[k] is none else (v[k]|num if v[k] is number else v[k]) }}{% endmacro %}
+<div class="testa" style="gap:10px">
+  <h2 style="font-size:17px">Modifica {{ arts|length }} articoli</h2>
+  <button type="button" class="chiudi" data-chiudi-pannello aria-label="Chiudi" style="margin-left:auto">×</button>
+</div>
+<div class="corpo">
+  <p class="muto" style="margin-top:0;font-size:13px">Cambia solo i campi che tocchi, uguali per tutti gli articoli scelti. Tutto il resto resta com'è.</p>
+  <details style="margin-bottom:10px;font-size:13px"><summary class="muto" style="cursor:pointer">Articoli scelti</summary>
+    <div style="max-height:140px;overflow:auto;margin-top:6px">{% for a in arts %}<div><b>{{ a.codice }}</b> <span class="muto">{{ a.descrizione or '' }}</span></div>{% endfor %}</div></details>
+  <form method="post" action="{{ url_for('articoli_gruppo') }}" class="pannello-form" id="form-gruppo">
+    {% for a in arts %}<input type="hidden" name="ids" value="{{ a.id }}">{% endfor %}
+    <input type="hidden" name="torna" value="{{ torna }}">
+    <div class="due-campi">
+      <div class="campo-g" data-campo="famiglia"><label>Famiglia<select name="famiglia">{{ opz_diversi('famiglia') }}{% for f in FAMIGLIE %}<option {{ 'selected' if f==v.famiglia }}>{{ f }}</option>{% endfor %}</select></label></div>
+      <div class="campo-g" data-campo="gruppo"><label>Gruppo<input name="gruppo" list="gruppo_g" value="{{ val('gruppo') }}" placeholder="{{ ph('gruppo') }}"></label></div>
+      <div class="campo-g" data-campo="um"><label>Unità<select name="um">{{ opz_diversi('um') }}{% for u in UM %}<option {{ 'selected' if u==v.um }}>{{ u }}</option>{% endfor %}</select></label></div>
+      <div class="campo-g" data-campo="scorta_minima"><label>Scorta minima<input name="scorta_minima" inputmode="decimal" value="{{ val('scorta_minima') }}" placeholder="{{ ph('scorta_minima') }}"></label></div>
+    </div>
+    <div class="campo-g" data-campo="fornitore_id"><label>Fornitore preferito<select name="fornitore_id">{{ opz_diversi('fornitore_id') }}<option value="" {{ 'selected' if v.fornitore_id is none }}>Nessuno</option>{% for f in fornitori %}<option value="{{ f.id }}" {{ 'selected' if f.id==v.fornitore_id }}>{{ f.nome }}</option>{% endfor %}</select></label></div>
+    <div class="due-campi">
+      <div class="campo-g" data-campo="ricarico_tipo"><label>Ricarico<select name="ricarico_tipo">{{ opz_diversi('ricarico_tipo') }}<option value="" {{ 'selected' if v.ricarico_tipo is none }}>Nessuno</option>{% for k, t in TIPI.items() %}<option value="{{ k }}" {{ 'selected' if k==v.ricarico_tipo }}>{{ t }}</option>{% endfor %}</select></label></div>
+      <div class="campo-g" data-campo="ricarico_valore"><label>Valore del ricarico<input name="ricarico_valore" inputmode="decimal" value="{{ val('ricarico_valore') }}" placeholder="{{ ph('ricarico_valore') }}"></label></div>
+      <div class="campo-g" data-campo="iva_pct"><label>IVA %<input name="iva_pct" inputmode="decimal" value="{{ val('iva_pct') }}" placeholder="{{ ph('iva_pct') }}"></label></div>
+      <div class="campo-g" data-campo="attivo"><label>Attivo<select name="attivo">{{ opz_diversi('attivo') }}<option value="1" {{ 'selected' if v.attivo == 1 }}>Sì</option><option value="0" {{ 'selected' if v.attivo == 0 }}>No, disattivato</option></select></label></div>
+    </div>
+    <datalist id="gruppo_g">{% for g in gruppi %}<option value="{{ g }}">{% endfor %}</datalist>
+    <div id="gruppo-riepilogo" class="msg avviso" style="display:none"></div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button type="button" id="gruppo-salva" disabled>Salva</button>
+      <button type="submit" id="gruppo-conferma" style="display:none">Conferma</button>
+      <button type="button" class="secondario" id="gruppo-indietro" style="display:none">Indietro</button>
+      <span class="muto" id="gruppo-stato" style="font-size:13px">Nessun campo cambiato</span>
+    </div>
+  </form>
+</div>

@@ -304,6 +304,62 @@ def salva_articolo(conn, aid: int, *, descrizione: str, famiglia: str, gruppo: s
     conn.commit()
 
 
+FAMIGLIE = ["profilo", "accessorio", "guarnizione", "riempimento", "altro"]
+
+# campi che si possono cambiare insieme su piu' articoli: nome da mostrare
+CAMPI_GRUPPO = {"famiglia": "Famiglia", "gruppo": "Gruppo", "um": "Unità", "scorta_minima": "Scorta minima",
+                "fornitore_id": "Fornitore preferito", "ricarico_tipo": "Tipo di ricarico",
+                "ricarico_valore": "Valore del ricarico", "iva_pct": "IVA %", "attivo": "Attivo"}
+
+
+def valori_comuni(conn, ids: list[int]) -> dict:
+    """Per ogni campo modificabile in gruppo: il valore se e' uguale per tutti, altrimenti DIVERSI."""
+    righe = conn.execute(f"SELECT * FROM articoli WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()
+    out = {}
+    for k in CAMPI_GRUPPO:
+        vals = {r[k] for r in righe}
+        out[k] = vals.pop() if len(vals) == 1 else DIVERSI
+    return out
+
+
+DIVERSI = object()
+
+
+def modifica_gruppo(conn, ids: list[int], valori: dict) -> int:
+    """Cambia SOLO i campi indicati, uguali per tutti gli articoli scelti; il resto resta com'e'.
+    Tutto o niente: se un valore non va bene non si cambia nessun articolo."""
+    if not ids:
+        raise ValueError("Seleziona almeno un articolo.")
+    if not valori:
+        raise ValueError("Non hai cambiato nessun campo.")
+    for k in valori:
+        if k not in CAMPI_GRUPPO:
+            raise ValueError(f"Campo non modificabile: {k}")
+    v = dict(valori)
+    if "famiglia" in v and v["famiglia"] not in FAMIGLIE:
+        raise ValueError("Famiglia non valida.")
+    if "ricarico_tipo" in v:
+        v["ricarico_tipo"] = v["ricarico_tipo"] or None
+        if v["ricarico_tipo"] and v["ricarico_tipo"] not in TIPI_RICARICO:
+            raise ValueError("Tipo di ricarico non valido.")
+    if v.get("scorta_minima") is not None and v["scorta_minima"] < 0:
+        raise ValueError("La scorta minima non può essere negativa.")
+    if "scorta_minima" in v and not v["scorta_minima"]:
+        v["scorta_minima"] = None
+    if "gruppo" in v:
+        v["gruppo"] = (v["gruppo"] or "").strip() or None
+    if v.get("fornitore_id") and not conn.execute("SELECT 1 FROM fornitori WHERE id = ?",
+                                                  (v["fornitore_id"],)).fetchone():
+        raise ValueError("Fornitore non trovato.")
+    if "attivo" in v:
+        v["attivo"] = 1 if v["attivo"] else 0
+    sets = ", ".join(f"{k} = ?" for k in v)
+    with conn:                                   # un'unica transazione
+        n = conn.execute(f"UPDATE articoli SET {sets} WHERE id IN ({','.join('?' * len(ids))})",
+                         [*v.values(), *ids]).rowcount
+    return n
+
+
 def nuovo_articolo(conn, *, codice: str, descrizione: str = "", famiglia: str = "altro", um: str = "pz",
                    gruppo: str | None = None, fornitore: str | None = None, prezzo: float | None = None,
                    valido_dal: str | None = None, ricarico_tipo: str | None = None,

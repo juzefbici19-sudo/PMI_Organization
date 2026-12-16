@@ -424,3 +424,35 @@ def test_articoli_pannello_laterale_e_senza_prezzo(client):
         a = c.execute("SELECT descrizione, scorta_minima FROM articoli WHERE id = ?", (a2,)).fetchone()
         assert (a[0], a[1]) == ("Cerniera 3D", 4)
     assert client.get("/articoli/9999/pannello").status_code == 404
+
+
+def test_articoli_modifica_di_gruppo_solo_campi_toccati(client):
+    from gestionale import materiali as m
+    with client.application.app_context():
+        c = connetti(client.application.config["DB"])
+        ids = [m.nuovo_articolo(c, codice=f"G{i}", descrizione=f"Art {i}", gruppo=g, ricarico_tipo="pct",
+                                ricarico_valore=v) for i, (g, v) in enumerate([("Ferramenta", 30), ("Viti", 40), ("Viti", 30)])]
+        c.execute("UPDATE articoli SET scorta_minima = 5 WHERE id = ?", (ids[0],)); c.commit()
+        prima = c.execute("SELECT COUNT(*) FROM storico WHERE tabella = 'articoli' AND azione = 'U'").fetchone()[0]
+        c.close()
+    h = client.get("/articoli/gruppo?" + "&".join(f"ids={i}" for i in ids)).get_data(as_text=True)
+    assert "Modifica 3 articoli" in h and "(valori diversi)" in h and "Apri dettaglio" not in h
+    assert client.get(f"/articoli/gruppo?ids={ids[0]}").status_code == 400          # serve piu' di un articolo
+    r = client.post("/articoli/gruppo", data={"ids": ids, "campi": ["scorta_minima", "iva_pct"], "scorta_minima": "2,5",
+                                             "iva_pct": "10", "gruppo": "IGNORATO", "torna": "/articoli?q=G"})
+    assert r.headers["Location"].endswith("/articoli?q=G")
+    with client.application.app_context():
+        c = connetti(client.application.config["DB"])
+        rr = c.execute("SELECT gruppo, ricarico_valore, scorta_minima, iva_pct, descrizione FROM articoli "
+                       "WHERE codice LIKE 'G%' ORDER BY codice").fetchall()
+        assert [tuple(x) for x in rr] == [("Ferramenta", 30, 2.5, 10, "Art 0"), ("Viti", 40, 2.5, 10, "Art 1"),
+                                          ("Viti", 30, 2.5, 10, "Art 2")]
+        n_storico = c.execute("SELECT COUNT(*) FROM storico WHERE tabella = 'articoli' AND azione = 'U'").fetchone()[0]
+        assert n_storico - prima == 3                       # una riga di storico per articolo
+        c.close()
+    # valore non valido: nessun articolo cambia
+    client.post("/articoli/gruppo", data={"ids": ids, "campi": ["scorta_minima", "gruppo"], "scorta_minima": "-1",
+                                         "gruppo": "Nuovo"})
+    with client.application.app_context():
+        c = connetti(client.application.config["DB"])
+        assert c.execute("SELECT COUNT(*) FROM articoli WHERE gruppo = 'Nuovo'").fetchone()[0] == 0

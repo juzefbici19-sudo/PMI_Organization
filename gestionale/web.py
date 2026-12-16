@@ -36,7 +36,7 @@ from .db import DB_PREDEFINITO, connetti
 
 MESI = ["", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto",
         "Settembre", "Ottobre", "Novembre", "Dicembre"]
-FAMIGLIE = ["profilo", "accessorio", "guarnizione", "riempimento", "altro"]
+FAMIGLIE = m.FAMIGLIE
 UM = ["pz", "m", "m2", "kg", "barre"]
 
 
@@ -691,6 +691,45 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
                                gruppi=m.gruppi(c), fornitori=m.fornitori(c),
                                modifica=bool(request.args.get("modifica")),
                                fornitore_libero=_fornitore_libero(c, request.args.get("fornitore_libero")))
+
+    @app.route("/articoli/gruppo", methods=["GET", "POST"])
+    def articoli_gruppo():
+        """Modifica di gruppo: il pannello (GET) e il salvataggio dei soli campi toccati (POST)."""
+        c = db()
+        if request.method == "GET":
+            ids = [int(x) for x in request.args.getlist("ids") if x.isdigit()]
+            arts = c.execute(f"SELECT id, codice, descrizione FROM articoli WHERE id IN ({','.join('?' * len(ids))}) "
+                             "ORDER BY codice", ids).fetchall() if ids else []
+            if len(arts) < 2:
+                return "Seleziona almeno due articoli.", 400
+            return render_template("_articoli_gruppo.html", arts=arts, v=m.valori_comuni(c, ids), DIVERSI=m.DIVERSI,
+                                   CAMPI=m.CAMPI_GRUPPO, TIPI=m.TIPI_RICARICO, gruppi=m.gruppi(c),
+                                   fornitori=m.fornitori(c), torna=request.args.get("torna") or url_for("articoli"))
+        f = request.form
+        ids = [int(x) for x in f.getlist("ids") if x.isdigit()]
+        torna = f.get("torna", "")
+        if not (torna.startswith("/") and not torna.startswith("//")):
+            torna = url_for("articoli")
+        valori = {}
+        try:
+            for k in dict.fromkeys(f.getlist("campi")):
+                if k not in m.CAMPI_GRUPPO:
+                    continue
+                x = f.get(k, "").strip()
+                if k in ("scorta_minima", "ricarico_valore", "iva_pct"):
+                    valori[k] = _float(x) if x else None
+                elif k == "fornitore_id":
+                    valori[k] = int(x) if x.isdigit() else None
+                elif k == "attivo":
+                    valori[k] = x == "1"
+                else:
+                    valori[k] = x
+            n = m.modifica_gruppo(c, ids, valori)
+            flash(f"Modificati {n} articoli: " + ", ".join(m.CAMPI_GRUPPO[k] for k in valori) +
+                  ". Il resto è rimasto com'era.", "ok")
+        except Exception as e:
+            flash(f"Nessun articolo modificato: {e}", "errore")
+        return redirect(torna)
 
     @app.route("/articoli/<int:aid>/pannello")
     def articolo_pannello(aid):
