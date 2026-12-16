@@ -69,3 +69,14 @@ def test_prezzo_valido_alla_data_e_fornitore_preferito():
     c.execute("UPDATE articoli SET fornitore_id = ? WHERE id = ?", (uno, aid))
     assert s.prezzo_valido(c, aid, "2026-08-01")["prezzo"] == 12         # quello del preferito
     assert s.prezzo_valido(c, aid, "2025-12-31") is None
+
+
+def test_controllo_date_fattura():
+    from datetime import date
+    from gestionale.fatture import controlla_date
+    oggi = date(2026, 12, 16)
+    assert controlla_date("2026-12-10", ["2027-01-31"], oggi) == []
+    av = controlla_date("2026-12-26", ["2026-10-21", "2027-01-31"], oggi)
+    assert len(av) == 2 and "futuro" in av[0] and "21/10/2026" in av[1] and "31/01" not in av[1]
+    assert "vecchia" in controlla_date("2006-01-01", [], oggi)[0]
+    assert controlla_date("", ["x"], oggi) == [] and controlla_date("2026-12-01", [None, "boh"], oggi) == []

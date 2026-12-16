@@ -2092,7 +2092,8 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
             car = testa["caricamento_id"] or 0
             spesa["prezzi"] = c.execute("SELECT COUNT(*) FROM prezzi WHERE caricamento_id = ?", (car,)).fetchone()[0]
             spesa["carichi"] = c.execute("SELECT COUNT(*) FROM movimenti WHERE caricamento_id = ?", (car,)).fetchone()[0]
-        return render_template("fattura.html", spesa=spesa, ricorrente=ric, TIPI_SPESA=fa.TIPI_SPESA,
+        return render_template("fattura.html", avvisi_date=fa.controlla_date(testa["data"], [x["data"] for x in scad if not x["pagato"]]),
+                               spesa=spesa, ricorrente=ric, TIPI_SPESA=fa.TIPI_SPESA,
                                FREQUENZE=b.FREQUENZE, categorie=b.categorie(c), fa=testa, righe=righe, scad=scad, TIPI_DOC=fa.TIPI_DOCUMENTO,
                                file_ok=_file_archiviato(testa["file_percorso"]) is not None,
                                coll=fa.collegamenti(c, fid), catena=catena, TIPI_COLLEGAMENTO=fa.TIPI_COLLEGAMENTO,

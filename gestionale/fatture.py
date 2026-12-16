@@ -24,7 +24,7 @@ import io
 import re
 import sqlite3
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -164,7 +164,34 @@ def _completa(f: dict) -> dict:
         f["avvisi"].append("Numero o data della fattura non trovati: completali a mano.")
     if not f["righe"]:
         f["avvisi"].append("Righe non trovate nel file: puoi aggiungerle a mano.")
+    f["avvisi"].extend(controlla_date(f["data"], [s_.get("data") for s_ in f["scadenze"]]))
     return f
+
+
+def controlla_date(data: str | None, scadenze: list, oggi: date | None = None) -> list[str]:
+    """Date che quasi sempre sono un errore di lettura o di battitura: meglio dirlo prima di salvare."""
+    out: list[str] = []
+    try:
+        d = date.fromisoformat(data or "")
+    except ValueError:
+        return out
+    oggi = oggi or date.today()
+    if d > oggi + timedelta(days=3):
+        out.append(f"La data della fattura ({d:%d/%m/%Y}) è nel futuro: controlla che sia giusta.")
+    elif d.year < oggi.year - 10:
+        out.append(f"La data della fattura ({d:%d/%m/%Y}) è molto vecchia: controlla che sia giusta.")
+    prima = []
+    for x in scadenze:
+        try:
+            sd = date.fromisoformat(x or "")
+        except ValueError:
+            continue
+        if sd < d:
+            prima.append(f"{sd:%d/%m/%Y}")
+    if prima:
+        out.append(f"Scadenza prima della data della fattura ({', '.join(prima)}): va bene se era già "
+                   "pagata (acconto o bonifico prima della fattura), altrimenti controlla la data.")
+    return out
 
 
 # ===================================================================== XML
