@@ -2180,6 +2180,20 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return hashlib.sha256((app.secret_key + fa.impostazione(c, "rete_pin")).encode()).hexdigest()[:16]
 
     @app.before_request
+    def _chi_modifica():
+        """Per lo storico: nome di questo PC, oppure IP e tipo di dispositivo per chi arriva dalla rete."""
+        from .db import imposta_chi, nome_pc
+        if not rete.da_fuori(request.remote_addr):
+            imposta_chi(None, nome_pc())
+            return None
+        ua = request.headers.get("User-Agent", "")
+        tipo = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                                    ("Windows", "PC Windows"), ("Macintosh", "Mac"), ("Linux", "PC Linux"))
+                     if k in ua), "dispositivo")
+        imposta_chi(None, f"{tipo} {request.remote_addr}")
+        return None
+
+    @app.before_request
     def _controllo_rete():
         if not rete.da_fuori(request.remote_addr):
             return None
@@ -2236,10 +2250,11 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         extra = {}
         if sezione == "storico":
             a = request.args
-            fs = {k: a.get(k, "") for k in ("tabella", "azione", "q", "dal", "al")}
+            fs = {k: a.get(k, "") for k in ("tabella", "azione", "q", "dal", "al", "chi")}
             riga = int(a["riga"]) if a.get("riga", "").isdigit() else None
             extra = {"eventi": st.elenco(c, riga_id=riga if fs["tabella"] else None, **fs), "fs": fs, "riga": riga,
-                     "TABELLE_STORICO": st.TABELLE, "AZIONI_STORICO": st.AZIONI, "n_storico": st.conteggio(c)}
+                     "TABELLE_STORICO": st.TABELLE, "AZIONI_STORICO": st.AZIONI, "n_storico": st.conteggio(c),
+                     "dispositivi": st.dispositivi(c)}
         return render_template("strumenti.html", sezione=sezione, rie=adb.riepilogo(c), **extra,
                                ditta=[(k, e, fa.impostazione(c, k)) for k, e in fa.CAMPI_DITTA],
                                tutti_gruppi=ge.gruppi(c, solo_attivi=False), uso_gruppi=ge.uso_gruppi(c),

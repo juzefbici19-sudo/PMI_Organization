@@ -2,7 +2,8 @@
 
 Lo scrivono i trigger del database, quindi vale per qualunque parte del programma (anche gli import).
 Per ogni evento si salva la riga prima e dopo (JSON): le differenze si calcolano quando si mostrano.
-"Chi" resta vuoto finche' non ci saranno gli accessi con password (V4 del piano).
+Chi: 'dispositivo' (nome del PC, o IP e tipo per telefoni e altri PC) e 'utente' (il profilo, vuoto
+finche' non ci saranno gli accessi con password, V4 del piano). Li legge dalla tabella chi_scrive, che db.Connessione aggiorna all'inizio di ogni scrittura.
 I trigger si ricreano a ogni avvio, cosi' seguono le colonne aggiunte dalle migrazioni.
 """
 from __future__ import annotations
@@ -48,7 +49,13 @@ def migra(conn: sqlite3.Connection) -> None:
         azione   TEXT NOT NULL CHECK (azione IN ('I','U','D')),
         prima    TEXT,
         dopo     TEXT,
-        utente   TEXT)""")
+        utente   TEXT,
+        dispositivo TEXT)""")
+    if "dispositivo" not in {r[1] for r in conn.execute("PRAGMA table_info(storico)")}:
+        conn.execute("ALTER TABLE storico ADD COLUMN dispositivo TEXT")
+    conn.execute("CREATE TABLE IF NOT EXISTS chi_scrive (id INTEGER PRIMARY KEY CHECK (id = 1), utente TEXT, "
+                 "dispositivo TEXT)")
+    conn.execute("INSERT OR IGNORE INTO chi_scrive (id) VALUES (1)")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_storico_riga ON storico(tabella, riga_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_storico_il ON storico(il)")
     esistenti = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -62,12 +69,14 @@ def migra(conn: sqlite3.Connection) -> None:
         vecchio = "json_object(" + ", ".join(f"'{c}', OLD.\"{c}\"" for c in col) + ")"
         voluti = {
             f"storico_{t}_ins": f'''CREATE TRIGGER "storico_{t}_ins" AFTER INSERT ON "{t}" BEGIN
-            INSERT INTO storico (tabella, riga_id, azione, dopo) VALUES ('{t}', NEW.rowid, 'I', {nuovo}); END''',
+            INSERT INTO storico (tabella, riga_id, azione, dopo, utente, dispositivo)
+            VALUES ('{t}', NEW.rowid, 'I', {nuovo}, (SELECT utente FROM chi_scrive WHERE id = 1), (SELECT dispositivo FROM chi_scrive WHERE id = 1)); END''',
             f"storico_{t}_upd": f'''CREATE TRIGGER "storico_{t}_upd" AFTER UPDATE ON "{t}" WHEN {vecchio} IS NOT {nuovo} BEGIN
-            INSERT INTO storico (tabella, riga_id, azione, prima, dopo)
-            VALUES ('{t}', NEW.rowid, 'U', {vecchio}, {nuovo}); END''',
+            INSERT INTO storico (tabella, riga_id, azione, prima, dopo, utente, dispositivo)
+            VALUES ('{t}', NEW.rowid, 'U', {vecchio}, {nuovo}, (SELECT utente FROM chi_scrive WHERE id = 1), (SELECT dispositivo FROM chi_scrive WHERE id = 1)); END''',
             f"storico_{t}_del": f'''CREATE TRIGGER "storico_{t}_del" AFTER DELETE ON "{t}" BEGIN
-            INSERT INTO storico (tabella, riga_id, azione, prima) VALUES ('{t}', OLD.rowid, 'D', {vecchio}); END'''}
+            INSERT INTO storico (tabella, riga_id, azione, prima, utente, dispositivo)
+            VALUES ('{t}', OLD.rowid, 'D', {vecchio}, (SELECT utente FROM chi_scrive WHERE id = 1), (SELECT dispositivo FROM chi_scrive WHERE id = 1)); END'''}
         for nome, sql in voluti.items():      # si ricrea solo se le colonne della tabella sono cambiate
             if attuali.get(nome) != sql:
                 conn.execute(f'DROP TRIGGER IF EXISTS "{nome}"')
@@ -110,12 +119,16 @@ def descrivi(r: sqlite3.Row) -> dict:
     link = LINK.get(r["tabella"]) if r["azione"] != "D" else None
     return {"id": r["id"], "il": r["il"], "tabella": r["tabella"], "cosa": nome, "riga_id": r["riga_id"],
             "azione": AZIONI[r["azione"]], "codice_azione": r["azione"], "etichetta": etichetta or f"n. {r['riga_id']}",
-            "diff": diff, "link": link, "utente": r["utente"]}
+            "diff": diff, "link": link, "utente": r["utente"],
+            "dispositivo": r["dispositivo"] if "dispositivo" in r.keys() else None}
 
 
 def elenco(conn, *, tabella: str = "", riga_id: int | None = None, azione: str = "", q: str = "",
-           dal: str = "", al: str = "", limite: int = 200) -> list[dict]:
+           dal: str = "", al: str = "", chi: str = "", limite: int = 200) -> list[dict]:
     sql, par = "SELECT * FROM storico WHERE 1=1", []
+    if chi:
+        sql += " AND (COALESCE(utente, '') || ' ' || COALESCE(dispositivo, '')) LIKE ?"
+        par.append(f"%{chi}%")
     if tabella:
         sql += " AND tabella = ?"
         par.append(tabella)
@@ -139,3 +152,9 @@ def elenco(conn, *, tabella: str = "", riga_id: int | None = None, azione: str =
 
 def conteggio(conn) -> int:
     return conn.execute("SELECT COUNT(*) FROM storico").fetchone()[0]
+
+
+def dispositivi(conn) -> list[str]:
+    """Chi ha fatto modifiche, per il filtro."""
+    return [r[0] for r in conn.execute("SELECT DISTINCT dispositivo FROM storico WHERE dispositivo IS NOT NULL "
+                                       "ORDER BY 1")]

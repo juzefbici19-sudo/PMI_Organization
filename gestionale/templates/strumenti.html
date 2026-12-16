@@ -86,6 +86,7 @@
     <label>Cosa<select name="tabella"><option value="">Tutto</option>{% for k, v in TABELLE_STORICO.items() %}<option value="{{ k }}" {{ 'selected' if fs.tabella==k }}>{{ v[0] }}</option>{% endfor %}</select></label>
     <label>Azione<select name="azione"><option value="">Tutte</option>{% for k, v in AZIONI_STORICO.items() %}<option value="{{ k }}" {{ 'selected' if fs.azione==k }}>{{ v }}</option>{% endfor %}</select></label>
     <label>Cerca<input name="q" value="{{ fs.q }}" placeholder="numero, nome, importo..."></label>
+    <label>Chi<select name="chi"><option value="">Tutti</option>{% for d in dispositivi %}<option {{ 'selected' if fs.chi==d }}>{{ d }}</option>{% endfor %}</select></label>
     <label>Dal<input type="date" name="dal" value="{{ fs.dal }}"></label>
     <label>Al<input type="date" name="al" value="{{ fs.al }}"></label>
     <button class="applica">Mostra</button>
@@ -103,13 +104,14 @@
     <div class="testa"><span class="muto" style="min-width:130px">{{ e.il[8:10] }}/{{ e.il[5:7] }}/{{ e.il[:4] }} {{ e.il[11:16] }}</span>
       <span class="az {{ e.codice_azione }}">{{ e.azione }}</span>
       <b>{{ e.cosa }}</b>
-      {% if e.link %}<a href="{{ url_for(e.link[0], **{e.link[1]: e.riga_id}) }}">{{ e.etichetta }}</a>{% else %}<span>{{ e.etichetta }}</span>{% endif %}</div>
+      {% if e.link %}<a href="{{ url_for(e.link[0], **{e.link[1]: e.riga_id}) }}">{{ e.etichetta }}</a>{% else %}<span>{{ e.etichetta }}</span>{% endif %}
+      <span class="muto" style="margin-left:auto;font-size:13px" title="Chi ha fatto la modifica">{% if e.utente or e.dispositivo %}👤 {{ e.utente ~ ' · ' if e.utente }}{{ e.dispositivo or '' }}{% else %}chi: non registrato{% endif %}</span></div>
     {% if e.codice_azione == 'U' %}<table>{% for campo, prima, dopo in e.diff %}<tr><td class="muto">{{ campo }}</td><td class="prima">{{ prima }}</td><td>→</td><td class="dopo">{{ dopo }}</td></tr>{% endfor %}</table>
     {% elif e.diff %}<details><summary class="muto" style="font-size:13px">Dati {{ 'inseriti' if e.codice_azione == 'I' else 'eliminati' }}</summary><table>{% for campo, prima, dopo in e.diff %}<tr><td class="muto">{{ campo }}</td><td>{{ dopo or prima }}</td></tr>{% endfor %}</table></details>{% endif %}
   </div>{% else %}<p class="muto">Nessuna modifica con questi filtri.</p>{% endfor %}
   {% if eventi|length >= 200 %}<p class="muto">Mostro le ultime 200: usa i filtri per cercare le precedenti.</p>{% endif %}
   </div>
-  <p class="muto" style="font-size:13px;margin-top:10px">{{ n_storico }} eventi registrati. Chi ha fatto la modifica comparirà quando ci saranno gli accessi con password.</p>
+  <p class="muto" style="font-size:13px;margin-top:10px">{{ n_storico }} eventi registrati, conservati senza limite di tempo. "Chi" è il nome del PC, oppure tipo e indirizzo del telefono o PC collegato dalla rete; il nome dell'utente si aggiungerà con gli accessi con password.</p>
 </div>
 {% elif sezione == 'rete' %}
 <div class="card" id="rete">

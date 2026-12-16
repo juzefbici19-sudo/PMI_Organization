@@ -48,3 +48,25 @@ def test_report_pdf_ed_excel(tmp_path):
     riga = [x.value for x in wb["Commesse"][2]]
     assert riga[0] == "7/2026" and 4000 in riga and 5000 in riga
     assert cl.get(f"/impostazioni/storico?tabella=commesse&riga={cid}").status_code == 200
+
+
+def test_storico_registra_chi_ha_fatto_la_modifica(tmp_path):
+    from gestionale import materiali as m
+    from gestionale import storico as st
+    from gestionale.db import connetti, imposta_chi, nome_pc
+    from gestionale.web import crea_app
+    app = crea_app(tmp_path / "t.db")
+    cl = app.test_client()
+    cl.post("/articoli/nuovo", data={"codice": "X1", "famiglia": "altro", "um": "pz"})
+    cl.post("/articoli/nuovo", data={"codice": "X2", "famiglia": "altro", "um": "pz"},
+            environ_base={"REMOTE_ADDR": "192.168.1.50"},
+            headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14)"})
+    c = connetti(tmp_path / "t.db")
+    chi = {r["dispositivo"] for r in c.execute("SELECT dispositivo FROM storico WHERE tabella = 'articoli'")}
+    assert nome_pc() in chi
+    imposta_chi("Mario", "PC-UFFICIO")              # pronto per i profili utente
+    m.nuovo_articolo(c, codice="X3")
+    r = c.execute("SELECT utente, dispositivo FROM storico ORDER BY id DESC LIMIT 1").fetchone()
+    assert (r["utente"], r["dispositivo"]) == ("Mario", "PC-UFFICIO")
+    assert st.elenco(c, chi="PC-UFFICIO")[0]["utente"] == "Mario"
+    imposta_chi()
