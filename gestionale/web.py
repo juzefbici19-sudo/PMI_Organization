@@ -10,7 +10,7 @@ import webbrowser
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from flask import (Flask, flash, g, redirect, render_template, request, send_file, session,
+from flask import (Flask, g, redirect, render_template, request, send_file, session,
                    url_for)
 
 from . import archivio_db as adb
@@ -260,43 +260,6 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return send_file(io.BytesIO(dati), as_attachment=True, download_name=nome,
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
-    # --------------------------------------------------------------- importa
-    @app.route("/importa", methods=["GET", "POST"])
-    def importa():
-        c = db()
-        if request.method == "POST":
-            tipo = request.form.get("tipo")
-            files = [f for f in request.files.getlist("file") if f and f.filename]
-            if not files:
-                flash("Scegli almeno un file.", "errore")
-                return redirect(url_for("importa"))
-            for f in files:
-                percorso = salva_upload(f)
-                try:
-                    if tipo == "inventario":
-                        r = m.importa_inventario(c, percorso, request.form["data"],
-                                                 request.form.get("magazzino") or "SEDE")
-                        flash(f"{f.filename}: {r['righe']} articoli contati in {', '.join(r['magazzini'])}, "
-                              f"{r['rettifiche']} giacenze corrette, {r['creati']} articoli nuovi creati.",
-                              "ok")
-                    elif tipo == "distinta":
-                        did = s.importa_distinta(
-                            c, percorso, commessa=request.form.get("commessa") or None,
-                            scarica_da=request.form.get("scarica_da") or None)
-                        n = len(s.righe_distinta(c, did))
-                        flash(f"{f.filename}: distinta importata, {n} righe.", "ok")
-                    else:
-                        n = s.importa_listino(c, percorso, request.form["valido_dal"],
-                                              fornitore=request.form.get("fornitore") or None)
-                        flash(f"{f.filename}: {n} prezzi importati.", "ok")
-                except s.FileGiaImportato as e:
-                    flash(str(e), "avviso")
-                except Exception as e:  # mostra l'errore all'utente invece di bloccarsi
-                    c.rollback()
-                    flash(f"{f.filename}: errore: {e}", "errore")
-            return redirect(url_for("importa"))
-        return render_template("importa.html")
-
     def _impagina(righe: list, per: int = 100, chiave=None) -> tuple[list, dict]:
         """Una pagina dell'elenco (con migliaia di righe la pagina resta veloce). chiave: le righe con la
         stessa chiave (es. un articolo con piu' fornitori) restano sulla stessa pagina."""
@@ -316,7 +279,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return [r for g in scelti for r in g], {"pagina": p, "pagine": pagine, "totale": n,
                                                  "da": (p - 1) * per + 1 if n else 0, "a": min(p * per, n)}
 
-    # ------------------------------------------------------------ preventivi
+    # ------------------------------------------- aiuti comuni a più pagine (passati ai moduli in rotte/)
     def _num(v, predefinito=None):
         v = (v or "").strip() if isinstance(v, str) else v
         if v in (None, ""):
@@ -327,7 +290,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return float(str(v).replace("€", "").replace(".", "").replace(",", ".")) if "," in str(v) \
             else float(str(v).replace("€", ""))
 
-    # --------------------------------------------------------------- fatture
+    # fatture in attesa di conferma (anteprima dell'import)
     in_attesa_dir = (archivio / "fatture_in_attesa") if archivio else None
 
     def _attesa_dir() -> Path:
@@ -362,7 +325,7 @@ def crea_app(percorso_db: str | Path | None = None) -> Flask:
         return fa.trova_soggetto(c, tabella, {"piva": sog["piva"], "cf": sog["cf"], "nome": None}) \
             if (sog["piva"] or sog["cf"]) else None
 
-    # ------------------------------------------------- strumenti: database
+    # ---------------------------------------- rete, sicurezza e chi scrive (prima di ogni richiesta)
     def _info_rete(c):
         acceso = fa.impostazione(c, "accesso_rete") == "1"
         url = rete.link()

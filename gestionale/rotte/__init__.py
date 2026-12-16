@@ -4,18 +4,9 @@ from __future__ import annotations
 
 from importlib import import_module
 
-MODULI = [
-    "impostazioni",
-    "riepilogo",
-    "fornitori",
-    "articoli",
-    "magazzino",
-    "commesse",
-    "preventivi",
-    "clienti",
-    "fatture",
-    "bilancio",
-    "dipendenti",
+MODULI = [          # nell'ordine del menu
+    "riepilogo", "bilancio", "fatture", "clienti", "dipendenti", "articoli", "fornitori",
+    "magazzino", "preventivi", "commesse", "importa", "impostazioni",
 ]
 
 
