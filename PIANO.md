@@ -73,3 +73,24 @@ Le richieste nuove entrano qui. Per ognuna scrivo il mio parere (ha senso? c'è 
    - Gestione dei materiali per lavoro/commessa (previsti, usati, scaricati dal magazzino).
    - Distinta materiali generata dal prodotto o dal lavoro, quando serve.
 9. **Server di produzione** (richiesto il 15/12/2026): passaggio a Waitress, con ritorno semplice al server attuale.
+
+## Ricerca di mercato: cosa usano i serramentisti (16/12/2026)
+
+Ho guardato i gestionali del settore (Infissi360, Window Designer e FeneVision di Cyncly, Emmegisoft, Infor e Fluentis per serramenti, gli ERP generici con commesse) e le regole che toccano un serramentista nel 2026 (detrazioni e pratica ENEA, IVA dei beni significativi, marcatura CE). In sintesi, quasi tutti hanno: preventivo grafico a configuratore, distinta e ottimizzazione dei tagli, ordini ai fornitori, documenti CE, agenda di rilievi e pose, assistenza dopo la vendita.
+
+| Funzione | Da noi oggi | Priorità | Proposta |
+|----------|-------------|----------|----------|
+| **Preventivo a configuratore** (tipologia, misure, apertura, vetro, colore, accessori, prezzo calcolato) | Preventivo a righe libere | **Alta** | È il punto 7 del piano. Si parte con poche tipologie (finestra 1 e 2 ante, portafinestra, scorrevole, porta) e listini a misura (€/m², minimo fatturabile, maggiorazioni). Il disegno grafico dopo. |
+| **IVA 10% / 22% con i beni significativi** (serramenti nella manutenzione) | Una sola aliquota per preventivo | **Alta** | È la V2. Il calcolo è fisso per legge: il bene significativo va al 10% fino alla parte che non supera il resto dei lavori, la parte in più al 22%; il valore del bene va scritto in fattura. Pochi campi, molto utile su ogni preventivo di sostituzione. |
+| **Pratica detrazioni** (Bonus casa / Ecobonus: Uw prima e dopo, zona climatica, comunicazione ENEA entro 90 giorni dalla fine lavori) | Niente | **Alta** | Scheda "Detrazione" nella commessa: tipo di bonus, Uw, data fine lavori, scadenza ENEA con avviso in "Da tenere d'occhio", documenti da dare al cliente (fattura con dicitura, scheda tecnica, asseverazione se serve). Le aliquote cambiano ogni anno: le teniamo come le aliquote IVA, con le date. |
+| **Marcatura CE e DoP** (EN 14351-1: DoP, etichetta CE, manuale d'uso e manutenzione per commessa) | Niente | Media | È il punto 4 del piano (Certificazioni): archivio per commessa e DoP generata dai dati del prodotto del configuratore. |
+| **Distinta e ottimizzazione dei tagli** (barre da 6,5 m, sfrido) | Distinta importata dal PDF, niente tagli | Media | Dopo il configuratore: dalla distinta dei profili, piano di taglio per barra con lo sfrido, e fabbisogno di barre per l'ordine. |
+| **Ordini a fornitore** (dal "da ordinare" a un ordine vero, con conferma e arrivo) | Excel "da ordinare" | Media | Ordine per fornitore con righe dal magazzino, stato (inviato, confermato, arrivato) e carico in magazzino all'arrivo, senza riscrivere nulla. |
+| **Agenda rilievi, produzione e pose** (squadre, date, cantiere) | Data di consegna sulla commessa | Media | Calendario settimanale delle commesse (rilievo, ordine materiale, produzione, posa) con la squadra; collegato alle ore dei dipendenti. |
+| **Assistenza dopo la vendita** (garanzia, interventi, regolazioni) | Niente | Bassa | Interventi legati alla commessa con data, problema, costo, e la garanzia che scade. |
+| **Clienti e opportunità** (contatti, preventivi da richiamare) | Preventivi da sentire nel pannello | Bassa | C'è già la base: aggiungere note e promemoria di richiamo sul cliente. |
+| **Valore del magazzino a costo medio** | Ultimo prezzo | Media | È la V12. |
+
+Fonti principali: [Infor, serramenti](https://www.infor.com/it-it/industries/industrial-manufacturing/windows-doors), [Cyncly Window Designer](https://www.cyncly.com/it/prodotti/window-designer), [Fluentis per porte e finestre](https://www.fluentis.com/en/?p=8072), [Infissi360 su Capterra](https://www.capterra.it/software/1086289/Infissi360), [Bonus infissi 2026 (Sky TG24)](https://tg24.sky.it/economia/2026/03/13/bonus-infissi-2026-detrazioni-ecobonus-bonus-casa), [Pratica ENEA infissi 2026](https://studiomadera.it/news/511-enea-infissi), [IVA ristrutturazioni 2026 e beni significativi](https://www.lavoripubblici.it/news/iva-ristrutturazioni-2026-beni-significativi-10-percento-37447).
+
+**Il mio ordine consigliato**: 1) IVA beni significativi (piccolo, serve subito), 2) configuratore con PDF per il cliente, 3) scheda detrazione con scadenza ENEA, 4) ordini a fornitore, 5) DoP e certificazioni, 6) ottimizzazione tagli e agenda.
