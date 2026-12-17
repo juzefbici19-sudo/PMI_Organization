@@ -59,7 +59,7 @@ def registra(app, h):
                     if est != "pdf":
                         raise ValueError("Il catalogo va caricato in PDF o nel modello Excel (.xlsx).")
                     impronta = cp.metti_in_arrivo(h.archivio, file.read())
-                    esame = cp.esamina(c, h.archivio, impronta)
+                    esame = cp.esamina(c, h.archivio, impronta, nome_file)
                     if esame["dati"]:
                         return _anteprima(c, dati=esame["dati"], file_nome=nome_file, ritorno=ritorno, f=f,
                                           origine="pdf", esame=esame)
@@ -75,12 +75,11 @@ def registra(app, h):
                     marca = (f.get("marca") or "").strip() or None
                     if f.get("impronta"):
                         pdf = cp.file_in_arrivo(h.archivio, f["impronta"])
-                        from .. import lettori_cataloghi as lc
-                        testi = cp.testi(pdf)
-                        info = lc.riconosci(testi)
-                        dati = lc.leggi(info, testi)
+                        _, info, dati = cp.riconosci(pdf, f.get("file_nome"))
                         if not dati:
                             raise ValueError("il PDF non è più riconosciuto: ricaricalo.")
+                        if info.get("automatico"):    # letto da un lettore generico: valgono i dati corretti a mano
+                            dati = cr.applica_correzioni(dati, f)
                         esito = ct.importa_dati(c, dati, fornitore_id=fid, file_nome=f.get("file_nome"), marca=marca)
                         _allega(c, esito["catalogo_id"], pdf, f.get("file_nome"), info)
                     else:
@@ -103,8 +102,7 @@ def registra(app, h):
                         cid = ct.salva_catalogo(c, {"nome": f.get("nome"), "marca": f.get("marca"),
                                                     "anno": f.get("anno") or None, "versione": f.get("versione"),
                                                     "tipo": f.get("tipo"), "fornitore_id": fid})
-                    from .. import lettori_cataloghi as lc
-                    _allega(c, cid, pdf, f.get("file_nome"), lc.riconosci(cp.testi(pdf)))
+                    _allega(c, cid, pdf, f.get("file_nome"), cp.riconosci(pdf, f.get("file_nome"))[1])
                     return redirect(url_for("catalogo", cid=cid, scheda="articoli"))
                 if azione == "unisci":           # stesso catalogo caricato piu' volte
                     copie = [int(x) for x in f.getlist("copia")]
@@ -181,10 +179,9 @@ def registra(app, h):
                     file = request.files.get("file")
                     if not file or not (file.filename or "").lower().endswith(".pdf"):
                         raise ValueError("Scegli il file PDF.")
-                    from .. import lettori_cataloghi as lc
                     impronta = cp.metti_in_arrivo(h.archivio, file.read())
                     pdf = cp.file_in_arrivo(h.archivio, impronta)
-                    _allega(c, cid, pdf, file.filename, lc.riconosci(cp.testi(pdf)))
+                    _allega(c, cid, pdf, file.filename, cp.riconosci(pdf, file.filename)[1])
                 elif azione == "pdf_togli":
                     cp.elimina_documento(c, h.archivio, int(f["documento_id"]))
                     flash("PDF tolto dal catalogo, con le immagini collegate.", "ok")
