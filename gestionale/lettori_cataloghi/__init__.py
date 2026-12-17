@@ -9,16 +9,21 @@ riconosci(testi) guarda il testo delle pagine e dice che documento e' e che ediz
 del catalogo (serie, distinte, kit, articoli) nello stesso formato dell'Excel e di cataloghi_dati/.
 Un'edizione che il lettore non conosce NON si importa alla cieca: il PDF si allega lo stesso (pagine,
 codici, immagini) e si avvisa che la conversione va aggiornata.
+
+Se nessun lettore specifico (ne' una conversione gia' pronta) lo riconosce, prova il lettore generico dei
+cataloghi di sistema (sistemi.py: elenco profili, elenco accessori e distinte di taglio come quelli Cerbone):
+legge le tabelle dalla posizione del testo nella pagina e segna con ⚠ quello che e' da controllare.
 """
 from __future__ import annotations
 
 import json
 import re
 
-from . import giesse, roto
+from . import giesse, roto, sistemi
 from ._comune import CARTELLA_DATI, conversione
 
-LETTORI = [roto, giesse]
+LETTORI = [roto, giesse]          # lettori di un formato preciso: si provano per primi
+GENERICI = [sistemi]              # lettori di un tipo di catalogo: dopo le conversioni gia' pronte
 SOGLIA_CODICI = 0.6          # quota dei codici di una conversione che devono esserci nel PDF
 
 
@@ -45,20 +50,35 @@ def _per_codici(testi: list[str]) -> dict | None:
                       f"codice dell'edizione: controlla che sia la stessa edizione ({d.get('versione') or d.get('anno')})."}
 
 
-def riconosci(testi: list[str]) -> dict | None:
-    """Che catalogo e': nome, marca, documento, edizione, se l'edizione e' gia' convertita (dati_file)."""
+def riconosci(testi: list[str], nome_file: str | None = None) -> dict | None:
+    """Che catalogo e': nome, marca, documento, edizione, se l'edizione e' gia' convertita (dati_file).
+    nome_file serve ai lettori generici quando il nome del catalogo non e' scritto nel testo."""
     for lettore in LETTORI:
         info = lettore.riconosci(testi)
         if info:
-            return {"lettore": lettore.__name__.rsplit(".", 1)[-1], "avviso": None, **info}
-    return _per_codici(testi)
+            return {"lettore": _nome(lettore), "avviso": None, **info}
+    info = _per_codici(testi)
+    if info:
+        return info
+    for lettore in GENERICI:
+        info = lettore.riconosci(testi, nome_file=nome_file)
+        if info:
+            return {"lettore": _nome(lettore), "avviso": None, **info}
+    return None
 
 
-def leggi(info: dict | None, testi: list[str]) -> dict | None:
-    """Dati del catalogo, solo per un'edizione conosciuta; None = si allega il PDF senza importare dati."""
+def _nome(lettore) -> str:
+    return lettore.__name__.rsplit(".", 1)[-1]
+
+
+def leggi(info: dict | None, testi: list[str], pdf=None) -> dict | None:
+    """Dati del catalogo, solo per un'edizione conosciuta; None = si allega il PDF senza importare dati.
+    pdf (il percorso del file) serve ai lettori che guardano dove sta il testo nella pagina."""
     if not info or not info.get("conosciuta"):
         return None
-    lettore = next((x for x in LETTORI if x.__name__.endswith("." + info["lettore"])), None)
+    lettore = next((x for x in LETTORI + GENERICI if _nome(x) == info["lettore"]), None)
+    if lettore in GENERICI:
+        return lettore.leggi(testi, info, pdf)
     if lettore is not None and hasattr(lettore, "leggi"):
         return lettore.leggi(testi, info)
     return conversione(info["dati_file"]) if info.get("dati_file") else None

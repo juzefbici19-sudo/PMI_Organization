@@ -16,6 +16,7 @@ Le spese generali non entrano nei costi della commessa (che confronta solo i cos
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from datetime import date, datetime, timedelta
 
@@ -472,6 +473,8 @@ def calcola(conn, pos: dict, *, zona: str | None = None, spezzoni: bool = False)
             aid, modificata = int(mod["articolo_id"]), True
         if not n or n <= 0:
             continue
+        if r["tipo"] == "accessorio" and not modificata and abs(n - round(n)) > 1e-6:
+            n = float(math.ceil(n))       # "8 + un supporto ogni 800 mm": i pezzi si contano interi, per eccesso
         if r["da_verificare"]:
             da_verificare += 1
         riga = {"riga_id": r["id"], "tipo": r["tipo"], "gruppo": r["gruppo"], "direzione": r["direzione"],

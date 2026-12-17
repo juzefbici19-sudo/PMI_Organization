@@ -119,16 +119,20 @@ def riconoscimento(conn, *, dati: dict | None = None, prova: dict | None = None,
         campi.append({"chiave": chiave, "etichetta": etichetta, "valore": valore, "avviso": avviso,
                       "modificabile": modificabile})
 
+    automatico = bool(info.get("automatico")) and bool(dati)     # letto da un lettore generico: si corregge
     if origine == "excel":
         da = "modello Excel"
     elif info.get("lettore") == "codici":
         da = "codici articolo del PDF (nessun codice dell'edizione)"
     elif info:
-        da = f"lettore {info['lettore'].capitalize()}: {info.get('documento') or ''} trovato nel PDF".strip()
-    if info.get("dati_file") and dati:
-        da += ", con i dati della conversione già pronta"
+        lettore = info.get("lettore_nome") or info["lettore"].capitalize()
+        da = f"lettore {lettore}: {info.get('documento') or info.get('nome') or ''} trovato nel PDF".strip()
+        if automatico:
+            da += ". Tabelle lette in automatico: controlla le righe con ⚠ prima di usarle nei preventivi"
     else:
         da = None
+    if da and info.get("dati_file") and dati:
+        da += ", con i dati della conversione già pronta"
     nome = d.get("nome") or info.get("nome")
     proposta = {}
     if not nome and esame:
@@ -159,7 +163,7 @@ def riconoscimento(conn, *, dati: dict | None = None, prova: dict | None = None,
         e = esistenti[0]
         av_nome = (f"Hai già l'edizione {e['versione'] or e['anno'] or 'precedente'}: questa è nuova e va in un "
                    "catalogo a parte. Quando non ti serve più, disattiva quella vecchia.")
-    campo("nome", "Catalogo", nome, av_nome, modificabile=not dati)
+    campo("nome", "Catalogo", nome, av_nome, modificabile=not dati or automatico)
 
     av_marca = None
     if not marca:
@@ -174,10 +178,13 @@ def riconoscimento(conn, *, dati: dict | None = None, prova: dict | None = None,
     elif info.get("lettore") == "codici":
         av_ed = (f"Non scritta nel PDF: i dati convertiti sono dell'edizione {edizione}. Controlla che il PDF sia "
                  "la stessa edizione.")
-    campo("versione", "Edizione", edizione, av_ed, modificabile=not dati)
+    campo("versione", "Edizione", edizione, av_ed, modificabile=not dati or automatico)
     if proposta.get("anno") and not dati:
         campo("anno", "Anno", proposta["anno"], "Preso dal testo della prima pagina: controlla.", modificabile=True)
-    campo("tipo", "Tipo", tipo, None if tipo else "Tipo non letto: sceglilo.", modificabile=not dati)
+    elif automatico:
+        anno = d.get("anno") or info.get("anno")
+        campo("anno", "Anno", anno, None if anno else "Anno non letto: scrivilo.", modificabile=True)
+    campo("tipo", "Tipo", tipo, None if tipo else "Tipo non letto: sceglilo.", modificabile=not dati or automatico)
 
     if prova:
         if prova.get("aggiorna_id"):
@@ -186,6 +193,8 @@ def riconoscimento(conn, *, dati: dict | None = None, prova: dict | None = None,
         if prova.get("da_verificare"):
             avvisi.append(("avviso", f"{prova['da_verificare']} righe di distinta o di kit sono da verificare sul "
                                      "catalogo prima di usarle nei preventivi."))
+    for testo in d.get("avvisi") or []:          # quello che il lettore non ha potuto leggere dal catalogo
+        avvisi.append(("avviso", testo))
     if esame:
         if info.get("avviso"):
             avvisi.append(("avviso", info["avviso"]))
@@ -209,3 +218,22 @@ def riconoscimento(conn, *, dati: dict | None = None, prova: dict | None = None,
     return {"da": da, "campi": campi, "avvisi": avvisi, "fornitore": fornitore, "catalogo_esistente": esistente,
             "n_avvisi": sum(1 for c in campi if c["avviso"]) + sum(1 for k, _ in avvisi if k == "avviso")
             + (1 if fornitore["avviso"] else 0)}
+
+
+def applica_correzioni(dati: dict, form) -> dict:
+    """Nome, edizione, anno e tipo corretti a mano nell'anteprima di un catalogo letto in automatico.
+    La serie letta dal catalogo prende il nome nuovo solo se aveva quello vecchio (cioe' era il nome letto)."""
+    d = dict(dati)
+    nome = (form.get("nome") or "").strip()
+    if nome and nome != d.get("nome"):
+        d["serie"] = [{**s, "nome": nome} if s.get("nome") == d.get("nome") else s for s in d.get("serie") or []]
+        d["nome"] = nome
+    versione = (form.get("versione") or "").strip()
+    if versione:
+        d["versione"] = versione
+    anno = (form.get("anno") or "").strip()
+    if anno.isdigit():
+        d["anno"] = int(anno)
+    if (form.get("tipo") or "").strip():
+        d["tipo"] = form["tipo"].strip()
+    return d

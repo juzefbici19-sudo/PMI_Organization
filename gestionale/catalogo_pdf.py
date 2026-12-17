@@ -4,8 +4,9 @@ Il PDF resta dentro il catalogo e si sfoglia dal programma. Al caricamento si le
 (per cercare e per trovare i codici articolo); le immagini delle pagine si fanno quando servono e restano
 in archivio. Una pagina intera, o un riquadro (la sezione di un profilo, la foto di una finestra), si collega
 con un clic alla serie, alla tipologia o all'articolo giusto e poi compare li'.
-Le distinte di taglio e le regole dei kit invece non si leggono da sole: ogni produttore impagina a modo
-suo e le regole sono nei disegni. Le prepara Claude dal PDF (vedi cataloghi_dati/).
+Le distinte di taglio e le regole dei kit si leggono solo dai formati che un lettore conosce (vedi
+lettori_cataloghi/): ogni produttore impagina a modo suo e spesso le regole sono nei disegni. Per gli altri
+le prepara Claude dal PDF (vedi cataloghi_dati/).
 
 I file stanno in dati/archivio_file/cataloghi/<catalogo>/: nel database solo percorsi relativi, cosi' la
 cartella del programma si puo' spostare.
@@ -14,10 +15,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import sqlite3
 import time
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 CARTELLA = "cataloghi"
 IN_ARRIVO = "_in_arrivo"           # PDF caricati e non ancora confermati
@@ -271,17 +275,34 @@ def codici_trovati(conn, catalogo_id: int) -> dict:
     return {"noti": [v for v in tutti if v["articolo"]], "nuovi": [v for v in tutti if not v["articolo"]]}
 
 
-def esamina(conn, archivio: Path, impronta: str) -> dict:
+def riconosci(percorso: Path, nome_file: str | None = None, t: list[str] | None = None):
+    """Testo delle pagine, che catalogo e' (info del lettore) e i dati da importare (None se non si
+    importano). Un solo punto per l'esame del PDF e per la conferma, cosi' leggono le stesse cose."""
+    from . import lettori_cataloghi as lc
+    t = testi(percorso) if t is None else t
+    info = lc.riconosci(t, nome_file=nome_file)
+    try:
+        dati = lc.leggi(info, t, pdf=percorso)
+    except Exception as e:          # un PDF impaginato in modo strano non deve fermare l'aggiunta
+        log.warning("lettura del catalogo %s non riuscita: %s", nome_file or percorso.name, e)
+        if info:
+            info = {**info, "conosciuta": False, "avviso": (
+                "Ho riconosciuto il catalogo ma non sono riuscito a leggerne le tabelle: si allega il PDF "
+                "(pagine e codici) senza importare le distinte.")}
+        dati = None
+    return t, info, dati
+
+
+def esamina(conn, archivio: Path, impronta: str, nome_file: str | None = None) -> dict:
     """Cosa c'e' nel PDF appena caricato, senza salvare niente: che catalogo e' (se un lettore lo riconosce),
     i dati che se ne possono importare, i codici articolo trovati e i cataloghi gia' presenti dello stesso
     documento, con i codici che nella nuova edizione non ci sono piu'."""
     from . import cataloghi as ct
-    from . import lettori_cataloghi as lc
-    t = testi(file_in_arrivo(archivio, impronta))
+    pdf = file_in_arrivo(archivio, impronta)
+    t = testi(pdf)
     if not any(x.strip() for x in t):
         raise ErrorePdf("nel PDF non c'è testo (forse è una scansione): si può solo allegare e sfogliare.")
-    info = lc.riconosci(t)
-    dati = lc.leggi(info, t)
+    t, info, dati = riconosci(pdf, nome_file, t)
     noti = {r[0] for r in conn.execute("SELECT codice FROM articoli")}
     trovati: dict[str, dict] = {}
     for n, x in enumerate(t, 1):
